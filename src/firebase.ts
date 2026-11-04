@@ -137,7 +137,7 @@ export async function syncUserDoc(user: User) {
     await setDoc(userRef, {
       uid: user.uid,
       email: user.email || '',
-      displayName: user.displayName || user.email?.split('@')[0] || (isHardcodedAdmin ? 'PromptVerse Admin' : 'PromptVerse Creator'),
+      displayName: user.displayName || user.email?.split('@')[0] || (isHardcodedAdmin ? 'PromptsOne Admin' : 'PromptsOne Creator'),
       photoURL: user.photoURL || '',
       role: role,
       updatedAt: serverTimestamp(),

@@ -65,8 +65,11 @@
   }
   </script>
 
-  <!-- Favicon link -->
+  <!-- Favicons (Google Search & Mobile PWA compliant) -->
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
   <link id="site-favicon" rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   
   <!-- AdSense DNS Prefetch & Preconnect (performance optimization) -->
   <link rel="dns-prefetch" href="https://pagead2.googlesyndication.com">
@@ -86,6 +89,18 @@
   
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    });
+    window.addEventListener('load', function() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    });
+  </script>
 
   <script>
     tailwind.config = {
@@ -940,7 +955,7 @@
     <div id="view-blog" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
       <div class="space-y-6">
         <div class="text-center max-w-xl mx-auto space-y-2">
-          <h1 class="text-3xl font-extrabold text-slate-900">PromptVerse AI Blog</h1>
+          <h1 class="text-3xl font-extrabold text-slate-900">PromptsOne AI Blog</h1>
           <p class="text-slate-500 text-xs font-semibold">Guides, tutorials, and deep-dives into prompt engineering.</p>
         </div>
         <div id="blog-posts-grid" class="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -978,7 +993,7 @@
     <div id="view-docs" class="view-panel hidden py-8 max-w-4xl mx-auto px-4 space-y-6">
       <div class="text-center max-w-xl mx-auto space-y-2">
         <h1 class="text-3xl font-extrabold text-slate-900">Help Center & Documentation</h1>
-        <p class="text-slate-500 text-xs font-semibold">Everything you need to know about PromptVerse engineered prompts.</p>
+        <p class="text-slate-500 text-xs font-semibold">Everything you need to know about PromptsOne engineered prompts.</p>
       </div>
       <div id="docs-content" class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <!-- Dynamically populated FAQ/Help -->
@@ -1092,8 +1107,8 @@
     <!-- ABOUT US VIEW -->
     <div id="view-about" class="view-panel hidden py-8 max-w-3xl mx-auto px-4">
       <div id="about-content-area" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-card space-y-4 text-xs text-slate-600 leading-relaxed">
-        <h1 class="text-2xl font-bold text-slate-900 mb-2">About PromptVerse</h1>
-        <p>PromptVerse is the ultimate platform designed to discover, engineer, and refine artificial intelligence prompts across 140+ engines.</p>
+        <h1 class="text-2xl font-bold text-slate-900 mb-2">About PromptsOne</h1>
+        <p>PromptsOne is the ultimate platform designed to discover, engineer, and refine artificial intelligence prompts across 140+ engines.</p>
       </div>
     </div>
 
@@ -1191,19 +1206,30 @@
           <h4 class="text-xs font-extrabold uppercase text-white tracking-widest">Contact Details</h4>
           <ul class="space-y-2.5 text-xs text-slate-400">
             <li class="flex items-start gap-2">
-              <i data-lucide="phone" class="w-4 h-4 text-blue-500 shrink-0"></i>
+              <svg class="w-4 h-4 text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+              </svg>
               <span id="footer-phone">+1 (800) 555-0199</span>
             </li>
             <li class="flex items-start gap-2">
-              <i data-lucide="mail" class="w-4 h-4 text-blue-500 shrink-0"></i>
+              <svg class="w-4 h-4 text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect width="20" height="16" x="2" y="4" rx="2"></rect>
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
+              </svg>
               <span id="footer-email">support@promptsone.com</span>
             </li>
             <li class="flex items-start gap-2">
-              <i data-lucide="map-pin" class="w-4 h-4 text-blue-500 shrink-0"></i>
+              <svg class="w-4 h-4 text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+              </svg>
               <span id="footer-address">Global AI Hub, Silicon Valley, CA</span>
             </li>
             <li class="flex items-start gap-2">
-              <i data-lucide="clock" class="w-4 h-4 text-blue-500 shrink-0"></i>
+              <svg class="w-4 h-4 text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <polyline points="12 6 12 12 16 14"></polyline>
+              </svg>
               <span id="footer-hours">Mon - Fri: 9:00 AM - 6:00 PM IST</span>
             </li>
           </ul>

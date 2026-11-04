@@ -1,8 +1,9 @@
 // =============================================================================
-// PROMPTVERSE ADMIN PANEL — Complete Admin TypeScript Module
+// PROMPTSONE ADMIN PANEL — Complete Admin TypeScript Module
 // Separate application from the public site. Firebase + Cloudinary only.
 // =============================================================================
 
+import { sanitizeHtml } from './utils/dom';
 import {
   auth,
   db,
@@ -1141,7 +1142,7 @@ async function handleSavePrompt(e: Event) {
   const finalImages = [...adminFormImages];
   const primaryImage = finalImages[0] || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';
   const currentUid = auth.currentUser?.uid || currentAdminUser?.uid || '';
-  const currentName = auth.currentUser?.displayName || currentAdminUser?.displayName || auth.currentUser?.email?.split('@')[0] || 'PromptVerse Admin';
+  const currentName = auth.currentUser?.displayName || currentAdminUser?.displayName || auth.currentUser?.email?.split('@')[0] || 'PromptsOne Admin';
 
   try {
     if (id) {
@@ -1779,30 +1780,119 @@ function renderAnalytics() {
 }
 
 // =============================================================================
-// SEARCH ANALYTICS
+// SEARCH ANALYTICS & GOOGLE SEARCH CONSOLE
 // =============================================================================
+
+let activeSearchTab: 'onsite' | 'gsc' = 'onsite';
+
 async function renderSearchAnalytics() {
   setContent('admin-content', `
-    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm">
-      <div class="p-4 border-b border-slate-100">
-        <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-          <i data-lucide="search" class="w-4 h-4 text-blue-500"></i> Top Search Queries
-        </h3>
+    <div class="space-y-6">
+      <!-- Header with Tabs -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="search" class="w-4 h-4 text-blue-500"></i> Search Analytics & Google Ranking
+          </h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">Track on-site user search behavior and Google Search Console organic performance for promptsone.com</p>
+        </div>
+        <div class="flex items-center gap-2 bg-slate-100 p-1 rounded-xl text-xs font-bold">
+          <button type="button" onclick="switchSearchTab('onsite')" id="tab-btn-onsite" class="px-3 py-1.5 rounded-lg transition ${activeSearchTab === 'onsite' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-700'}">
+            On-Site Queries
+          </button>
+          <button type="button" onclick="switchSearchTab('gsc')" id="tab-btn-gsc" class="px-3 py-1.5 rounded-lg transition ${activeSearchTab === 'gsc' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-700'}">
+            Google Search Console
+          </button>
+        </div>
       </div>
-      <div id="search-analytics-content" class="p-8 text-center text-slate-400">
-        <svg class="animate-spin w-6 h-6 mx-auto mb-2 text-blue-400" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
-        Loading search data...
+
+      <!-- Tab 1: On-Site Queries -->
+      <div id="search-tab-onsite" class="${activeSearchTab === 'onsite' ? '' : 'hidden'} bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <h4 class="text-xs font-bold text-slate-800 uppercase tracking-wider">Top User Search Queries (Firestore)</h4>
+          <span class="text-[10px] text-slate-400 font-semibold">Real-time internal site searches</span>
+        </div>
+        <div id="search-analytics-content" class="p-8 text-center text-slate-400">
+          <svg class="animate-spin w-6 h-6 mx-auto mb-2 text-blue-400" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
+          Loading internal search logs...
+        </div>
+      </div>
+
+      <!-- Tab 2: Google Search Console -->
+      <div id="search-tab-gsc" class="${activeSearchTab === 'gsc' ? '' : 'hidden'} space-y-6">
+        <!-- Metric Cards Preview / Status -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-bold mb-1">
+              <span>Total Clicks</span>
+              <i data-lucide="mouse-pointer-click" class="w-4 h-4 text-blue-500"></i>
+            </div>
+            <div class="text-xl font-extrabold text-slate-900">Search Console</div>
+            <div class="text-[10px] text-slate-400 mt-1">Google Organic Web Clicks</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-bold mb-1">
+              <span>Total Impressions</span>
+              <i data-lucide="eye" class="w-4 h-4 text-purple-500"></i>
+            </div>
+            <div class="text-xl font-extrabold text-slate-900">Google SERP</div>
+            <div class="text-[10px] text-slate-400 mt-1">Times site appeared in results</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-bold mb-1">
+              <span>Average CTR</span>
+              <i data-lucide="percent" class="w-4 h-4 text-emerald-500"></i>
+            </div>
+            <div class="text-xl font-extrabold text-slate-900">Click-Through</div>
+            <div class="text-[10px] text-slate-400 mt-1">Clicks / Impressions</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+            <div class="flex items-center justify-between text-slate-400 text-xs font-bold mb-1">
+              <span>Average Position</span>
+              <i data-lucide="trending-up" class="w-4 h-4 text-amber-500"></i>
+            </div>
+            <div class="text-xl font-extrabold text-slate-900">Rankings</div>
+            <div class="text-[10px] text-slate-400 mt-1">Average ranking position</div>
+          </div>
+        </div>
+
+        <!-- Google Search Console Live Portal Link & Guide -->
+        <div class="bg-gradient-to-br from-slate-900 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-lg space-y-5">
+          <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <span class="px-2.5 py-1 rounded bg-blue-500/20 text-blue-300 text-[10px] font-bold uppercase tracking-wider border border-blue-400/30">Official Google Integration</span>
+              <h4 class="text-lg font-bold text-white">Google Search Console Property: https://promptsone.com/</h4>
+              <p class="text-xs text-slate-300">Directly view live indexing status, crawl errors, click data, top landing pages, and keyword positions in your Google Search Console portal.</p>
+            </div>
+            <a href="https://search.google.com/search-console/performance/search-analytics?resource_id=https://promptsone.com/" target="_blank" rel="noopener noreferrer" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs rounded-xl shadow-md transition flex items-center gap-2 shrink-0">
+              <i data-lucide="external-link" class="w-4 h-4"></i> Open Search Console Live
+            </a>
+          </div>
+
+          <div class="border-t border-white/10 pt-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-300">
+            <div class="bg-white/5 p-4 rounded-2xl border border-white/10 space-y-2">
+              <h5 class="font-bold text-white flex items-center gap-1.5"><i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i> Security &amp; Least Privilege Rule</h5>
+              <p class="text-[11px] leading-relaxed text-slate-300">To maintain zero security risk, Google Search Console API tokens, service account keys, and refresh secrets must never be exposed in browser frontend code. Automated live pulling requires a secure Firebase Cloud Function backend proxy with <code class="bg-black/30 px-1 py-0.5 rounded text-amber-300 font-mono">webmasters.readonly</code> scope.</p>
+            </div>
+            <div class="bg-white/5 p-4 rounded-2xl border border-white/10 space-y-2">
+              <h5 class="font-bold text-white flex items-center gap-1.5"><i data-lucide="bar-chart-2" class="w-4 h-4 text-blue-400"></i> GSC vs. GA4 Analytics Distinction</h5>
+              <p class="text-[11px] leading-relaxed text-slate-300">Search Console captures pre-click search query impressions and organic ranking across all Google devices. Google Analytics 4 (Measurement ID: <code class="bg-black/30 px-1 py-0.5 rounded text-blue-300 font-mono">G-L1YHXNBH4T</code>) captures post-click sessions, visitor engagement, and prompt copy interactions.</p>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   `);
   lcIcons();
+
+  // Load On-Site Firestore Queries
   try {
     const snap = await getDocs(query(collection(db, 'searchLogs'), orderBy('count', 'desc'), limit(50)));
     const items = snap.docs.map(d => ({ id: d.id, ...d.data() as any }));
     const el = $('search-analytics-content');
     if (!el) return;
     if (items.length === 0) {
-      el.innerHTML = '<p class="py-8 text-slate-400 text-sm">No search data yet. Search logs will appear here as users search the site.</p>';
+      el.innerHTML = '<p class="py-8 text-slate-400 text-sm">No internal search queries recorded yet. Logs populate automatically as visitors use the search bar.</p>';
       return;
     }
     const max = Math.max(1, ...items.map((i: any) => i.count || 0));
@@ -1812,7 +1902,7 @@ async function renderSearchAnalytics() {
           <div class="flex items-center gap-3 p-3 hover:bg-slate-50 transition">
             <span class="w-5 h-5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-extrabold flex items-center justify-center shrink-0">${i+1}</span>
             <div class="flex-1 min-w-0">
-              <p class="text-xs font-bold text-slate-900">${item.query || item.id}</p>
+              <p class="text-xs font-bold text-slate-900">${escapeHtml(item.query || item.id)}</p>
               <div class="mt-1 h-1.5 rounded-full bg-slate-100 overflow-hidden w-full max-w-xs">
                 <div class="h-full bg-blue-500 rounded-full" style="width:${Math.round(((item.count||0)/max)*100)}%"></div>
               </div>
@@ -1824,9 +1914,36 @@ async function renderSearchAnalytics() {
     `;
   } catch (err) {
     const el = $('search-analytics-content');
-    if (el) el.innerHTML = '<p class="py-8 text-slate-400 text-sm">Search logs collection not found. Logs will be stored as users search.</p>';
+    if (el) el.innerHTML = '<p class="py-8 text-slate-400 text-sm">Search logs collection will be created as users search the site.</p>';
   }
 }
+
+function switchSearchTab(tab: 'onsite' | 'gsc') {
+  activeSearchTab = tab;
+  const onsiteTab = $('search-tab-onsite');
+  const gscTab = $('search-tab-gsc');
+  const btnOnsite = $('tab-btn-onsite');
+  const btnGsc = $('tab-btn-gsc');
+
+  if (tab === 'onsite') {
+    onsiteTab?.classList.remove('hidden');
+    gscTab?.classList.add('hidden');
+    btnOnsite?.classList.add('bg-white', 'text-slate-900', 'shadow-xs');
+    btnOnsite?.classList.remove('text-slate-500');
+    btnGsc?.classList.remove('bg-white', 'text-slate-900', 'shadow-xs');
+    btnGsc?.classList.add('text-slate-500');
+  } else {
+    onsiteTab?.classList.add('hidden');
+    gscTab?.classList.remove('hidden');
+    btnGsc?.classList.add('bg-white', 'text-slate-900', 'shadow-xs');
+    btnGsc?.classList.remove('text-slate-500');
+    btnOnsite?.classList.remove('bg-white', 'text-slate-900', 'shadow-xs');
+    btnOnsite?.classList.add('text-slate-500');
+  }
+  lcIcons();
+}
+
+(window as any).switchSearchTab = switchSearchTab;
 
 // =============================================================================
 // IMAGE MANAGEMENT
@@ -2000,7 +2117,7 @@ function exportCSV() {
     return JSON.stringify(v ?? '');
   }).join(','));
   const csv = [headers.join(','), ...rows].join('\n');
-  downloadFile(csv, 'promptverse-prompts.csv', 'text/csv');
+  downloadFile(csv, 'promptsone-prompts.csv', 'text/csv');
   showToast(`Exported ${data.length} prompts as CSV`, 'success');
 }
 
@@ -2010,7 +2127,7 @@ function exportJSON() {
     createdAt: p.createdAt?.seconds ? new Date(p.createdAt.seconds * 1000).toISOString() : null,
     updatedAt: p.updatedAt?.seconds ? new Date(p.updatedAt.seconds * 1000).toISOString() : null
   })), null, 2);
-  downloadFile(json, 'promptverse-prompts.json', 'application/json');
+  downloadFile(json, 'promptsone-prompts.json', 'application/json');
   showToast(`Exported ${allPrompts.length} prompts as JSON`, 'success');
 }
 
@@ -2062,11 +2179,11 @@ async function renderSettings() {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-slate-700 font-bold mb-1.5">SEO Title (Target dynamic &lt;title&gt;)</label>
-              <input type="text" id="setting-seo-title" class="w-full px-3 py-2 border rounded-xl" placeholder="e.g. PromptVerse AI - Search Engine for Premium AI Prompts" />
+              <input type="text" id="setting-seo-title" class="w-full px-3 py-2 border rounded-xl" placeholder="e.g. PromptsOne — Search Engine for Premium AI Prompts" />
             </div>
             <div>
               <label class="block text-slate-700 font-bold mb-1.5">Search Keywords (Comma-separated)</label>
-              <input type="text" id="setting-seo-keywords" class="w-full px-3 py-2 border rounded-xl" placeholder="e.g. AI prompts, ChatGPT, Midjourney" />
+              <input type="text" id="setting-seo-keywords" class="w-full px-3 py-2 border rounded-xl" placeholder="e.g. AI prompts, ChatGPT, Midjourney, PromptsOne" />
             </div>
           </div>
           <div>
@@ -2075,7 +2192,7 @@ async function renderSettings() {
           </div>
           <div>
             <label class="block text-slate-700 font-bold mb-1.5">Canonical URL Domain (Must end with /)</label>
-            <input type="url" id="setting-canonical-url" class="w-full px-3 py-2 border rounded-xl" placeholder="e.g. https://promptsverse-ai.web.app/" />
+            <input type="url" id="setting-canonical-url" class="w-full px-3 py-2 border rounded-xl" placeholder="e.g. https://promptsone.com/" />
           </div>
 
           <h4 class="text-xs font-bold text-slate-900 border-t pt-3">Social Media Meta (Open Graph & Twitter Cards)</h4>
@@ -2371,11 +2488,11 @@ async function renderSettings() {
     // Load Community config
     const commSnap = await getDoc(doc(db, 'siteConfigs', 'community'));
     const commData = commSnap.exists() ? commSnap.data() : {
-      title: 'PromptVerse Community',
+      title: 'PromptsOne Community',
       subtitle: 'Join 50,000+ creators online',
       description: 'Share your prompts, learn advanced techniques, and discover daily featured creators.',
       buttonText: 'Join Discord Server',
-      inviteUrl: 'https://discord.gg/promptverse'
+      inviteUrl: 'https://discord.gg/promptsone'
     };
     ($('comm-title') as HTMLInputElement).value = commData.title || '';
     ($('comm-subtitle') as HTMLInputElement).value = commData.subtitle || '';
@@ -2564,7 +2681,7 @@ async function doBackup() {
       prompts: promptSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) })),
       categories: catSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) }))
     };
-    downloadFile(JSON.stringify(backup, null, 2), `promptverse-backup-${Date.now()}.json`, 'application/json');
+    downloadFile(JSON.stringify(backup, null, 2), `promptsone-backup-${Date.now()}.json`, 'application/json');
     showToast('Backup downloaded!', 'success');
     logAdminAction('backup_export', 'all');
   } catch (err) {
@@ -2965,7 +3082,7 @@ async function renderBlogs() {
           <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div>
               <label class="block text-[11px] font-bold text-slate-700 mb-1">Author Name *</label>
-              <input type="text" id="blog-author" required class="w-full px-3 py-2 border border-slate-200 rounded-xl" placeholder="e.g. PromptVerse Editorial" />
+              <input type="text" id="blog-author" required class="w-full px-3 py-2 border border-slate-200 rounded-xl" placeholder="e.g. PromptsOne Editorial" />
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-700 mb-1">Category *</label>
@@ -3223,14 +3340,14 @@ async function seedDefaultBlogs() {
         {
           title: "Mastering Flux AI Prompting: The Ultimate 2026 Guide",
           slug: "mastering-flux-ai-prompting-guide",
-          author: "PromptVerse Editorial",
+          author: "PromptsOne Editorial",
           category: "Tutorials",
           readingTime: "6 min read",
           status: "published",
           featuredImage: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80",
           summary: "Learn how to craft ultra-realistic photo prompts using Flux.1 Schnell and Flux Pro parameters.",
           contentHTML: `<h3>Introduction to Flux AI Architecture</h3><p>Flux.1 has redefined text-to-image synthesis with unmatched typography compliance and photorealistic lighting texture fidelity. In this tutorial, we analyze exact prompt structure for Flux models.</p><h4>1. Prompt Keyword Hierarchy</h4><p>When composing a Flux prompt, place lighting and camera settings at the beginning:</p><pre><code>A hyperrealistic 35mm film photograph of an elderly artisan in a sunlit wooden workshop, shot on Leica M11, soft warm golden hour light, shallow depth of field --ar 16:9</code></pre><h4>2. Negative Prompts and Clarity</h4><p>Unlike legacy SDXL models, Flux works best with descriptive direct statements rather than long negative prompt lists.</p>`,
-          seoTitle: "Mastering Flux AI Prompting Guide | PromptVerse",
+          seoTitle: "Mastering Flux AI Prompting Guide | PromptsOne",
           seoDesc: "Complete 2026 guide to prompt engineering for Flux.1 AI image generation models.",
           seoKeywords: "Flux AI, prompt engineering, Midjourney, AI tutorials",
           timestamp: serverTimestamp()
@@ -3245,7 +3362,7 @@ async function seedDefaultBlogs() {
           featuredImage: "https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=800&q=80",
           summary: "Discover advanced techniques for framing LLM system prompts for coding, content writing, and data extraction.",
           contentHTML: `<h3>The Power of System Instructions</h3><p>System prompts establish the core identity, boundaries, and formatting output constraints for ChatGPT and Gemini models before any user message is evaluated.</p><h4>Formatting Markdown Output</h4><p>Enforce clean JSON or Structured Markdown by specifying output schema directly in the preamble:</p><blockquote>Always structure responses with clear H3 headers, key bullet points, and code blocks with syntax highlighting.</blockquote>`,
-          seoTitle: "ChatGPT System Prompts Masterclass | PromptVerse",
+          seoTitle: "ChatGPT System Prompts Masterclass | PromptsOne",
           seoDesc: "Learn how to write high-converting system prompts for ChatGPT and LLM agents.",
           seoKeywords: "ChatGPT, system prompt, LLM prompt engineering",
           timestamp: serverTimestamp()
@@ -3253,14 +3370,14 @@ async function seedDefaultBlogs() {
         {
           title: "Midjourney v6.1 Parameter Cheatsheet: Aspect Ratios, Chaos & Stylize",
           slug: "midjourney-v61-parameter-cheatsheet",
-          author: "PromptVerse Team",
+          author: "PromptsOne Team",
           category: "Cheatsheet",
           readingTime: "4 min read",
           status: "published",
           featuredImage: "https://images.unsplash.com/photo-1620641788421-7a1c342ea42e?auto=format&fit=crop&w=800&q=80",
           summary: "A concise reference guide to all Midjourney v6.1 command parameters and aspect ratio hacks.",
           contentHTML: `<h3>Midjourney v6.1 Essential Flags</h3><ul><li><b>--ar 16:9</b> - Cinematic widescreen orientation</li><li><b>--stylize 250</b> - Enhances artistic rendering and detail richness</li><li><b>--chaos 15</b> - Introduces initial variance across 4 grid images</li><li><b>--v 6.1</b> - Enforces latest lighting and text rendering engine</li></ul>`,
-          seoTitle: "Midjourney v6.1 Parameter Cheatsheet | PromptVerse",
+          seoTitle: "Midjourney v6.1 Parameter Cheatsheet | PromptsOne",
           seoDesc: "Quick reference guide for Midjourney v6.1 parameters: aspect ratios, stylize, chaos, and tile.",
           seoKeywords: "Midjourney v6.1, AI parameters, prompt cheatsheet",
           timestamp: serverTimestamp()
@@ -3300,7 +3417,7 @@ function toggleScheduleInput(status: string) {
 function previewBlogPost() {
   const title = ($('blog-title') as HTMLInputElement).value.trim() || 'Post Title';
   const category = ($('blog-category') as HTMLInputElement).value.trim() || 'General';
-  const author = ($('blog-author') as HTMLInputElement).value.trim() || 'PromptVerse Admin';
+  const author = ($('blog-author') as HTMLInputElement).value.trim() || 'PromptsOne Admin';
   const readingTime = ($('blog-reading-time') as HTMLInputElement).value.trim() || '3 min read';
   const content = ($('blog-content') as HTMLTextAreaElement).value || '<p>Write content to see preview.</p>';
 
@@ -3311,7 +3428,7 @@ function previewBlogPost() {
     $('preview-blog-author')!.textContent = `By ${author}`;
     $('preview-blog-read')!.textContent = readingTime;
     $('preview-blog-date')!.textContent = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-    $('preview-blog-body')!.innerHTML = content;
+    $('preview-blog-body')!.innerHTML = sanitizeHtml(content);
     preview.classList.remove('hidden');
   }
 }
@@ -3328,7 +3445,7 @@ function openBlogComposer() {
   ( $('blog-form-id') as HTMLInputElement).value = '';
   ( $('blog-title') as HTMLInputElement).value = '';
   ( $('blog-slug') as HTMLInputElement).value = '';
-  ( $('blog-author') as HTMLInputElement).value = currentAdminUser?.displayName || 'PromptVerse Admin';
+  ( $('blog-author') as HTMLInputElement).value = currentAdminUser?.displayName || 'PromptsOne Admin';
   ( $('blog-category') as HTMLInputElement).value = 'Tutorials';
   ( $('blog-reading-time') as HTMLInputElement).value = '5 min read';
   ( $('blog-image') as HTMLInputElement).value = '';
@@ -3386,6 +3503,15 @@ async function saveBlogPost(e: Event) {
   const seoTitle = ($('blog-seo-title') as HTMLInputElement).value.trim();
   const seoDesc = ($('blog-seo-desc') as HTMLInputElement).value.trim();
   const seoKeywords = ($('blog-seo-keywords') as HTMLInputElement).value.trim();
+
+  // Slug uniqueness validation
+  if (slug) {
+    const duplicate = activeBlogsList.find(b => b.slug === slug && b.id !== id);
+    if (duplicate) {
+      showToast('A blog post with this slug already exists. Please choose a unique slug.', 'warning');
+      return;
+    }
+  }
 
   let publishDate: any = null;
   if (status === 'scheduled') {
@@ -3482,7 +3608,7 @@ async function renderPages() {
     if (activeStaticPages.length === 0) {
       // Seed default static pages
       const defaults = [
-        { id: 'about', title: 'About Us', contentHTML: '<p>About PromptVerse details go here...</p>' },
+        { id: 'about', title: 'About Us', contentHTML: '<p>About PromptsOne details go here...</p>' },
         { id: 'privacy', title: 'Privacy Policy', contentHTML: '<p>Privacy policies go here...</p>' },
         { id: 'terms', title: 'Terms & Conditions', contentHTML: '<p>Terms and Conditions go here...</p>' },
         { id: 'cookies', title: 'Cookie Policy', contentHTML: '<p>Cookie policies go here...</p>' },
@@ -3673,7 +3799,7 @@ async function renderContactSettings() {
             </div>
             <div>
               <label class="block text-[11px] font-bold text-slate-700 mb-1">Support Email Address *</label>
-              <input type="email" id="setting-email" required class="w-full px-3 py-2 border border-slate-200 rounded-xl" placeholder="e.g. support@promptverse.com" />
+              <input type="email" id="setting-email" required class="w-full px-3 py-2 border border-slate-200 rounded-xl" placeholder="e.g. support@promptsone.com" />
             </div>
           </div>
 
@@ -5678,7 +5804,7 @@ function generateDefaultStructuredData() {
         "logo": `${canonicalUrl.replace(/\/$/, '')}/favicon.ico`,
         "sameAs": [
           "https://twitter.com/PromptsOneAI",
-          "https://discord.gg/promptverse"
+          "https://discord.gg/promptsone"
         ]
       }
     ]

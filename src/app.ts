@@ -47,6 +47,7 @@ import {
   renderSearchAds,
   setupAdObservers
 } from './ads';
+import { sanitizeHtml } from './utils/dom';
 
 // Lucide type helper
 declare const lucide: { createIcons: () => void };
@@ -482,7 +483,7 @@ async function loadSiteConfigs() {
         }
         
         // Update dynamic <title>
-        document.title = data.seoTitle || (data.brandName ? (data.brandName + ' — AI Prompt Engine') : 'PromptVerse AI - Google for AI Prompts');
+        document.title = data.seoTitle || (data.brandName ? (data.brandName + ' — AI Prompt Engine') : 'PromptsOne — Search Engine for AI Prompts');
 
         // Update meta tags
         const helpers = {
@@ -953,20 +954,34 @@ function renderFooterSocialLinks(data: any) {
     }
   ];
 
+  const defaultSocialUrls: Record<string, string> = {
+    twitter: 'https://x.com/promptsone',
+    github: 'https://github.com/promptsone',
+    discord: 'https://discord.gg/promptsone',
+    telegram: 'https://t.me/promptsone',
+    linkedin: 'https://linkedin.com/company/promptsone',
+    instagram: 'https://instagram.com/promptsone',
+    youtube: 'https://youtube.com/@promptsone',
+    facebook: 'https://facebook.com/promptsone'
+  };
+
   let html = '';
   platforms.forEach(p => {
+    let url = '';
     const rawVal = data ? data[p.key] : null;
     if (isValidSocialLink(rawVal)) {
-      const url = formatSocialUrl(p.key, rawVal);
-      if (url) {
-        html += `
-          <a href="${url}" target="_blank" rel="noopener noreferrer" 
-             class="p-2 bg-slate-800 ${p.color} hover:text-white rounded-xl text-slate-400 transition flex items-center justify-center shadow-xs" 
-             aria-label="${p.label}" title="${p.label}">
-            ${p.svg}
-          </a>
-        `;
-      }
+      url = formatSocialUrl(p.key, rawVal);
+    } else if (defaultSocialUrls[p.key]) {
+      url = defaultSocialUrls[p.key];
+    }
+    if (url) {
+      html += `
+        <a href="${url}" target="_blank" rel="noopener noreferrer" 
+           class="p-2 bg-slate-800 ${p.color} hover:text-white rounded-xl text-slate-400 transition flex items-center justify-center shadow-xs" 
+           aria-label="${p.label}" title="${p.label}">
+          ${p.svg}
+        </a>
+      `;
     }
   });
 
@@ -1092,6 +1107,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   attachWindowGlobalFunctions();
+  if (typeof lucide !== 'undefined') lucide.createIcons();
 });
 
 // =============================================================================
@@ -2000,7 +2016,7 @@ async function handleSavePromptForm(e: Event) {
           prompt: promptText, negative, tags, featured, trending,
           status,
           views: 0, likes: 0, downloads: 0, copyCount: 0,
-          creator: user.displayName || user.email?.split('@')[0] || 'PromptVerse Creator',
+          creator: user.displayName || user.email?.split('@')[0] || 'PromptsOne Creator',
           creatorId: user.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
@@ -2015,7 +2031,7 @@ async function handleSavePromptForm(e: Event) {
             prompt: promptText, negative, tags, featured, trending,
             status: 'pending',
             views: 0, likes: 0, downloads: 0, copyCount: 0,
-            creator: user.displayName || user.email?.split('@')[0] || 'PromptVerse Creator',
+            creator: user.displayName || user.email?.split('@')[0] || 'PromptsOne Creator',
             creatorId: user.uid,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp()
@@ -2123,7 +2139,7 @@ async function loadBlogs() {
                 </div>
               </div>
               <div class="p-4 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400 font-semibold">
-                <span class="flex items-center gap-1"><i data-lucide="user" class="w-3.5 h-3.5 text-slate-400"></i> By ${p.author || 'PromptVerse team'}</span>
+                <span class="flex items-center gap-1"><i data-lucide="user" class="w-3.5 h-3.5 text-slate-400"></i> By ${p.author || 'PromptsOne Team'}</span>
                 <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 text-slate-400"></i> ${p.readingTime || '5 min read'}</span>
               </div>
             </div>
@@ -2183,7 +2199,7 @@ async function viewBlogPostDetail(id: string) {
     const p = d.data() as any;
 
     // SEO optimizations: set Page Title & Meta tags dynamically
-    document.title = `${p.seoTitle || p.title} | PromptVerse Blog`;
+    document.title = `${p.seoTitle || p.title} | PromptsOne Blog`;
     let metaDesc = document.querySelector('meta[name="description"]');
     if (!metaDesc) {
       metaDesc = document.createElement('meta');
@@ -2217,7 +2233,7 @@ async function viewBlogPostDetail(id: string) {
         </div>
         ${p.featuredImage ? `<img src="${p.featuredImage}" class="w-full rounded-2xl max-h-96 object-cover border" onerror="this.remove()" />` : ''}
         <div class="prose prose-slate max-w-none text-slate-700 text-xs sm:text-sm leading-relaxed pt-4">
-          ${p.contentHTML || ''}
+          ${sanitizeHtml(p.contentHTML || '')}
         </div>
       </div>
     `;
@@ -2320,7 +2336,7 @@ async function loadDocs() {
       contentHTML: `
         <div class="space-y-4">
           <p>Last Updated: August 2026</p>
-          <p>This Cookie Policy explains how PromptVerse AI uses cookies and similar technologies to recognize you when you visit our platform.</p>
+          <p>This Cookie Policy explains how PromptsOne uses cookies and similar technologies to recognize you when you visit our platform.</p>
 
           <h3 class="text-sm font-bold text-slate-800">1. What are Cookies?</h3>
           <p>Cookies are small data files placed on your computer or mobile device. We use them strictly to provide essential session tracking and authenticate user requests securely against Firebase Cloud Services.</p>
@@ -2337,7 +2353,7 @@ async function loadDocs() {
       title: 'About Us',
       contentHTML: `
         <div class="space-y-4">
-          <p>PromptVerse AI is a premium prompt engineering repository and search hub designed to make high-quality artificial intelligence creation accessible to everyone.</p>
+          <p>PromptsOne is a premium prompt engineering repository and search hub designed to make high-quality artificial intelligence creation accessible to everyone.</p>
           <p>Our database contains curated, production-ready prompts, negative exclusions, and parameters optimized for systems like ChatGPT, Midjourney, Flux, Claude, Ideogram, and Leonardo AI. Join our community of creators today!</p>
         </div>
       `
@@ -2355,7 +2371,7 @@ async function loadDocs() {
       if (el) {
         const found = pages.find(p => p.id === key);
         const title = found ? found.title : legalDefaults[key].title;
-        const html = found ? found.contentHTML : legalDefaults[key].contentHTML;
+        const html = found ? sanitizeHtml(found.contentHTML) : legalDefaults[key].contentHTML;
         el.innerHTML = `<h1 class="text-2xl font-bold text-slate-900 mb-2">${title}</h1><div class="prose max-w-none text-slate-600">${html}</div>`;
       }
     });
@@ -2991,7 +3007,7 @@ async function openPromptDetail(id: string, updateHash = true) {
       ...(p.seasonalTags || []).map(t => `#${t}`),
       `#${p.tool}`,
       `#${p.category.replace(/\s+/g, '')}`,
-      '#PromptVerse'
+      '#PromptsOne'
     ].filter(Boolean).slice(0, 6);
     tagsContainer.innerHTML = allTags.map(t => `
       <span onclick="quickSearch('${t.replace('#', '')}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-600 font-bold text-[11px] cursor-pointer transition">${t}</span>
@@ -3125,13 +3141,13 @@ function downloadPrompt(id: string, e?: Event) {
   if (!p) return;
 
   const content = `==================================================
-PROMPTVERSE AI — ENGINEERED PROMPT
+PROMPTSONE — ENGINEERED PROMPT
 ==================================================
 Title: ${p.title}
 AI Tool: ${p.tool}
 Category: ${p.category}
 Creator: ${p.creator}
-URL: ${window.location.origin}/#prompt/${p.id}
+URL: ${window.location.origin}/prompt/${p.id}
 
 PROMPT TEXT:
 ${p.prompt}

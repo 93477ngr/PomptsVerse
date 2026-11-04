@@ -6,6 +6,12 @@
   <title>PromptsOne Admin — Control Panel</title>
   <meta name="robots" content="noindex, nofollow" />
 
+  <!-- Favicons (Google Search & Mobile PWA compliant) -->
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+  <link id="site-favicon" rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,6 +31,18 @@
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    });
+    window.addEventListener('load', function() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    });
+  </script>
 
   <style>
     * { box-sizing: border-box; }
@@ -110,7 +128,7 @@
         <form id="admin-login-form" onsubmit="handleAdminEmailLogin(event)" class="space-y-4">
           <div>
             <label class="block text-xs font-bold text-slate-400 mb-1.5">Email Address</label>
-            <input type="email" id="admin-email-input" placeholder="admin@promptverse.ai" required
+            <input type="email" id="admin-email-input" placeholder="admin@promptsone.com" required
               class="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm font-medium focus:border-blue-500 transition" />
           </div>
           <div>
@@ -177,7 +195,7 @@
           <div id="sidebar-avatar" class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-extrabold text-xs shrink-0">A</div>
           <div class="min-w-0">
             <div id="sidebar-name" class="text-xs font-bold text-white truncate">Administrator</div>
-            <div id="sidebar-email" class="text-[10px] text-slate-500 truncate">admin@promptverse.ai</div>
+            <div id="sidebar-email" class="text-[10px] text-slate-500 truncate">admin@promptsone.com</div>
           </div>
         </div>
       </div>

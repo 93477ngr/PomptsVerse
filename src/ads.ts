@@ -1,5 +1,5 @@
 // =============================================================================
-// PROMPTVERSE ADS MODULE — Google AdSense + Sponsored Ads Engine
+// PROMPTONE ADS MODULE — Google AdSense + Sponsored Ads Engine
 // Handles ad loading, rendering, tracking, and performance optimization.
 // =============================================================================
 

@@ -159,6 +159,19 @@ export function updateHeadMetadata(view: string, customTitle?: string, customDes
     setMeta('og:image', customImage);
     setMeta('twitter:image', customImage);
   }
+
+  // Google Analytics 4 SPA Navigation Tracking
+  if (typeof (window as any).gtag === 'function') {
+    try {
+      (window as any).gtag('event', 'page_view', {
+        page_title: title,
+        page_location: `${origin}${window.location.pathname}${window.location.search}`,
+        page_path: `${window.location.pathname}${window.location.search}`
+      });
+    } catch {
+      /* ignore analytics tracking errors */
+    }
+  }
 }
 
 export function initRouter(cb: RouteCallback): void {

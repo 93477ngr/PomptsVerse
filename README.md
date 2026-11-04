@@ -1,6 +1,6 @@
-# PromptsVerse AI 🚀
+# PromptsOne 🚀
 
-The World's AI Prompt Search Engine & Multiverse Marketplace. Discover, create, and share prompts across ChatGPT, Gemini, Claude, Midjourney, Flux, Ideogram, Leonardo, Sora & more.
+The World's AI Prompt Search Engine & Marketplace. Discover, create, and share prompts across ChatGPT, Gemini, Claude, Midjourney, Flux, Ideogram, Leonardo, Sora & more.
 
 ## 🌟 Features
 - **Curated Prompt Gallery**: High-performance image and text prompts with instant one-click copy.
