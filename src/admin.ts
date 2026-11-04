@@ -4520,6 +4520,7 @@ function attachGlobals() {
   // Seasonal Campaigns
   w.renderSeasonalCampaigns = renderSeasonalCampaigns;
   w.openSeasonalCampaignComposer = openSeasonalCampaignComposer;
+  w.closeSeasonalComposer = closeSeasonalComposer;
   w.saveSeasonalCampaign = saveSeasonalCampaign;
   w.editSeasonalCampaign = editSeasonalCampaign;
   w.deleteSeasonalCampaignConfirm = deleteSeasonalCampaignConfirm;

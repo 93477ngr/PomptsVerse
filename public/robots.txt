@@ -3,4 +3,13 @@ Allow: /
 Disallow: /admin
 Disallow: /admin.html
 
+User-agent: Googlebot-Image
+Allow: /
+Allow: /logo.png
+Allow: /favicon.ico
+Allow: /favicon.svg
+Allow: /favicon-48x48.png
+Allow: /favicon.png
+Allow: /apple-touch-icon.png
+
 Sitemap: https://promptsone.com/sitemap.xml

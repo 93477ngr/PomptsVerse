@@ -539,17 +539,21 @@ async function loadSiteConfigs() {
         }
 
         // Open Graph
-        helpers.setProperty('og:title', data.ogTitle || data.seoTitle || '');
-        helpers.setProperty('og:description', data.ogDescription || data.metaDescription || '');
-        helpers.setProperty('og:image', data.ogImage || data.logoUrl || '');
+        const cleanOgTitle = (data.ogTitle || data.seoTitle || 'PromptsOne – Discover, Create & Explore AI Prompts').replace(/PromptVerse/gi, 'PromptsOne');
+        const cleanOgDesc = (data.ogDescription || data.metaDescription || '').replace(/PromptVerse/gi, 'PromptsOne');
+        const cleanBrand = (data.ogSiteName || data.brandName || 'PromptsOne').replace(/PromptVerse/gi, 'PromptsOne');
+        
+        helpers.setProperty('og:title', cleanOgTitle);
+        helpers.setProperty('og:description', cleanOgDesc);
+        helpers.setProperty('og:image', data.ogImage || data.logoUrl || '/logo.png');
         helpers.setProperty('og:url', canonicalVal);
-        helpers.setProperty('og:site_name', data.ogSiteName || data.brandName || 'PromptsOne');
+        helpers.setProperty('og:site_name', cleanBrand);
 
         // Twitter Cards
         helpers.setMeta('twitter:card', data.twitterCard || 'summary_large_image');
-        helpers.setMeta('twitter:title', data.ogTitle || data.seoTitle || '');
-        helpers.setMeta('twitter:description', data.ogDescription || data.metaDescription || '');
-        helpers.setMeta('twitter:image', data.ogImage || data.logoUrl || '');
+        helpers.setMeta('twitter:title', cleanOgTitle);
+        helpers.setMeta('twitter:description', cleanOgDesc);
+        helpers.setMeta('twitter:image', data.ogImage || data.logoUrl || '/logo.png');
         helpers.setMeta('twitter:url', canonicalVal);
         if (data.twitterCreator) {
           helpers.setMeta('twitter:creator', data.twitterCreator);
@@ -569,16 +573,36 @@ async function loadSiteConfigs() {
           script.remove();
         }
 
-        // Update Logo Image (Header & Footer)
-        const logoContainer = document.getElementById('site-logo-container');
-        if (logoContainer && data.logoUrl) {
-          logoContainer.innerHTML = `<img src="${data.logoUrl}" class="w-10 h-10 object-contain rounded-xl" alt="Logo" />`;
-          logoContainer.className = "w-10 h-10 flex items-center justify-center transition duration-300 group-hover:scale-105";
+        // Update Logo Image (Header & Footer) smoothly with zero flicker
+        const activeLogoUrl = data.logoUrl || '/logo.png';
+        try {
+          localStorage.setItem('promptsone_cached_logo', activeLogoUrl);
+        } catch (_) {}
+
+        const siteLogoImg = document.getElementById('site-logo-img') as HTMLImageElement | null;
+        if (siteLogoImg) {
+          if (siteLogoImg.getAttribute('src') !== activeLogoUrl) {
+            siteLogoImg.src = activeLogoUrl;
+          }
+        } else {
+          const logoContainer = document.getElementById('site-logo-container');
+          if (logoContainer) {
+            logoContainer.innerHTML = `<img id="site-logo-img" src="${activeLogoUrl}" class="w-10 h-10 object-contain rounded-xl shadow-xs" alt="PromptsOne Logo" width="40" height="40" />`;
+            logoContainer.className = "w-10 h-10 flex items-center justify-center transition duration-300 group-hover:scale-105";
+          }
         }
-        const footerLogoContainer = document.getElementById('footer-logo-container');
-        if (footerLogoContainer && data.logoUrl) {
-          footerLogoContainer.innerHTML = `<img src="${data.logoUrl}" class="w-9 h-9 object-contain rounded-xl" alt="Logo" />`;
-          footerLogoContainer.className = "w-9 h-9 flex items-center justify-center transition duration-300 group-hover:scale-105";
+
+        const footerLogoImg = document.getElementById('footer-logo-img') as HTMLImageElement | null;
+        if (footerLogoImg) {
+          if (footerLogoImg.getAttribute('src') !== activeLogoUrl) {
+            footerLogoImg.src = activeLogoUrl;
+          }
+        } else {
+          const footerLogoContainer = document.getElementById('footer-logo-container');
+          if (footerLogoContainer) {
+            footerLogoContainer.innerHTML = `<img id="footer-logo-img" src="${activeLogoUrl}" class="w-9 h-9 object-contain rounded-xl" alt="PromptsOne Logo" width="36" height="36" />`;
+            footerLogoContainer.className = "w-9 h-9 flex items-center justify-center transition duration-300 group-hover:scale-105";
+          }
         }
         
         // Update Favicon URL

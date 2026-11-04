@@ -70,6 +70,19 @@
   <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
   <link id="site-favicon" rel="icon" type="image/x-icon" href="/favicon.ico" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="preload" as="image" href="/logo.png" fetchpriority="high" />
+
+  <!-- Immediate Logo Hydration (Prevents letter or placeholder flash) -->
+  <script>
+    (function() {
+      try {
+        var cached = localStorage.getItem('promptsone_cached_logo');
+        if (cached) {
+          window.__INITIAL_LOGO__ = cached;
+        }
+      } catch (e) {}
+    })();
+  </script>
   
   <!-- AdSense DNS Prefetch & Preconnect (performance optimization) -->
   <link rel="dns-prefetch" href="https://pagead2.googlesyndication.com">
@@ -198,10 +211,8 @@
       
       <!-- Brand Logo -->
       <div class="flex items-center gap-3 cursor-pointer group" onclick="navigateTo('home')">
-        <div id="site-logo-container" class="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#1a5c2a] via-[#2d8a45] to-[#f5c518] flex items-center justify-center text-white font-extrabold text-xl animate-logo transition duration-300 group-hover:scale-105 shadow-md">
-          <svg class="w-5 h-5 text-[#f5c518]" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/>
-          </svg>
+        <div id="site-logo-container" class="w-10 h-10 flex items-center justify-center transition duration-300 group-hover:scale-105">
+          <img id="site-logo-img" src="/logo.png" class="w-10 h-10 object-contain rounded-xl shadow-xs" alt="PromptsOne Logo" width="40" height="40" fetchpriority="high" />
         </div>
         <div>
           <div class="flex items-center gap-1.5">
@@ -1163,8 +1174,8 @@
         <!-- Brand Info -->
         <div class="space-y-4">
           <div class="flex items-center gap-3 cursor-pointer group" onclick="navigateTo('home')">
-            <div id="footer-logo-container" class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-violet-500 flex items-center justify-center text-white font-extrabold text-lg transition duration-300 group-hover:scale-105">
-              P
+            <div id="footer-logo-container" class="w-9 h-9 flex items-center justify-center transition duration-300 group-hover:scale-105">
+              <img id="footer-logo-img" src="/logo.png" class="w-9 h-9 object-contain rounded-xl" alt="PromptsOne Logo" width="36" height="36" loading="lazy" />
             </div>
             <span id="footer-brand-name" class="font-bold text-base text-white tracking-tight group-hover:text-blue-400 transition">PromptsOne</span>
           </div>

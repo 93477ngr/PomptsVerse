@@ -1,4 +1,4 @@
-# PROJECT_CONTEXT.md — PromptVerse AI
+# PROJECT_CONTEXT.md — PromptsOne
 
 > **Read this file before touching any code.** Update the "Completed Phases" section after every phase.
 
@@ -6,7 +6,7 @@
 
 ## 1. What This Project Is
 
-**PromptVerse AI** — A production-grade, single-page AI prompt search engine. Described as "Google for AI Prompts." Users discover, search, bookmark, copy, and share AI-generation prompts for tools like ChatGPT, Midjourney, Flux, Gemini, Claude, Ideogram, Leonardo AI, and Sora.
+**PromptsOne** — A production-grade, single-page AI prompt search engine. Described as "Google for AI Prompts." Users discover, search, bookmark, copy, and share AI-generation prompts for tools like ChatGPT, Midjourney, Flux, Gemini, Claude, Ideogram, Leonardo AI, and Sora.
 
 ---
 

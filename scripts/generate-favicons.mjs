@@ -1,42 +1,131 @@
 import fs from 'fs';
 import zlib from 'zlib';
 
-// 1. Generate crisp SVG favicon
-const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="pGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#2563eb" />
-      <stop offset="50%" stop-color="#4f46e5" />
-      <stop offset="100%" stop-color="#8b5cf6" />
-    </linearGradient>
-    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
-      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-opacity="0.3" />
-    </filter>
-  </defs>
-  <rect width="64" height="64" rx="16" fill="url(#pGrad)" />
-  <path d="M22 16 h13 c7.18 0 13 4.92 13 11 s-5.82 11 -13 11 h-6 v10 h-7 z m7 7 v8 h6 c3.31 0 6 -1.79 6 -4 s-2.69 -4 -6 -4 z" fill="#ffffff" filter="url(#shadow)" />
-  <path d="M48 12 l1.5 3.5 l3.5 1.5 l-3.5 1.5 l-1.5 3.5 l-1.5 -3.5 l-3.5 -1.5 l3.5 -1.5 z" fill="#fbbf24" />
-</svg>`;
+// 1. Decode indexed or direct PNG to raw RGBA
+function decodePngToRgba(buf) {
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  let colorType = 6;
+  let plte = null;
+  let trns = null;
+  const idatChunks = [];
 
-fs.writeFileSync('public/favicon.svg', svgContent);
-console.log('Generated public/favicon.svg');
+  while (offset < buf.length) {
+    const length = buf.readUInt32BE(offset);
+    const type = buf.toString('ascii', offset + 4, offset + 8);
+    if (type === 'IHDR') {
+      width = buf.readUInt32BE(offset + 8);
+      height = buf.readUInt32BE(offset + 12);
+      colorType = buf[offset + 17];
+    } else if (type === 'PLTE') {
+      plte = buf.subarray(offset + 8, offset + 8 + length);
+    } else if (type === 'tRNS') {
+      trns = buf.subarray(offset + 8, offset + 8 + length);
+    } else if (type === 'IDAT') {
+      idatChunks.push(buf.subarray(offset + 8, offset + 8 + length));
+    }
+    offset += 12 + length;
+  }
 
-// 2. Pure Node.js PNG encoder
-function createPng(width, height, getPixel) {
+  const decompressed = zlib.inflateSync(Buffer.concat(idatChunks));
+  const rgba = Buffer.alloc(width * height * 4);
+
+  if (colorType === 3 && plte) {
+    // Indexed color
+    const rowSize = width + 1;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const colorIdx = decompressed[y * rowSize + 1 + x];
+        const r = plte[colorIdx * 3];
+        const g = plte[colorIdx * 3 + 1];
+        const b = plte[colorIdx * 3 + 2];
+        const a = trns && colorIdx < trns.length ? trns[colorIdx] : 255;
+        const outIdx = (y * width + x) * 4;
+        rgba[outIdx] = r;
+        rgba[outIdx + 1] = g;
+        rgba[outIdx + 2] = b;
+        rgba[outIdx + 3] = a;
+      }
+    }
+  } else if (colorType === 6) {
+    // RGBA
+    const rowSize = width * 4 + 1;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const inIdx = y * rowSize + 1 + x * 4;
+        const outIdx = (y * width + x) * 4;
+        rgba[outIdx] = decompressed[inIdx];
+        rgba[outIdx + 1] = decompressed[inIdx + 1];
+        rgba[outIdx + 2] = decompressed[inIdx + 2];
+        rgba[outIdx + 3] = decompressed[inIdx + 3];
+      }
+    }
+  } else {
+    throw new Error('Unsupported PNG colorType: ' + colorType);
+  }
+
+  return { width, height, rgba };
+}
+
+// 2. High quality box downsampler (preserves alpha & smooth edges)
+function resizeRgba(src, srcW, srcH, dstW, dstH) {
+  const dst = Buffer.alloc(dstW * dstH * 4);
+  const xRatio = srcW / dstW;
+  const yRatio = srcH / dstH;
+
+  for (let dy = 0; dy < dstH; dy++) {
+    const syStart = Math.floor(dy * yRatio);
+    const syEnd = Math.min(Math.ceil((dy + 1) * yRatio), srcH);
+    for (let dx = 0; dx < dstW; dx++) {
+      const sxStart = Math.floor(dx * xRatio);
+      const sxEnd = Math.min(Math.ceil((dx + 1) * xRatio), srcW);
+      
+      let totalR = 0, totalG = 0, totalB = 0, totalA = 0, count = 0;
+      for (let sy = syStart; sy < syEnd; sy++) {
+        for (let sx = sxStart; sx < sxEnd; sx++) {
+          const idx = (sy * srcW + sx) * 4;
+          const a = src[idx + 3];
+          totalR += src[idx] * (a / 255);
+          totalG += src[idx + 1] * (a / 255);
+          totalB += src[idx + 2] * (a / 255);
+          totalA += a;
+          count++;
+        }
+      }
+      const outIdx = (dy * dstW + dx) * 4;
+      if (totalA > 0) {
+        dst[outIdx] = Math.round((totalR / totalA) * 255);
+        dst[outIdx + 1] = Math.round((totalG / totalA) * 255);
+        dst[outIdx + 2] = Math.round((totalB / totalA) * 255);
+        dst[outIdx + 3] = Math.round(totalA / count);
+      } else {
+        dst[outIdx] = 0;
+        dst[outIdx + 1] = 0;
+        dst[outIdx + 2] = 0;
+        dst[outIdx + 3] = 0;
+      }
+    }
+  }
+  return dst;
+}
+
+// 3. Encode RGBA Buffer to standard PNG
+function encodeRgbaToPng(rgba, width, height) {
   const rowSize = width * 4 + 1;
   const raw = Buffer.alloc(rowSize * height);
   for (let y = 0; y < height; y++) {
-    raw[y * rowSize] = 0;
+    raw[y * rowSize] = 0; // Filter: None
     for (let x = 0; x < width; x++) {
-      const [r, g, b, a] = getPixel(x, y, width, height);
-      const idx = y * rowSize + 1 + x * 4;
-      raw[idx] = r;
-      raw[idx + 1] = g;
-      raw[idx + 2] = b;
-      raw[idx + 3] = a;
+      const inIdx = (y * width + x) * 4;
+      const outIdx = y * rowSize + 1 + x * 4;
+      raw[outIdx] = rgba[inIdx];
+      raw[outIdx + 1] = rgba[inIdx + 1];
+      raw[outIdx + 2] = rgba[inIdx + 2];
+      raw[outIdx + 3] = rgba[inIdx + 3];
     }
   }
-  const compressed = zlib.deflateSync(raw);
+  const compressed = zlib.deflateSync(raw, { level: 9 });
 
   const crc32 = (buf) => {
     let table = new Uint32Array(256);
@@ -70,75 +159,15 @@ function createPng(width, height, getPixel) {
   ihdr[11] = 0;
   ihdr[12] = 0;
 
-  return Buffer.concat([sig, makeChunk('IHDR', ihdr), makeChunk('IDAT', compressed), makeChunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([
+    sig,
+    makeChunk('IHDR', ihdr),
+    makeChunk('IDAT', compressed),
+    makeChunk('IEND', Buffer.alloc(0))
+  ]);
 }
 
-// Pixel shader for PromptsOne logo: gradient background + white "P" + yellow spark
-function getLogoPixel(x, y, w, h) {
-  const nx = x / w;
-  const ny = y / h;
-  const cx = 0.5;
-  const cy = 0.5;
-
-  // Rounded rectangle distance
-  const r = 0.22;
-  const dx = Math.max(Math.abs(nx - cx) - (0.5 - r), 0);
-  const dy = Math.max(Math.abs(ny - cy) - (0.5 - r), 0);
-  const dist = Math.sqrt(dx * dx + dy * dy);
-
-  if (dist > r) {
-    return [0, 0, 0, 0]; // transparent outside rounded rect
-  }
-
-  // Linear gradient: #2563eb (37, 99, 235) to #8b5cf6 (139, 92, 246)
-  const gradT = (nx + (1 - ny)) / 2;
-  let rCol = Math.round(37 + (139 - 37) * gradT);
-  let gCol = Math.round(99 + (92 - 99) * gradT);
-  let bCol = Math.round(235 + (246 - 235) * gradT);
-
-  // Sparkle star at top-right (center around nx: 0.78, ny: 0.22)
-  const sx = Math.abs(nx - 0.78);
-  const sy = Math.abs(ny - 0.22);
-  if ((sx < 0.08 && sy < 0.02) || (sy < 0.08 && sx < 0.02) || (sx + sy < 0.05)) {
-    return [251, 191, 36, 255]; // amber spark
-  }
-
-  // Draw Letter 'P'
-  // Stem: x from 0.32 to 0.43, y from 0.24 to 0.76
-  const inStem = nx >= 0.32 && nx <= 0.43 && ny >= 0.24 && ny <= 0.76;
-
-  // Top horizontal bar: x from 0.32 to 0.56, y from 0.24 to 0.35
-  const inTopBar = nx >= 0.32 && nx <= 0.56 && ny >= 0.24 && ny <= 0.35;
-
-  // Middle horizontal bar: x from 0.32 to 0.56, y from 0.44 to 0.55
-  const inMidBar = nx >= 0.32 && nx <= 0.56 && ny >= 0.44 && ny <= 0.55;
-
-  // Loop curve: center at (0.56, 0.395), outer radius ~0.155, inner radius ~0.045, right half only
-  const cdx = nx - 0.56;
-  const cdy = ny - 0.395;
-  const loopDist = Math.sqrt(cdx * cdx + cdy * cdy);
-  const inLoop = cdx >= 0 && loopDist <= 0.155 && loopDist >= 0.045 && ny >= 0.24 && ny <= 0.55;
-
-  if (inStem || inTopBar || inMidBar || inLoop) {
-    return [255, 255, 255, 255]; // white letter P
-  }
-
-  return [rCol, gCol, bCol, 255];
-}
-
-const png48 = createPng(48, 48, getLogoPixel);
-fs.writeFileSync('public/favicon-48x48.png', png48);
-console.log('Generated public/favicon-48x48.png');
-
-const png180 = createPng(180, 180, getLogoPixel);
-fs.writeFileSync('public/apple-touch-icon.png', png180);
-console.log('Generated public/apple-touch-icon.png');
-
-const png512 = createPng(512, 512, getLogoPixel);
-fs.writeFileSync('public/favicon.png', png512);
-console.log('Generated public/favicon.png');
-
-// 3. Generate standard ICO file wrapping the 48x48 PNG (PNG-in-ICO standard)
+// 4. Generate standard multi-resolution ICO file (wrapping 48x48 PNG)
 function createIco(pngBuffer) {
   const icoHeader = Buffer.alloc(6);
   icoHeader.writeUInt16LE(0, 0); // Reserved
@@ -146,9 +175,9 @@ function createIco(pngBuffer) {
   icoHeader.writeUInt16LE(1, 4); // 1 Image
 
   const icoEntry = Buffer.alloc(16);
-  icoEntry.writeUInt8(48, 0);  // Width
+  icoEntry.writeUInt8(48, 0);  // Width (0 = 256, 48 = 48)
   icoEntry.writeUInt8(48, 1);  // Height
-  icoEntry.writeUInt8(0, 2);   // Color palette (0 = no palette)
+  icoEntry.writeUInt8(0, 2);   // Color palette
   icoEntry.writeUInt8(0, 3);   // Reserved
   icoEntry.writeUInt16LE(1, 4); // Color planes
   icoEntry.writeUInt16LE(32, 6); // Bits per pixel
@@ -158,6 +187,44 @@ function createIco(pngBuffer) {
   return Buffer.concat([icoHeader, icoEntry, pngBuffer]);
 }
 
-const icoData = createIco(png48);
-fs.writeFileSync('public/favicon.ico', icoData);
-console.log('Generated public/favicon.ico');
+// Read the official source logo
+const logoFile = 'public/logo.png';
+if (!fs.existsSync(logoFile)) {
+  console.error('Error: public/logo.png does not exist');
+  process.exit(1);
+}
+
+const logoRaw = fs.readFileSync(logoFile);
+const decoded = decodePngToRgba(logoRaw);
+console.log(`Decoded source logo: ${decoded.width}x${decoded.height}`);
+
+// Generate favicon-48x48.png (Google Search exact specification)
+const rgba48 = resizeRgba(decoded.rgba, decoded.width, decoded.height, 48, 48);
+const png48 = encodeRgbaToPng(rgba48, 48, 48);
+fs.writeFileSync('public/favicon-48x48.png', png48);
+console.log('Generated public/favicon-48x48.png (' + png48.length + ' bytes)');
+
+// Generate apple-touch-icon.png (180x180)
+const rgba180 = resizeRgba(decoded.rgba, decoded.width, decoded.height, 180, 180);
+const png180 = encodeRgbaToPng(rgba180, 180, 180);
+fs.writeFileSync('public/apple-touch-icon.png', png180);
+console.log('Generated public/apple-touch-icon.png (' + png180.length + ' bytes)');
+
+// Generate favicon.png (512x512 PWA icon)
+const rgba512 = resizeRgba(decoded.rgba, decoded.width, decoded.height, 512, 512);
+const png512 = encodeRgbaToPng(rgba512, 512, 512);
+fs.writeFileSync('public/favicon.png', png512);
+console.log('Generated public/favicon.png (' + png512.length + ' bytes)');
+
+// Generate favicon.ico wrapping the 48x48 PNG
+const ico = createIco(png48);
+fs.writeFileSync('public/favicon.ico', ico);
+console.log('Generated public/favicon.ico (' + ico.length + ' bytes)');
+
+// Generate favicon.svg embedding the crisp official logo as high-res vector wrapper
+const b64 = logoRaw.toString('base64');
+const svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${decoded.width} ${decoded.height}" width="100%" height="100%">
+  <image href="data:image/png;base64,${b64}" width="${decoded.width}" height="${decoded.height}" />
+</svg>`;
+fs.writeFileSync('public/favicon.svg', svgContent);
+console.log('Generated public/favicon.svg (' + svgContent.length + ' bytes)');
