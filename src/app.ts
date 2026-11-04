@@ -878,20 +878,18 @@ function isValidSocialLink(rawUrl: any): boolean {
     'yourprofile',
     'yourorg',
     'invitecode',
-    'promptsone',
-    '15550199',
     'example.com'
   ];
   for (const placeholder of dummyPlaceholders) {
-    if (lower.includes(placeholder)) return false;
+    if (lower === placeholder || lower.includes('example.com') || lower.includes('yourhandle')) return false;
   }
 
-  // Accept WhatsApp phone numbers (e.g. 9876543210 or +919876543210)
-  if (/^\+?[0-9]{7,15}$/.test(url.replace(/[\s-]/g, ''))) return true;
+  // Accept WhatsApp phone numbers (e.g. +91 9182648101 or 919182648101)
+  if (/^\+?[0-9\s-]{7,20}$/.test(url)) return true;
   // Accept standard web URLs
   if (lower.startsWith('http://') || lower.startsWith('https://') || lower.startsWith('wa.me/')) return true;
-  // Accept domain-style inputs without protocol
-  if (lower.includes('.com/') || lower.includes('.me/') || lower.includes('.gg/') || lower.includes('.org/')) return true;
+  // Accept handles / domains if at least 2 chars
+  if (url.length >= 2) return true;
 
   return false;
 }
@@ -899,16 +897,33 @@ function isValidSocialLink(rawUrl: any): boolean {
 function formatSocialUrl(key: string, rawVal: string): string {
   let val = (rawVal || '').trim();
   if (!val) return '';
+
   if (key === 'whatsapp') {
     if (val.startsWith('http://') || val.startsWith('https://')) return val;
     const digits = val.replace(/[^0-9]/g, '');
     if (digits) return `https://wa.me/${digits}`;
     return '';
   }
-  if (!val.startsWith('http://') && !val.startsWith('https://')) {
-    return `https://${val}`;
+
+  if (val.startsWith('http://') || val.startsWith('https://')) {
+    return val;
   }
-  return val;
+
+  // Remove leading @ if present
+  val = val.replace(/^@/, '');
+
+  switch (key) {
+    case 'instagram': return `https://instagram.com/${val}`;
+    case 'youtube': return `https://youtube.com/@${val}`;
+    case 'twitter': return `https://x.com/${val}`;
+    case 'facebook': return `https://facebook.com/${val}`;
+    case 'telegram': return `https://t.me/${val}`;
+    case 'discord': return val.includes('discord.gg') ? `https://${val}` : `https://discord.gg/${val}`;
+    case 'linkedin': return val.includes('linkedin.com') ? `https://${val}` : `https://linkedin.com/company/${val}`;
+    case 'github': return `https://github.com/${val}`;
+    case 'pinterest': return `https://pinterest.com/${val}`;
+    default: return `https://${val}`;
+  }
 }
 
 function renderFooterSocialLinks(data: any) {
@@ -978,34 +993,21 @@ function renderFooterSocialLinks(data: any) {
     }
   ];
 
-  const defaultSocialUrls: Record<string, string> = {
-    twitter: 'https://x.com/promptsone',
-    github: 'https://github.com/promptsone',
-    discord: 'https://discord.gg/promptsone',
-    telegram: 'https://t.me/promptsone',
-    linkedin: 'https://linkedin.com/company/promptsone',
-    instagram: 'https://instagram.com/promptsone',
-    youtube: 'https://youtube.com/@promptsone',
-    facebook: 'https://facebook.com/promptsone'
-  };
-
   let html = '';
   platforms.forEach(p => {
-    let url = '';
     const rawVal = data ? data[p.key] : null;
+    // Strictly show ONLY the platforms configured by admin with a valid value
     if (isValidSocialLink(rawVal)) {
-      url = formatSocialUrl(p.key, rawVal);
-    } else if (defaultSocialUrls[p.key]) {
-      url = defaultSocialUrls[p.key];
-    }
-    if (url) {
-      html += `
-        <a href="${url}" target="_blank" rel="noopener noreferrer" 
-           class="p-2 bg-slate-800 ${p.color} hover:text-white rounded-xl text-slate-400 transition flex items-center justify-center shadow-xs" 
-           aria-label="${p.label}" title="${p.label}">
-          ${p.svg}
-        </a>
-      `;
+      const url = formatSocialUrl(p.key, rawVal);
+      if (url) {
+        html += `
+          <a href="${url}" target="_blank" rel="noopener noreferrer" 
+             class="p-2 bg-slate-800 ${p.color} hover:text-white rounded-xl text-slate-400 transition flex items-center justify-center shadow-xs" 
+             aria-label="${p.label}" title="${p.label}">
+            ${p.svg}
+          </a>
+        `;
+      }
     }
   });
 

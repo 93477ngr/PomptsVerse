@@ -25,3 +25,4 @@ for (const h of handlers) {
 
 console.log('Total onclick handlers in index.html:', handlers.size);
 console.log('Handlers missing from window globals:', missing);
+
