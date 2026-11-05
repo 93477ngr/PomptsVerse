@@ -2236,9 +2236,9 @@ async function loadBlogs() {
                   ${placeholderDiv}
                 </div>
                 <div class="p-4 space-y-2">
-                  <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-600 text-[10px] font-bold uppercase tracking-wider">${p.category || 'Tutorial'}</span>
-                  <h3 class="font-bold text-sm text-slate-900 line-clamp-2">${p.title}</h3>
-                  <p class="text-xs text-slate-500 line-clamp-3">${p.summary || ''}</p>
+                  <span class="inline-block px-2 py-0.5 rounded bg-blue-50 text-blue-600 text-[10px] font-bold uppercase tracking-wider">${p.category || 'Tutorial'}</span>
+                  <h3 class="font-bold text-sm text-slate-900 leading-snug line-clamp-2">${p.title}</h3>
+                  <p class="text-xs text-slate-500 leading-relaxed line-clamp-3">${p.summary || ''}</p>
                 </div>
               </div>
               <div class="p-4 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400 font-semibold">
@@ -2410,18 +2410,20 @@ async function viewBlogPostDetail(idOrSlug: string) {
       : p.timestamp?.seconds ? new Date(p.timestamp.seconds * 1000).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
 
     contentEl.innerHTML = `
-      <div class="space-y-4">
-        <span class="px-2.5 py-1 rounded bg-blue-50 text-blue-600 text-[11px] font-bold uppercase tracking-wider">${p.category || 'AI News'}</span>
-        <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">${p.title}</h1>
-        <div class="flex items-center gap-3 text-xs text-slate-400 font-bold">
-          <span>By <strong>${p.author || 'Admin'}</strong></span>
-          <span>&middot;</span>
-          <span>${p.readingTime || '5 min read'}</span>
-          <span>&middot;</span>
-          <span>${displayDate}</span>
+      <div class="space-y-6">
+        <div>
+          <span class="inline-block px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-[11px] font-bold uppercase tracking-wider mb-3">${p.category || 'AI News'}</span>
+          <h1 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 leading-tight tracking-tight">${p.title}</h1>
         </div>
-        ${p.featuredImage ? `<img src="${p.featuredImage}" class="w-full rounded-2xl max-h-96 object-cover border" onerror="this.remove()" />` : ''}
-        <div class="prose prose-slate max-w-none text-slate-700 text-xs sm:text-sm leading-relaxed pt-4">
+        <div class="flex items-center gap-3 text-xs sm:text-sm text-slate-500 font-medium flex-wrap border-b border-slate-100 pb-4">
+          <span class="flex items-center gap-1.5"><i data-lucide="user" class="w-4 h-4 text-emerald-600"></i> By <strong>${p.author || 'Admin'}</strong></span>
+          <span>&middot;</span>
+          <span class="flex items-center gap-1.5"><i data-lucide="clock" class="w-4 h-4 text-slate-400"></i> ${p.readingTime || '5 min read'}</span>
+          <span>&middot;</span>
+          <span class="flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4 text-slate-400"></i> ${displayDate}</span>
+        </div>
+        ${p.featuredImage ? `<div class="rounded-2xl overflow-hidden border border-slate-200 shadow-sm"><img src="${p.featuredImage}" class="w-full max-h-[460px] object-cover" onerror="this.remove()" /></div>` : ''}
+        <div class="prose blog-content max-w-none text-slate-700 leading-relaxed pt-2">
           ${sanitizeHtml(p.contentHTML || '')}
         </div>
       </div>
