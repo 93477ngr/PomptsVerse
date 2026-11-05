@@ -1,21 +1,8 @@
-import { writeFileSync } from 'fs';
+import { writeFileSync, existsSync, mkdirSync } from 'fs';
 import { initializeApp } from 'firebase/app';
-import { getFirestore, collection, getDocs, query, where, orderBy, limit } from 'firebase/firestore';
+import { getFirestore, collection, getDocs, doc, getDoc, query, where, orderBy, limit } from 'firebase/firestore';
 
 const BASE_URL = 'https://promptsone.com';
-
-const staticRoutes = [
-  { path: '/', priority: '1.0', changefreq: 'daily' },
-  { path: '/search', priority: '0.9', changefreq: 'daily' },
-  { path: '/collections', priority: '0.8', changefreq: 'weekly' },
-  { path: '/blog', priority: '0.8', changefreq: 'daily' },
-  { path: '/contact', priority: '0.7', changefreq: 'monthly' },
-  { path: '/about', priority: '0.7', changefreq: 'monthly' },
-  { path: '/terms', priority: '0.5', changefreq: 'monthly' },
-  { path: '/privacy', priority: '0.5', changefreq: 'monthly' },
-  { path: '/cookies', priority: '0.5', changefreq: 'monthly' },
-  { path: '/docs', priority: '0.6', changefreq: 'monthly' }
-];
 
 const firebaseConfig = {
   apiKey: 'AIzaSyBlG12KHQmiAw28sgULgkvyd1G829EU0rg',
@@ -26,78 +13,95 @@ const firebaseConfig = {
   appId: '1:643305778874:web:44e92dc6109479f04c9c83'
 };
 
-export async function generateDynamicSitemap() {
-  const dynamicEntries = [];
-  const now = new Date().toISOString().split('T')[0];
+export async function generateSitemap() {
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
 
+  // Fetch SEO settings for genuine homepage lastmod
+  let homeLastmod = '2026-10-29';
   try {
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
+    const seoSnap = await getDoc(doc(db, 'settings', 'seo'));
+    if (seoSnap.exists() && seoSnap.data().updatedAt?.seconds) {
+      homeLastmod = new Date(seoSnap.data().updatedAt.seconds * 1000).toISOString().split('T')[0];
+    }
+  } catch (e) {
+    console.warn('Using baseline lastmod for homepage:', e.message);
+  }
 
-    // 1. Fetch approved prompts
-    const promptSnap = await getDocs(
-      query(collection(db, 'prompts'), where('status', '==', 'approved'), limit(2000))
-    );
-    promptSnap.forEach(docSnap => {
-      const data = docSnap.data();
-      const lastmod = data.updatedAt?.seconds
-        ? new Date(data.updatedAt.seconds * 1000).toISOString().split('T')[0]
-        : (data.timestamp?.seconds ? new Date(data.timestamp.seconds * 1000).toISOString().split('T')[0] : now);
-      
-      dynamicEntries.push({
-        path: `/prompt/${docSnap.id}`,
-        priority: '0.7',
-        changefreq: 'weekly',
-        lastmod
-      });
-    });
-    console.log(`Included ${promptSnap.size} approved prompts in sitemap`);
+  // Real canonical public static pages (Excluding internal search, category filters, and admin)
+  const staticPages = [
+    { path: '/', priority: '1.0', changefreq: 'daily', lastmod: homeLastmod },
+    { path: '/blog', priority: '0.8', changefreq: 'daily', lastmod: '2026-11-05' },
+    { path: '/collections', priority: '0.8', changefreq: 'weekly', lastmod: '2026-10-29' },
+    { path: '/about', priority: '0.7', changefreq: 'monthly', lastmod: '2026-10-28' },
+    { path: '/contact', priority: '0.7', changefreq: 'monthly', lastmod: '2026-10-28' },
+    { path: '/docs', priority: '0.6', changefreq: 'monthly', lastmod: '2026-10-28' },
+    { path: '/privacy', priority: '0.5', changefreq: 'monthly', lastmod: '2026-10-28' },
+    { path: '/terms', priority: '0.5', changefreq: 'monthly', lastmod: '2026-10-28' },
+    { path: '/cookies', priority: '0.5', changefreq: 'monthly', lastmod: '2026-10-28' }
+  ];
 
-    // 2. Fetch published blogs
-    const blogSnap = await getDocs(query(collection(db, 'blogs'), limit(500)));
+  // Fetch Published Blogs from CMS
+  const blogEntries = [];
+  try {
+    const blogSnap = await getDocs(query(collection(db, 'blogs')));
+    const now = new Date();
+
     blogSnap.forEach(docSnap => {
       const b = docSnap.data();
+      // Only include published blogs, excluding drafts, deleted, or unreleased
       if (b.status === 'published') {
-        const slug = b.slug || docSnap.id;
-        const lastmod = b.publishDate?.seconds
-          ? new Date(b.publishDate.seconds * 1000).toISOString().split('T')[0]
-          : (b.timestamp?.seconds ? new Date(b.timestamp.seconds * 1000).toISOString().split('T')[0] : now);
+        const slug = b.slug ? b.slug.trim() : docSnap.id;
+        
+        let genuineDate = '2026-11-05';
+        if (b.publishDate?.seconds) {
+          genuineDate = new Date(b.publishDate.seconds * 1000).toISOString().split('T')[0];
+        } else if (b.timestamp?.seconds) {
+          genuineDate = new Date(b.timestamp.seconds * 1000).toISOString().split('T')[0];
+        } else if (b.publishDate && typeof b.publishDate === 'string') {
+          genuineDate = b.publishDate.split('T')[0];
+        }
 
-        dynamicEntries.push({
-          path: `/blog/${encodeURIComponent(slug)}`,
+        blogEntries.push({
+          path: `/blog/${slug}`,
           priority: '0.8',
           changefreq: 'weekly',
-          lastmod
+          lastmod: genuineDate
         });
       }
     });
-    console.log(`Included published blog articles in sitemap`);
-
+    console.log(`Included ${blogEntries.length} published blog articles from CMS`);
   } catch (err) {
-    console.warn('Notice: Firestore offline or limited during sitemap build, using static crawlable routes:', err.message);
+    console.warn('Notice querying blogs:', err.message);
   }
 
-  const allEntries = [
-    ...staticRoutes.map(r => ({ ...r, lastmod: now })),
-    ...dynamicEntries
-  ];
+  // Combine entries (Clean, deduplicated, canonical)
+  const allUrls = [...staticPages, ...blogEntries];
 
+  // Generate valid XML
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${allEntries.map(entry => `  <url>
-    <loc>${BASE_URL}${entry.path}</loc>
-    <lastmod>${entry.lastmod}</lastmod>
-    <changefreq>${entry.changefreq}</changefreq>
-    <priority>${entry.priority}</priority>
+${allUrls.map(u => `  <url>
+    <loc>${BASE_URL}${u.path}</loc>
+    <lastmod>${u.lastmod}</lastmod>
+    <changefreq>${u.changefreq}</changefreq>
+    <priority>${u.priority}</priority>
   </url>`).join('\n')}
-</urlset>`;
+</urlset>
+`;
 
-  writeFileSync('public/sitemap.xml', xml);
-  console.log(`Successfully generated public/sitemap.xml with ${allEntries.length} total URLs.`);
+  writeFileSync('public/sitemap.xml', xml, 'utf8');
+  if (existsSync('dist')) {
+    writeFileSync('dist/sitemap.xml', xml, 'utf8');
+  }
+
+  console.log(`Generated sitemap.xml successfully with ${allUrls.length} valid canonical URLs.`);
+  console.log('URLs:');
+  allUrls.forEach((u, idx) => console.log(`  ${idx + 1}. ${BASE_URL}${u.path} (lastmod: ${u.lastmod})`));
   process.exit(0);
 }
 
-generateDynamicSitemap().catch(err => {
-  console.error('Failed to generate dynamic sitemap:', err);
+generateSitemap().catch(err => {
+  console.error('Failed to generate sitemap:', err);
   process.exit(1);
 });

@@ -5991,27 +5991,37 @@ async function saveSEOSettings(e: Event) {
 
 function generateSitemapXmlContent(): string {
   const canonical = (($('seo-canonical') as HTMLInputElement)?.value.trim() || 'https://promptsone.com').replace(/\/$/, '');
-  const now = new Date().toISOString().split('T')[0];
 
-  const approved = allPrompts.filter(p => p.status === 'approved');
+  const staticRoutes = [
+    { path: '/', priority: '1.0', changefreq: 'daily', lastmod: '2026-10-29' },
+    { path: '/blog', priority: '0.8', changefreq: 'daily', lastmod: '2026-11-05' },
+    { path: '/collections', priority: '0.8', changefreq: 'weekly', lastmod: '2026-10-29' },
+    { path: '/about', priority: '0.7', changefreq: 'monthly', lastmod: '2026-10-28' },
+    { path: '/contact', priority: '0.7', changefreq: 'monthly', lastmod: '2026-10-28' },
+    { path: '/docs', priority: '0.6', changefreq: 'monthly', lastmod: '2026-10-28' },
+    { path: '/privacy', priority: '0.5', changefreq: 'monthly', lastmod: '2026-10-28' },
+    { path: '/terms', priority: '0.5', changefreq: 'monthly', lastmod: '2026-10-28' },
+    { path: '/cookies', priority: '0.5', changefreq: 'monthly', lastmod: '2026-10-28' }
+  ];
 
-  let urls = `  <url>\n    <loc>${canonical}/</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n`;
-  urls += `  <url>\n    <loc>${canonical}/search</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n`;
-  urls += `  <url>\n    <loc>${canonical}/blog</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
-  urls += `  <url>\n    <loc>${canonical}/collections</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
-  urls += `  <url>\n    <loc>${canonical}/contact</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
-  urls += `  <url>\n    <loc>${canonical}/about</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
-  urls += `  <url>\n    <loc>${canonical}/terms</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.5</priority>\n  </url>\n`;
-  urls += `  <url>\n    <loc>${canonical}/privacy</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.5</priority>\n  </url>\n`;
-  urls += `  <url>\n    <loc>${canonical}/cookies</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.5</priority>\n  </url>\n`;
-  urls += `  <url>\n    <loc>${canonical}/docs</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.6</priority>\n  </url>\n`;
-
-  allCategories.forEach(c => {
-    urls += `  <url>\n    <loc>${canonical}/search?category=${encodeURIComponent(c.name)}</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
+  let urls = '';
+  staticRoutes.forEach(r => {
+    urls += `  <url>\n    <loc>${canonical}${r.path}</loc>\n    <lastmod>${r.lastmod}</lastmod>\n    <changefreq>${r.changefreq}</changefreq>\n    <priority>${r.priority}</priority>\n  </url>\n`;
   });
 
-  approved.slice(0, 1000).forEach(p => {
-    urls += `  <url>\n    <loc>${canonical}/prompt/${p.id}</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
+  // Include published blog articles from CMS (exclude drafts and unreleased)
+  const publishedBlogs = activeBlogsList.filter(b => b.status === 'published');
+  publishedBlogs.forEach(b => {
+    const slug = b.slug ? b.slug.trim() : b.id;
+    let genuineDate = '2026-11-05';
+    if (b.publishDate?.seconds) {
+      genuineDate = new Date(b.publishDate.seconds * 1000).toISOString().split('T')[0];
+    } else if (b.timestamp?.seconds) {
+      genuineDate = new Date(b.timestamp.seconds * 1000).toISOString().split('T')[0];
+    } else if (b.publishDate && typeof b.publishDate === 'string') {
+      genuineDate = b.publishDate.split('T')[0];
+    }
+    urls += `  <url>\n    <loc>${canonical}/blog/${encodeURIComponent(slug)}</loc>\n    <lastmod>${genuineDate}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
   });
 
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}</urlset>`;
