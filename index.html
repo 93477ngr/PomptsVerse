@@ -325,6 +325,8 @@
       <!-- FULL-WIDTH PROMPTS FEED (Covers 100% of the page width) -->
       <section class="py-8 max-w-[1536px] w-full mx-auto px-4 sm:px-6 lg:px-8">
         <div class="space-y-6">
+          <!-- FESTIVE SPECIAL CAMPAIGN BANNER (Visible on Homepage when active) -->
+          <div id="festive-special-banner-section" class="empty:hidden"></div>
           
           <!-- Gallery Controls & Search Toolbar -->
           <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-card flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
@@ -414,7 +416,7 @@
         <div id="hero-typewriter-text"></div>
         <div id="hero-floating-badges"></div>
         <div id="hero-popular-chips-wrapper"><div id="hero-popular-chips"></div></div>
-        <div id="festive-special-banner-section"></div>
+        <!-- festive-special-banner-section moved to main feed -->
         <div id="trending-section"><div id="trending-prompts-container"></div></div>
         <div id="ai-tools-list"></div>
         <div id="popular-searches-list"></div>
@@ -432,6 +434,28 @@
         </div>
       </section>
 
+    <!-- CTA SECTION BANNER (Rich Green Gradient & Yellow Action) -->
+    <section class="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 mt-12 mb-6">
+      <div class="rounded-3xl p-8 sm:p-12 text-white shadow-2xl relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-6" style="background: linear-gradient(135deg, #1a5c2a, #2d8a45);">
+        <div class="space-y-2 text-center md:text-left z-10 max-w-xl">
+          <span class="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-white/20 text-[#fff9e6] backdrop-blur-md inline-flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#f5c518]"></i> Prompt Engineering Network
+          </span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Ready to Share Your Engineered AI Prompts?</h2>
+          <p class="text-xs sm:text-sm text-[#e8f5ec] leading-relaxed">
+            Join creators and AI researchers sharing optimized prompts for ChatGPT, Midjourney, Flux, Gemini and Claude. One-click submissions with instantaneous cloud publishing.
+          </p>
+        </div>
+        <div class="flex items-center gap-3 shrink-0 z-10">
+          <button onclick="navigateTo('dashboard')" class="btn byy text-xs sm:text-sm px-6 py-3 font-extrabold shadow-lg transition transform hover:scale-105">
+            Submit a Prompt
+          </button>
+          <button onclick="navigateTo('search')" class="px-5 py-3 rounded-xl border border-white/30 text-white font-bold text-xs sm:text-sm hover:bg-white/10 transition">
+            Explore Library
+          </button>
+        </div>
+      </div>
+    </section>
     </div>
 
     <!-- SEARCH PAGE VIEW -->
@@ -1001,7 +1025,7 @@
     </div>
 
     <!-- DOCUMENTATION / HELP CENTER VIEW -->
-    <div id="view-docs" class="view-panel hidden py-8 max-w-4xl mx-auto px-4 space-y-6">
+    <div id="view-docs" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
       <div class="text-center max-w-xl mx-auto space-y-2">
         <h1 class="text-3xl font-extrabold text-slate-900">Help Center & Documentation</h1>
         <p class="text-slate-500 text-xs font-semibold">Everything you need to know about PromptsOne engineered prompts.</p>
@@ -1116,7 +1140,7 @@
     </div>
 
     <!-- ABOUT US VIEW -->
-    <div id="view-about" class="view-panel hidden py-8 max-w-3xl mx-auto px-4">
+    <div id="view-about" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div id="about-content-area" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-card space-y-4 text-xs text-slate-600 leading-relaxed">
         <h1 class="text-2xl font-bold text-slate-900 mb-2">About PromptsOne</h1>
         <p>PromptsOne is the ultimate platform designed to discover, engineer, and refine artificial intelligence prompts across 140+ engines.</p>
@@ -1124,49 +1148,28 @@
     </div>
 
     <!-- LEGAL POLICIES (PRIVACY/TERMS/COOKIES) -->
-    <div id="view-privacy" class="view-panel hidden py-8 max-w-3xl mx-auto px-4">
+    <div id="view-privacy" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div id="privacy-content-area" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-card space-y-4 text-xs text-slate-600 leading-relaxed">
         <h1 class="text-2xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
         <p>We respect your privacy and protect all metadata and credentials stored under Firebase Authentication.</p>
       </div>
     </div>
 
-    <div id="view-terms" class="view-panel hidden py-8 max-w-3xl mx-auto px-4">
+    <div id="view-terms" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div id="terms-content-area" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-card space-y-4 text-xs text-slate-600 leading-relaxed">
         <h1 class="text-2xl font-bold text-slate-900 mb-2">Terms & Conditions</h1>
         <p>All prompts published are licensed for personal or commercial creation under general open-source parameters.</p>
       </div>
     </div>
 
-    <div id="view-cookies" class="view-panel hidden py-8 max-w-3xl mx-auto px-4">
+    <div id="view-cookies" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
       <div id="cookies-content-area" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-card space-y-4 text-xs text-slate-600 leading-relaxed">
         <h1 class="text-2xl font-bold text-slate-900 mb-2">Cookie Policy</h1>
         <p>We use essential cookies strictly to preserve session persistence and Firebase Authentication states.</p>
       </div>
     </div>
 
-    <!-- CTA SECTION BANNER (Rich Green Gradient & Yellow Action) -->
-    <section class="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 mt-12 mb-6">
-      <div class="rounded-3xl p-8 sm:p-12 text-white shadow-2xl relative overflow-hidden flex flex-col md:flex-row items-center justify-between gap-6" style="background: linear-gradient(135deg, #1a5c2a, #2d8a45);">
-        <div class="space-y-2 text-center md:text-left z-10 max-w-xl">
-          <span class="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-white/20 text-[#fff9e6] backdrop-blur-md inline-flex items-center gap-1.5">
-            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#f5c518]"></i> Prompt Engineering Network
-          </span>
-          <h2 class="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Ready to Share Your Engineered AI Prompts?</h2>
-          <p class="text-xs sm:text-sm text-[#e8f5ec] leading-relaxed">
-            Join creators and AI researchers sharing optimized prompts for ChatGPT, Midjourney, Flux, Gemini and Claude. One-click submissions with instantaneous cloud publishing.
-          </p>
-        </div>
-        <div class="flex items-center gap-3 shrink-0 z-10">
-          <button onclick="navigateTo('dashboard')" class="btn byy text-xs sm:text-sm px-6 py-3 font-extrabold shadow-lg transition transform hover:scale-105">
-            Submit a Prompt
-          </button>
-          <button onclick="navigateTo('search')" class="px-5 py-3 rounded-xl border border-white/30 text-white font-bold text-xs sm:text-sm hover:bg-white/10 transition">
-            Explore Library
-          </button>
-        </div>
-      </div>
-    </section>
+
 
     <!-- DYNAMIC & RESPONSIVE PREMIUM FOOTER -->
     <footer class="bg-slate-900 text-slate-300 border-t border-slate-800 py-12 px-4 sm:px-6 lg:px-8 mt-12 relative z-10">

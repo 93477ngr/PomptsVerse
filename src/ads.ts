@@ -139,21 +139,24 @@ export async function loadActiveAds(): Promise<SponsoredAd[]> {
   if (sponsoredAdsCache.length > 0) return sponsoredAdsCache;
 
   try {
-    const q = query(
-      collection(db, 'sponsoredAds'),
-      where('isActive', '==', true),
-      orderBy('priority', 'desc')
-    );
-    const snap = await getDocs(q);
+    // Resilient in-memory query to avoid Firestore composite index requirement
+    const snap = await getDocs(collection(db, 'sponsoredAds'));
     const now = new Date();
 
     sponsoredAdsCache = snap.docs
       .map(d => ({ id: d.id, ...d.data() } as SponsoredAd))
       .filter(ad => {
-        const start = ad.startDate?.toDate ? ad.startDate.toDate() : new Date(ad.startDate);
-        const end = ad.endDate?.toDate ? ad.endDate.toDate() : new Date(ad.endDate);
-        return start <= now && end >= now;
-      });
+        if (!ad.isActive) return false;
+        if (ad.startDate && ad.endDate) {
+          const start = ad.startDate?.toDate ? ad.startDate.toDate() : (ad.startDate?.seconds ? new Date(ad.startDate.seconds * 1000) : new Date(ad.startDate));
+          const end = ad.endDate?.toDate ? ad.endDate.toDate() : (ad.endDate?.seconds ? new Date(ad.endDate.seconds * 1000) : new Date(ad.endDate));
+          if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+            return start <= now && end >= now;
+          }
+        }
+        return true;
+      })
+      .sort((a, b) => (b.priority || 0) - (a.priority || 0));
 
     return sponsoredAdsCache;
   } catch (err) {

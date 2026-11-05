@@ -2555,15 +2555,41 @@ async function loadDocs() {
     const snap = await getDocs(collection(db, 'staticPages'));
     const pages = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
     
-    // Inject fetched page content or use default values if pages are not found or empty
+    // Inject fetched page content or use default values if pages are not found, empty, or outdated
     const pageKeys: Array<'about' | 'privacy' | 'terms' | 'cookies'> = ['about', 'privacy', 'terms', 'cookies'];
     pageKeys.forEach(key => {
       const el = document.getElementById(`${key}-content-area`);
       if (el) {
         const found = pages.find(p => p.id === key);
-        const title = found ? found.title : legalDefaults[key].title;
-        const html = found ? sanitizeHtml(found.contentHTML) : legalDefaults[key].contentHTML;
-        el.innerHTML = `<h1 class="text-2xl font-bold text-slate-900 mb-2">${title}</h1><div class="prose max-w-none text-slate-600">${html}</div>`;
+        let rawHtml = found?.contentHTML ? found.contentHTML : '';
+        // Automatically sanitize and replace any legacy brand names like PromptMitra or PromptVerse
+        rawHtml = rawHtml
+          .replace(/PromptMitra/gi, 'PromptsOne')
+          .replace(/Prompt\s+Mitra/gi, 'PromptsOne')
+          .replace(/PromptVerse/gi, 'PromptsOne')
+          .replace(/Prompt\s+Verse/gi, 'PromptsOne');
+
+        // If the database document is a tiny placeholder (e.g. "<p>About PromptVerse details go here...</p>"), use our rich legal default
+        const isPlaceholder = !rawHtml || rawHtml.length < 80 || rawHtml.includes('details go here') || rawHtml.includes('go here...');
+        const finalTitle = (found && !found.title.includes('Mitra')) ? found.title : legalDefaults[key].title;
+        const finalHtml = isPlaceholder ? legalDefaults[key].contentHTML : sanitizeHtml(rawHtml);
+
+        el.innerHTML = `
+          <div class="space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-4">
+              <div>
+                <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">PromptsOne Legal & Resources</span>
+                <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">${finalTitle}</h1>
+              </div>
+              <button onclick="navigateTo('home')" class="btn by text-xs flex items-center gap-1.5">
+                <i data-lucide="home" class="w-3.5 h-3.5"></i> Back to Home
+              </button>
+            </div>
+            <div class="prose blog-content max-w-none text-slate-700 leading-relaxed pt-2">
+              ${finalHtml}
+            </div>
+          </div>
+        `;
       }
     });
 
@@ -2807,12 +2833,11 @@ function createPromptCardHTML(p: PromptItem): string {
   return `
     <div class="bg-white rounded-2xl border border-[#dde8df] shadow-card hover:shadow-card-hover hover:-translate-y-1 transition duration-300 overflow-hidden group flex flex-col justify-between cursor-pointer" onclick="openPromptDetail('${p.id}')">
       <div>
-        <div class="relative w-full h-56 sm:h-64 overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] group/img">
+        <div class="relative w-full aspect-[4/3] sm:h-64 overflow-hidden bg-[#eef3f0] border-b border-[#dde8df] group/img">
           <img src="${imgUrl}" alt="${p.title}" 
-               class="w-full h-full object-cover object-center block group-hover/img:scale-105 transition-transform duration-500 opacity-0" 
+               class="w-full h-full object-cover object-center block group-hover/img:scale-105 transition-transform duration-500" 
                loading="lazy" 
-               onload="this.classList.remove('opacity-0');"
-               onerror="this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80'; this.classList.remove('opacity-0');" />
+               onerror="if(this.src!=='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80') this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';" />
           <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap">
             <span class="px-2 py-0.5 rounded-md bg-black/70 text-white font-bold text-[10px] backdrop-blur-md border border-white/10 shadow-sm flex items-center gap-1">
               <span class="w-1.5 h-1.5 rounded-full bg-[#f5c518] animate-pulse"></span> ${p.tool}

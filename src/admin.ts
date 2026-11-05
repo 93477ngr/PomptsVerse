@@ -4190,7 +4190,8 @@ async function renderSeasonalCampaigns() {
   lcIcons();
 
   try {
-    const snap = await getDocs(query(collection(db, 'seasonalCampaigns'), orderBy('order', 'asc')));
+    // Query without requiring orderBy index
+    const snap = await getDocs(collection(db, 'seasonalCampaigns'));
     const tbody = $('seasonal-campaigns-tbody');
     if (!tbody) return;
 
@@ -4697,7 +4698,8 @@ async function renderAdvertisements() {
   // Load and render Ads table + stats
   const tbody = $('advertisements-tbody');
   try {
-    const snap = await getDocs(query(collection(db, 'sponsoredAds'), orderBy('createdAt', 'desc')));
+    // Query without requiring compound composite index
+    const snap = await getDocs(collection(db, 'sponsoredAds'));
     const analyticsCards = $('ad-analytics-cards');
     if (!tbody) return;
 
@@ -4708,6 +4710,11 @@ async function renderAdvertisements() {
     }
 
     const adsList = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() } as any));
+    adsList.sort((a, b) => {
+      const at = a.createdAt?.seconds || 0;
+      const bt = b.createdAt?.seconds || 0;
+      return bt - at;
+    });
     const now = new Date();
 
     // Render Analytics Cards
