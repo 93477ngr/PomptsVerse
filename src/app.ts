@@ -545,15 +545,17 @@ async function loadSiteConfigs() {
         
         helpers.setProperty('og:title', cleanOgTitle);
         helpers.setProperty('og:description', cleanOgDesc);
-        helpers.setProperty('og:image', data.ogImage || data.logoUrl || '/logo.png');
+        const absoluteLogo = 'https://promptsone.com/logo.png';
+        const finalOgImg = data.ogImage || (data.logoUrl && data.logoUrl.startsWith('http') ? data.logoUrl : absoluteLogo);
+        helpers.setProperty('og:image', finalOgImg);
         helpers.setProperty('og:url', canonicalVal);
         helpers.setProperty('og:site_name', cleanBrand);
 
         // Twitter Cards
-        helpers.setMeta('twitter:card', data.twitterCard || 'summary_large_image');
+        helpers.setMeta('twitter:card', data.twitterCard || 'summary');
         helpers.setMeta('twitter:title', cleanOgTitle);
         helpers.setMeta('twitter:description', cleanOgDesc);
-        helpers.setMeta('twitter:image', data.ogImage || data.logoUrl || '/logo.png');
+        helpers.setMeta('twitter:image', finalOgImg);
         helpers.setMeta('twitter:url', canonicalVal);
         if (data.twitterCreator) {
           helpers.setMeta('twitter:creator', data.twitterCreator);
