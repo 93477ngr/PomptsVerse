@@ -1118,7 +1118,7 @@ window.addEventListener('DOMContentLoaded', () => {
   loadTrendingPrompts();
 
   initTypewriter();
-  handleHashRouting();
+  handleAppRouting(true);
   injectThirdPartyScripts();
 
   // Initialize production-grade monetization system (AdSense + Sponsored Ads)
@@ -1648,56 +1648,121 @@ function renderAuthUI() {
 }
 
 // =============================================================================
-// ROUTING & NAVIGATION
+// ROUTING & NAVIGATION (HTML5 PushState + Clean Canonical URLs)
 // =============================================================================
 
 let previousView = 'home';
 
-window.addEventListener('hashchange', handleHashRouting);
-window.addEventListener('popstate', handleHashRouting);
+const ROUTE_PATHS: Record<string, string> = {
+  home: '/',
+  search: '/search',
+  collections: '/collections',
+  blog: '/blog',
+  about: '/about',
+  privacy: '/privacy',
+  terms: '/terms',
+  cookies: '/cookies',
+  contact: '/contact',
+  docs: '/docs',
+  dashboard: '/dashboard'
+};
 
-function handleHashRouting() {
+function handleAppRouting(isInitial = false) {
+  const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
   const hash = window.location.hash;
+
+  // 1. Backward-compatible hash handling (upgrades old # links to clean URLs)
   if (hash.startsWith('#prompt/')) {
     const promptId = hash.replace('#prompt/', '');
     openPromptDetail(promptId, false);
-  } else if (hash === '#details') {
-    if (!currentSelectedPrompt) {
-      navigateTo('home');
+    window.history.replaceState({ view: 'details', id: promptId }, '', `/prompt/${promptId}`);
+    return;
+  }
+  if (hash.startsWith('#blog/')) {
+    const blogId = hash.replace('#blog/', '');
+    viewBlogPostDetail(blogId);
+    window.history.replaceState({ view: 'blog-detail', id: blogId }, '', `/blog/${blogId}`);
+    return;
+  }
+  if (hash === '#search') {
+    navigateTo('search', false);
+    window.history.replaceState({ view: 'search' }, '', '/search');
+    return;
+  }
+  if (hash === '#collections') {
+    navigateTo('collections', false);
+    window.history.replaceState({ view: 'collections' }, '', '/collections');
+    return;
+  }
+  if (hash === '#blog') {
+    navigateTo('blog', false);
+    window.history.replaceState({ view: 'blog' }, '', '/blog');
+    return;
+  }
+  if (hash === '#contact') {
+    navigateTo('contact', false);
+    window.history.replaceState({ view: 'contact' }, '', '/contact');
+    return;
+  }
+  if (hash === '#about' || hash === '#terms' || hash === '#privacy' || hash === '#cookies' || hash === '#docs' || hash === '#dashboard') {
+    const v = hash.slice(1);
+    navigateTo(v, false);
+    window.history.replaceState({ view: v }, '', `/${v}`);
+    return;
+  }
+
+  // 2. Clean HTML5 Path Routing
+  if (pathname.startsWith('/prompt/')) {
+    const promptId = pathname.replace('/prompt/', '');
+    if (promptId) {
+      openPromptDetail(promptId, false);
+      return;
     }
-  } else if (hash === '#search') {
-    navigateTo('search');
-  } else if (hash === '#collections') {
-    navigateTo('collections');
-  } else if (hash === '#blog') {
-    navigateTo('blog');
-  } else if (hash === '#docs') {
-    navigateTo('docs');
-  } else if (hash === '#about') {
-    navigateTo('about');
-  } else if (hash === '#privacy') {
-    navigateTo('privacy');
-  } else if (hash === '#terms') {
-    navigateTo('terms');
-  } else if (hash === '#cookies') {
-    navigateTo('cookies');
-  } else if (hash === '#contact') {
-    navigateTo('contact');
-  } else if (hash === '#dashboard') {
-    navigateTo('dashboard');
-  } else if (hash === '#home' || hash === '' || !hash) {
-    navigateTo('home');
+  }
+  if (pathname.startsWith('/prompts/')) {
+    const promptId = pathname.replace('/prompts/', '');
+    if (promptId) {
+      openPromptDetail(promptId, false);
+      return;
+    }
+  }
+  if (pathname.startsWith('/blog/')) {
+    const blogId = pathname.replace('/blog/', '');
+    if (blogId) {
+      viewBlogPostDetail(blogId);
+      return;
+    }
+  }
+
+  // Match static paths
+  const pathToView: Record<string, string> = {
+    '/': 'home',
+    '/search': 'search',
+    '/collections': 'collections',
+    '/blog': 'blog',
+    '/contact': 'contact',
+    '/about': 'about',
+    '/terms': 'terms',
+    '/privacy': 'privacy',
+    '/cookies': 'cookies',
+    '/docs': 'docs',
+    '/dashboard': 'dashboard'
+  };
+
+  const matchedView = pathToView[pathname];
+  if (matchedView) {
+    navigateTo(matchedView, false);
+  } else if (isInitial) {
+    navigateTo('home', false);
   }
 }
 
+window.addEventListener('popstate', () => handleAppRouting(false));
+window.addEventListener('hashchange', () => handleAppRouting(false));
+
 function goBackFromPrompt() {
-  if (window.history.length > 1 && window.location.hash.startsWith('#prompt/')) {
+  if (window.history.length > 1 && (window.location.pathname.startsWith('/prompt/') || window.location.hash.startsWith('#prompt/'))) {
     window.history.back();
-    setTimeout(() => {
-      if (activeView === 'details') {
-        navigateTo(previousView || 'home');
-      }
-    }, 150);
   } else {
     navigateTo(previousView || 'home');
   }
@@ -1705,12 +1770,12 @@ function goBackFromPrompt() {
 
 function shareOnWhatsApp() {
   if (!currentSelectedPrompt) return;
-  const promptUrl = `${window.location.origin}/#prompt/${currentSelectedPrompt.id}`;
+  const promptUrl = `${window.location.origin}/prompt/${currentSelectedPrompt.id}`;
   const text = encodeURIComponent(`Check out this AI Prompt: "${currentSelectedPrompt.title}"\n${promptUrl}`);
   window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
 }
 
-function navigateTo(viewName: string) {
+function navigateTo(viewName: string, updateUrl = true) {
   if (activeView !== 'details' && activeView !== viewName) {
     previousView = activeView;
   }
@@ -1725,19 +1790,19 @@ function navigateTo(viewName: string) {
     else stickyBar.classList.add('hidden');
   }
 
-  // Update hash dynamically for deep link/refresh routing without infinite back loops
-  if (viewName === 'details') {
-    // Preserve existing #prompt/{id} hash! DO NOT overwrite with #details!
-    if (!window.location.hash.startsWith('#prompt/') && currentSelectedPrompt) {
-      window.location.hash = `#prompt/${currentSelectedPrompt.id}`;
+  // Determine clean canonical URL path (no hash fragments)
+  let targetPath = ROUTE_PATHS[viewName] || '/';
+  if (viewName === 'details' && currentSelectedPrompt) {
+    targetPath = `/prompt/${currentSelectedPrompt.id}`;
+  }
+
+  if (updateUrl) {
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ view: viewName }, '', targetPath);
     }
-  } else if (viewName === 'home') {
-    if (window.location.hash && window.location.hash !== '#home') {
-      window.history.pushState(null, '', window.location.pathname + window.location.search);
-    }
-  } else {
-    if (window.location.hash !== `#${viewName}`) {
-      window.location.hash = `#${viewName}`;
+    // Clean up old hash if present
+    if (window.location.hash) {
+      window.history.replaceState({ view: viewName }, '', targetPath);
     }
   }
 
@@ -1768,19 +1833,31 @@ function navigateTo(viewName: string) {
     document.title = titles[viewName];
   }
 
-  // Sync canonical and og tags
+  // Sync canonical and og tags with clean absolute URLs
   const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-  const canonicalBase = 'https://promptsone.com/';
+  const canonicalBase = 'https://promptsone.com';
+  const fullCanonical = `${canonicalBase}${targetPath}`;
   if (canonicalEl) {
-    canonicalEl.href = viewName === 'home' ? canonicalBase : `${canonicalBase}#${viewName}`;
+    canonicalEl.href = fullCanonical;
   }
   const ogUrl = document.querySelector("meta[property='og:url']");
   if (ogUrl) {
-    ogUrl.setAttribute('content', viewName === 'home' ? canonicalBase : `${canonicalBase}#${viewName}`);
+    ogUrl.setAttribute('content', fullCanonical);
   }
   const ogTitle = document.querySelector("meta[property='og:title']");
   if (ogTitle && titles[viewName]) {
     ogTitle.setAttribute('content', titles[viewName]);
+  }
+
+  // Google Analytics 4 SPA Navigation Tracking
+  if (typeof (window as any).gtag === 'function') {
+    try {
+      (window as any).gtag('event', 'page_view', {
+        page_title: document.title,
+        page_location: fullCanonical,
+        page_path: targetPath
+      });
+    } catch (_) {}
   }
 
   // Trigger dynamic data loaders
@@ -2207,8 +2284,8 @@ async function loadBlogs() {
   }
 }
 
-async function viewBlogPostDetail(id: string) {
-  navigateTo('blog-detail');
+async function viewBlogPostDetail(idOrSlug: string) {
+  navigateTo('blog-detail', false);
   const contentEl = document.getElementById('blog-detail-content');
   const relatedEl = document.getElementById('blog-related-posts-container');
   if (!contentEl) return;
@@ -2217,30 +2294,116 @@ async function viewBlogPostDetail(id: string) {
   if (typeof lucide !== 'undefined') lucide.createIcons();
   
   try {
-    const d = await getDoc(doc(db, 'blogs', id));
-    if (!d.exists()) {
+    let p: any = null;
+    let actualDocId = idOrSlug;
+
+    // Check direct doc ID
+    const d = await getDoc(doc(db, 'blogs', idOrSlug));
+    if (d.exists()) {
+      p = d.data();
+      actualDocId = d.id;
+    } else {
+      // Fallback: check by slug
+      const slugQuery = query(collection(db, 'blogs'), where('slug', '==', idOrSlug), limit(1));
+      const slugSnap = await getDocs(slugQuery);
+      if (!slugSnap.empty) {
+        const found = slugSnap.docs[0];
+        p = found.data();
+        actualDocId = found.id;
+      }
+    }
+
+    if (!p) {
       contentEl.innerHTML = `<div class="text-center py-12 text-slate-400">Post not found.</div>`;
       return;
     }
-    const p = d.data() as any;
+
+    const cleanSlug = p.slug || actualDocId;
+    const blogUrl = `https://promptsone.com/blog/${encodeURIComponent(cleanSlug)}`;
+
+    // Update browser history with clean canonical path
+    if (window.location.pathname !== `/blog/${cleanSlug}`) {
+      window.history.pushState({ view: 'blog-detail', id: actualDocId }, '', `/blog/${cleanSlug}`);
+    }
 
     // SEO optimizations: set Page Title & Meta tags dynamically
     document.title = `${p.seoTitle || p.title} | PromptsOne Blog`;
-    let metaDesc = document.querySelector('meta[name="description"]');
-    if (!metaDesc) {
-      metaDesc = document.createElement('meta');
-      metaDesc.setAttribute('name', 'description');
-      document.head.appendChild(metaDesc);
-    }
-    metaDesc.setAttribute('content', p.seoDesc || p.summary || '');
+    
+    const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+    if (canonicalEl) canonicalEl.href = blogUrl;
 
-    let metaKeywords = document.querySelector('meta[name="keywords"]');
-    if (!metaKeywords) {
-      metaKeywords = document.createElement('meta');
-      metaKeywords.setAttribute('name', 'keywords');
-      document.head.appendChild(metaKeywords);
+    const setMetaTag = (selector: string, attr: string, content: string) => {
+      let tag = document.querySelector(selector);
+      if (!tag) {
+        tag = document.createElement('meta');
+        if (selector.includes('property=')) {
+          tag.setAttribute('property', selector.split('property=')[1].replace(/['"]/g, ''));
+        } else if (selector.includes('name=')) {
+          tag.setAttribute('name', selector.split('name=')[1].replace(/['"]/g, ''));
+        }
+        document.head.appendChild(tag);
+      }
+      tag.setAttribute(attr, content);
+    };
+
+    setMetaTag("meta[name='description']", 'content', p.seoDesc || p.summary || p.title);
+    setMetaTag("meta[property='og:title']", 'content', `${p.seoTitle || p.title} | PromptsOne Blog`);
+    setMetaTag("meta[property='og:description']", 'content', p.seoDesc || p.summary || p.title);
+    setMetaTag("meta[property='og:url']", 'content', blogUrl);
+    if (p.featuredImage) {
+      setMetaTag("meta[property='og:image']", 'content', p.featuredImage);
+      setMetaTag("meta[name='twitter:image']", 'content', p.featuredImage);
     }
-    metaKeywords.setAttribute('content', p.seoKeywords || p.category || '');
+    setMetaTag("meta[name='twitter:card']", 'content', 'summary_large_image');
+    setMetaTag("meta[name='twitter:title']", 'content', `${p.seoTitle || p.title} | PromptsOne Blog`);
+    setMetaTag("meta[name='twitter:description']", 'content', p.seoDesc || p.summary || p.title);
+
+    // Dynamic BlogPosting & BreadcrumbList Schema.org JSON-LD
+    let blogLd = document.getElementById('blog-dynamic-ld') as HTMLScriptElement | null;
+    if (!blogLd) {
+      blogLd = document.createElement('script');
+      blogLd.id = 'blog-dynamic-ld';
+      blogLd.type = 'application/ld+json';
+      document.head.appendChild(blogLd);
+    }
+    const pubDateIso = p.publishDate?.seconds 
+      ? new Date(p.publishDate.seconds * 1000).toISOString()
+      : (p.timestamp?.seconds ? new Date(p.timestamp.seconds * 1000).toISOString() : new Date().toISOString());
+
+    blogLd.textContent = JSON.stringify({
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "BlogPosting",
+          "headline": p.title,
+          "description": p.seoDesc || p.summary || '',
+          "image": p.featuredImage || "https://promptsone.com/logo.png",
+          "datePublished": pubDateIso,
+          "dateModified": pubDateIso,
+          "author": {
+            "@type": "Person",
+            "name": p.author || "PromptsOne Team"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "PromptsOne",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://promptsone.com/logo.png"
+            }
+          },
+          "mainEntityOfPage": blogUrl
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://promptsone.com/" },
+            { "@type": "ListItem", "position": 2, "name": "Blog", "item": "https://promptsone.com/blog" },
+            { "@type": "ListItem", "position": 3, "name": p.title, "item": blogUrl }
+          ]
+        }
+      ]
+    });
 
     const displayDate = p.publishDate?.seconds 
       ? new Date(p.publishDate.seconds * 1000).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -2271,7 +2434,7 @@ async function viewBlogPostDetail(id: string) {
         const allRelated = relatedSnap.docs.map(docDoc => ({ id: docDoc.id, ...docDoc.data() as any }));
         const now = new Date();
         const filteredRelated = allRelated.filter(item => {
-          if (item.id === id) return false;
+          if (item.id === actualDocId) return false;
           if (item.status === 'published') return true;
           if (item.status === 'scheduled' && item.publishDate) {
             const pubDate = item.publishDate.seconds ? new Date(item.publishDate.seconds * 1000) : new Date(item.publishDate);
@@ -2957,14 +3120,13 @@ async function openPromptDetail(id: string, updateHash = true) {
     .then(() => { if (p) p.views = (p.views || 0) + 1; })
     .catch(() => {});
 
-  if (updateHash) window.location.hash = '#prompt/' + p.id;
+  const promptUrl = `https://promptsone.com/prompt/${p.id}`;
 
-  navigateTo('details');
+  navigateTo('details', updateHash);
 
-  // Dynamic SEO metadata for current prompt
+  // Dynamic SEO metadata for current prompt (Clean Canonical URL)
   document.title = `${p.title} — PromptsOne AI`;
   const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-  const promptUrl = `https://promptsone.com/#prompt/${p.id}`;
   if (canonicalEl) canonicalEl.href = promptUrl;
   const ogTitle = document.querySelector("meta[property='og:title']");
   if (ogTitle) ogTitle.setAttribute('content', `${p.title} — PromptsOne`);
@@ -2978,7 +3140,7 @@ async function openPromptDetail(id: string, updateHash = true) {
   const ogImg = document.querySelector("meta[property='og:image']");
   if (ogImg && p.image) ogImg.setAttribute('content', p.image);
 
-  // Dynamic Prompt Schema.org Structured Data
+  // Dynamic Prompt Schema.org Structured Data (CreativeWork + BreadcrumbList)
   let promptLd = document.getElementById('prompt-dynamic-ld') as HTMLScriptElement | null;
   if (!promptLd) {
     promptLd = document.createElement('script');
@@ -2988,16 +3150,28 @@ async function openPromptDetail(id: string, updateHash = true) {
   }
   promptLd.textContent = JSON.stringify({
     "@context": "https://schema.org",
-    "@type": "CreativeWork",
-    "name": p.title,
-    "description": cleanSnippet,
-    "image": p.image,
-    "author": {
-      "@type": "Person",
-      "name": p.creator
-    },
-    "keywords": [p.tool, p.category, ...(p.tags || [])].join(', '),
-    "url": promptUrl
+    "@graph": [
+      {
+        "@type": "CreativeWork",
+        "name": p.title,
+        "description": cleanSnippet,
+        "image": p.image,
+        "author": {
+          "@type": "Person",
+          "name": p.creator || "PromptsOne Creator"
+        },
+        "keywords": [p.tool, p.category, ...(p.tags || [])].filter(Boolean).join(', '),
+        "url": promptUrl
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://promptsone.com/" },
+          { "@type": "ListItem", "position": 2, "name": p.category || "Prompts", "item": `https://promptsone.com/search` },
+          { "@type": "ListItem", "position": 3, "name": p.title, "item": promptUrl }
+        ]
+      }
+    ]
   });
 
   // Setup multi-image gallery state

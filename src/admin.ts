@@ -5996,16 +5996,22 @@ function generateSitemapXmlContent(): string {
   const approved = allPrompts.filter(p => p.status === 'approved');
 
   let urls = `  <url>\n    <loc>${canonical}/</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n`;
-  urls += `  <url>\n    <loc>${canonical}/#search</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n`;
-  urls += `  <url>\n    <loc>${canonical}/#blog</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
-  urls += `  <url>\n    <loc>${canonical}/#collections</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
+  urls += `  <url>\n    <loc>${canonical}/search</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.9</priority>\n  </url>\n`;
+  urls += `  <url>\n    <loc>${canonical}/blog</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
+  urls += `  <url>\n    <loc>${canonical}/collections</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>\n`;
+  urls += `  <url>\n    <loc>${canonical}/contact</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
+  urls += `  <url>\n    <loc>${canonical}/about</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
+  urls += `  <url>\n    <loc>${canonical}/terms</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.5</priority>\n  </url>\n`;
+  urls += `  <url>\n    <loc>${canonical}/privacy</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.5</priority>\n  </url>\n`;
+  urls += `  <url>\n    <loc>${canonical}/cookies</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.5</priority>\n  </url>\n`;
+  urls += `  <url>\n    <loc>${canonical}/docs</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.6</priority>\n  </url>\n`;
 
   allCategories.forEach(c => {
-    urls += `  <url>\n    <loc>${canonical}/#search?category=${encodeURIComponent(c.name)}</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
+    urls += `  <url>\n    <loc>${canonical}/search?category=${encodeURIComponent(c.name)}</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
   });
 
-  approved.slice(0, 500).forEach(p => {
-    urls += `  <url>\n    <loc>${canonical}/#prompt/${p.id}</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>monthly</changefreq>\n    <priority>0.6</priority>\n  </url>\n`;
+  approved.slice(0, 1000).forEach(p => {
+    urls += `  <url>\n    <loc>${canonical}/prompt/${p.id}</loc>\n    <lastmod>${now}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n`;
   });
 
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}</urlset>`;
@@ -6028,7 +6034,7 @@ function downloadSitemapXml() {
 
 function copyRobotsTxt() {
   const canonical = (($('seo-canonical') as HTMLInputElement)?.value.trim() || 'https://promptsone.com').replace(/\/$/, '');
-  const txt = `User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /api/\n\nSitemap: ${canonical}/sitemap.xml\n`;
+  const txt = `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /admin.html\n\nUser-agent: Googlebot-Image\nAllow: /\nAllow: /logo.png\nAllow: /favicon.ico\nAllow: /favicon.svg\nAllow: /favicon-48x48.png\nAllow: /favicon.png\nAllow: /apple-touch-icon.png\n\nSitemap: ${canonical}/sitemap.xml\n`;
   navigator.clipboard.writeText(txt).then(() => {
     showToast('robots.txt content copied to clipboard!', 'success');
   }).catch(() => {
