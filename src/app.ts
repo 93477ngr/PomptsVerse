@@ -118,7 +118,21 @@ const DEFAULT_CATEGORIES: CategoryItem[] = [
   { id: 'cat-architecture', name: 'Architecture', icon: 'building', count: 0, promptCount: 0 }
 ];
 
+const DEFAULT_SUBCATEGORIES = [
+  { id: 'sub-boys', name: 'Boys Prompts', slug: 'boysprompts', parentCategory: 'Couple vibes', parentName: 'Couple vibes', icon: 'user', order: 1, isActive: true },
+  { id: 'sub-girls', name: 'Girls Prompts', slug: 'girlsprompts', parentCategory: 'Couple vibes', parentName: 'Couple vibes', icon: 'heart', order: 2, isActive: true },
+  { id: 'sub-anime-boy', name: 'Anime Boy', slug: 'anime-boy', parentCategory: 'Anime', parentName: 'Anime', icon: 'smile', order: 1, isActive: true },
+  { id: 'sub-anime-girl', name: 'Anime Girl', slug: 'anime-girl', parentCategory: 'Anime', parentName: 'Anime', icon: 'sparkles', order: 2, isActive: true },
+  { id: 'sub-diwali', name: 'Diwali', slug: 'diwali', parentCategory: 'Festivals', parentName: 'Festivals', icon: 'flame', order: 1, isActive: true },
+  { id: 'sub-holi', name: 'Holi', slug: 'holi', parentCategory: 'Festivals', parentName: 'Festivals', icon: 'palette', order: 2, isActive: true },
+  { id: 'sub-cinematic', name: 'Cinematic', slug: 'cinematic', parentCategory: 'Photography', parentName: 'Photography', icon: 'clapperboard', order: 1, isActive: true }
+];
+
 let categories: CategoryItem[] = [...DEFAULT_CATEGORIES];
+let subcategories: any[] = [...DEFAULT_SUBCATEGORIES];
+let liveAITools: any[] = [];
+let currentCategoryFilter: string | null = null;
+let currentSubcategoryFilter: string | null = null;
 let bookmarks: string[] = [];
 let userLikes: string[] = [];
 let currentSelectedPrompt: PromptItem | null = null;
@@ -483,7 +497,7 @@ async function loadSiteConfigs() {
         }
         
         // Update dynamic <title>
-        document.title = data.seoTitle || (data.brandName ? (data.brandName + ' — AI Prompt Engine') : 'PromptsOne — Search Engine for AI Prompts');
+        document.title = data.seoTitle || (data.brandName ? (data.brandName + ' — Free AI Prompts & Reference Images') : 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne');
 
         // Update meta tags
         const helpers = {
@@ -507,7 +521,7 @@ async function loadSiteConfigs() {
           }
         };
 
-        helpers.setMeta('description', data.metaDescription || '');
+        helpers.setMeta('description', data.metaDescription || 'Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini & more.');
         helpers.setMeta('keywords', data.searchKeywords || '');
         if (data.googleVerification) {
           helpers.setMeta('google-site-verification', data.googleVerification);
@@ -1017,6 +1031,16 @@ function renderFooterSocialLinks(data: any) {
   if (contactContainer) contactContainer.innerHTML = html;
 }
 
+const DEFAULT_AI_TOOLS = [
+  { id: 'tool-chatgpt', name: 'ChatGPT', slug: 'chatgpt', icon: 'bot', color: 'text-emerald-600', websiteUrl: 'https://chatgpt.com', count: '100+ Prompts', order: 1, isActive: true, isFeatured: true, logoUrl: 'https://cdn.worldvectorlogo.com/logos/chatgpt-6.svg' },
+  { id: 'tool-midjourney', name: 'Midjourney', slug: 'midjourney', icon: 'compass', color: 'text-indigo-600', websiteUrl: 'https://www.midjourney.com', count: '80+ Prompts', order: 2, isActive: true, isFeatured: true, logoUrl: 'https://cdn.worldvectorlogo.com/logos/midjourney.svg' },
+  { id: 'tool-flux', name: 'Flux', slug: 'flux', icon: 'zap', color: 'text-amber-500', websiteUrl: 'https://flux.ai', count: '60+ Prompts', order: 3, isActive: true, isFeatured: true, logoUrl: '' },
+  { id: 'tool-gemini', name: 'Gemini', slug: 'gemini', icon: 'sparkles', color: 'text-blue-600', websiteUrl: 'https://gemini.google.com', count: '50+ Prompts', order: 4, isActive: true, isFeatured: true, logoUrl: 'https://www.gstatic.com/lamda/images/gemini_sparkle_v002_d4735304ff6292a690345.svg' },
+  { id: 'tool-claude', name: 'Claude', slug: 'claude', icon: 'star', color: 'text-purple-600', websiteUrl: 'https://claude.ai', count: '45+ Prompts', order: 5, isActive: true, isFeatured: true, logoUrl: 'https://cdn.worldvectorlogo.com/logos/claude-ai-icon.svg' },
+  { id: 'tool-ideogram', name: 'Ideogram', slug: 'ideogram', icon: 'type', color: 'text-rose-500', websiteUrl: 'https://ideogram.ai', count: '30+ Prompts', order: 6, isActive: true, isFeatured: false, logoUrl: '' },
+  { id: 'tool-leonardo', name: 'Leonardo AI', slug: 'leonardo-ai', icon: 'palette', color: 'text-violet-600', websiteUrl: 'https://leonardo.ai', count: '25+ Prompts', order: 7, isActive: true, isFeatured: false, logoUrl: '' }
+];
+
 // Live listener for AI Tools collection
 function loadAIToolsListener() {
   const toolsRef = collection(db, 'aiTools');
@@ -1027,15 +1051,18 @@ function loadAIToolsListener() {
 
     let toolsList: any[] = [];
     if (snap.empty) {
-      if (badgesContainer) badgesContainer.innerHTML = '';
-      if (exploreGrid) exploreGrid.innerHTML = `<div class="col-span-full py-8 text-center text-slate-400 text-xs">No AI tools available.</div>`;
-      if (sidebarContainer) sidebarContainer.innerHTML = `<div class="py-4 text-center text-slate-400 text-xs">No AI tools available.</div>`;
-      return;
+      toolsList = [...DEFAULT_AI_TOOLS];
+    } else {
+      toolsList = snap.docs
+        .map(d => ({ id: d.id, ...(d.data() as any) }))
+        .filter(t => t.isActive !== false && t.status !== 'inactive')
+        .sort((a: any, b: any) => (a.order || 99) - (b.order || 99));
+      if (toolsList.length === 0) toolsList = [...DEFAULT_AI_TOOLS];
     }
 
-    toolsList = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })).sort((a: any, b: any) => (a.order || 99) - (b.order || 99));
+    liveAITools = toolsList;
 
-    // Render 1: Floating badges (Official logos only, keeping floating animation)
+    // Render 1: Floating badges (Official logos or icons, keeping floating animation)
     if (badgesContainer) {
       const floatingClasses = [
         "absolute -top-12 -left-8 z-20 animate-float-slow px-2.5 py-2.5 rounded-full glass-badge shadow-md hover:scale-110 transition cursor-pointer flex items-center justify-center border border-emerald-300/80 bg-emerald-50/90",
@@ -1048,8 +1075,8 @@ function loadAIToolsListener() {
         "hidden xl:flex absolute -bottom-10 -right-10 z-20 animate-float-slow px-2.5 py-2.5 rounded-full glass-badge shadow-md hover:scale-110 transition cursor-pointer items-center justify-center border border-orange-300/80 bg-orange-50/90"
       ];
       badgesContainer.innerHTML = toolsList.slice(0, 8).map((t, idx) => `
-        <div onclick="quickSearch('${t.name}')" class="${floatingClasses[idx] || floatingClasses[0]}" title="${t.name}">
-          ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-5 h-5 object-contain" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 ${t.color || 'text-blue-600'}"></i>`}
+        <div onclick="filterByTool('${t.name}')" class="${floatingClasses[idx] || floatingClasses[0]}" title="${t.name}">
+          ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-5 h-5 object-contain" alt="${t.name}" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 ${t.color || 'text-blue-600'}"></i>`}
         </div>
       `).join('');
     }
@@ -1059,7 +1086,7 @@ function loadAIToolsListener() {
       exploreGrid.innerHTML = toolsList.map(t => `
         <div onclick="filterByTool('${t.name}')" class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-card hover:shadow-card-hover transition cursor-pointer text-center group">
           <div class="w-10 h-10 rounded-xl bg-slate-50 ${t.color || 'text-blue-600'} font-extrabold flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition">
-            <i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 mx-auto"></i>
+            ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-6 h-6 object-contain mx-auto" alt="${t.name}" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 mx-auto"></i>`}
           </div>
           <div class="font-bold text-xs text-slate-900">${t.name}</div>
           <div class="text-[10px] text-slate-500 font-medium">${t.count || '0 Prompts'}</div>
@@ -1070,9 +1097,9 @@ function loadAIToolsListener() {
     // Render 3: Sidebar Popular AI Tools widget
     if (sidebarContainer) {
       sidebarContainer.innerHTML = toolsList.slice(0, 5).map(t => `
-        <div onclick="quickSearch('${t.name}')" class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
+        <div onclick="filterByTool('${t.name}')" class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
           <div class="flex items-center gap-2.5">
-            <i data-lucide="${t.icon || 'cpu'}" class="w-4 h-4 ${t.color || 'text-blue-600'}"></i>
+            ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-4 h-4 object-contain" alt="${t.name}" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-4 h-4 ${t.color || 'text-blue-600'}"></i>`}
             <span class="text-xs font-bold text-slate-800">${t.name}</span>
           </div>
           <span class="text-[10px] font-semibold text-slate-400">${t.count || '0 Prompts'}</span>
@@ -1093,6 +1120,10 @@ function loadAIToolsListener() {
     if (toolFilterSelect && toolsList.length > 0) toolFilterSelect.innerHTML = `<option value="all">All AI Tools</option>` + toolOptionsHtml;
 
     if (typeof lucide !== 'undefined') lucide.createIcons();
+
+    if (activeView === '404' && window.location.pathname !== '/' && window.location.pathname !== '/404') {
+      handleAppRouting(false);
+    }
   }, (err) => {
     handleFirestoreError(err, OperationType.LIST, 'aiTools');
   });
@@ -1117,6 +1148,7 @@ window.addEventListener('DOMContentLoaded', () => {
   // Load data from Firestore (efficient, paginated)
   loadInitialPrompts();
   loadCategoriesListener();
+  loadSubcategoriesListener();
   loadTrendingPrompts();
 
   initTypewriter();
@@ -1249,19 +1281,74 @@ function loadInitialPrompts() {
   });
 }
 
-// Categories: real-time listener (small collection, always current)
+// Categories: real-time listener (always current with Firestore, respects deletions & deactivations)
 function loadCategoriesListener() {
   const categoriesRef = collection(db, 'categories');
-  onSnapshot(categoriesRef, async (snapshot) => {
-    if (snapshot.empty) return;
+  onSnapshot(categoriesRef, (snapshot) => {
+    if (snapshot.empty) {
+      categories = [...DEFAULT_CATEGORIES];
+      renderCategoryPills();
+      populateFormCategoryOptions();
+      return;
+    }
 
-    const loaded = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) })) as CategoryItem[];
-    if (loaded.length > 0) categories = loaded;
+    const loaded = snapshot.docs
+      .map(d => ({ id: d.id, ...(d.data() as any) }))
+      .filter((c: any) => c.isActive !== false && c.status !== 'inactive')
+      .sort((a: any, b: any) => (a.order || 99) - (b.order || 99)) as CategoryItem[];
+
+    categories = loaded.length > 0 ? loaded : [...DEFAULT_CATEGORIES];
+
+    // Reset filter if currently filtered category was deleted or deactivated
+    if (currentCategoryFilter && !categories.some(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase())) {
+      currentCategoryFilter = null;
+      currentSubcategoryFilter = null;
+      renderSubcategoryPills();
+      renderGalleryFromCache();
+    }
 
     renderCategoryPills();
     populateFormCategoryOptions();
+
+    if (activeView === '404' && window.location.pathname !== '/' && window.location.pathname !== '/404') {
+      handleAppRouting(false);
+    }
   }, (err) => {
     console.warn('Categories snapshot notice:', err);
+  });
+}
+
+// Subcategories: real-time listener (always current with Firestore, respects deletions)
+function loadSubcategoriesListener() {
+  const subcategoriesRef = collection(db, 'subcategories');
+  onSnapshot(subcategoriesRef, (snapshot) => {
+    if (snapshot.empty) {
+      subcategories = [...DEFAULT_SUBCATEGORIES];
+      renderSubcategoryPills();
+      return;
+    }
+
+    const loaded = snapshot.docs
+      .map(d => ({ id: d.id, ...(d.data() as any) }))
+      .filter((s: any) => s.isActive !== false && s.status !== 'inactive')
+      .map((s: any) => ({ ...s, parentCategory: s.parentCategory || s.parentName || s.parentId }))
+      .sort((a: any, b: any) => (a.order || 99) - (b.order || 99));
+
+    subcategories = loaded.length > 0 ? loaded : [...DEFAULT_SUBCATEGORIES];
+
+    // Reset subcategory filter if currently filtered subcategory was removed
+    if (currentSubcategoryFilter && !subcategories.some(s => s.name.toLowerCase() === currentSubcategoryFilter?.toLowerCase())) {
+      currentSubcategoryFilter = null;
+      renderGalleryFromCache();
+    }
+
+    renderSubcategoryPills();
+
+    if (activeView === '404' && window.location.pathname !== '/' && window.location.pathname !== '/404') {
+      handleAppRouting(false);
+    }
+  }, (err) => {
+    console.warn('Subcategories snapshot notice:', err);
   });
 }
 
@@ -1372,9 +1459,51 @@ function renderGalleryFromCache() {
 
   let pool = [...prompts];
 
-  // Apply active tool filter
+  // Apply active category & subcategory filters
+  if (currentCategoryFilter && currentSubcategoryFilter) {
+    const scf = currentSubcategoryFilter.toLowerCase().trim();
+    const cf = currentCategoryFilter.toLowerCase().trim();
+    pool = pool.filter(p => {
+      const pSub = (((p as any).subcategory) || '').toLowerCase().trim();
+      const pCat = (p.category || '').toLowerCase().trim();
+      const pTitle = (p.title || '').toLowerCase();
+      const pTags = Array.isArray(p.tags) ? p.tags.map((t: string) => t.toLowerCase()) : [];
+
+      const matchSub = pSub === scf || pCat === scf || pTags.includes(scf) || pTitle.includes(scf);
+      return matchSub;
+    });
+  } else if (currentSubcategoryFilter) {
+    const scf = currentSubcategoryFilter.toLowerCase().trim();
+    pool = pool.filter(p => {
+      const pSub = (((p as any).subcategory) || '').toLowerCase().trim();
+      const pCat = (p.category || '').toLowerCase().trim();
+      const pTitle = (p.title || '').toLowerCase();
+      const pTags = Array.isArray(p.tags) ? p.tags.map((t: string) => t.toLowerCase()) : [];
+      return pSub === scf || pCat === scf || pTags.includes(scf) || pTitle.includes(scf);
+    });
+  } else if (currentCategoryFilter) {
+    const cf = currentCategoryFilter.toLowerCase().trim();
+    // Subcategories belonging to this category
+    const childSubs = subcategories
+      .filter(s => {
+        const pCat = (s.parentCategory || '').toLowerCase().trim();
+        const pName = (s.parentName || '').toLowerCase().trim();
+        return pCat === cf || pName === cf || (cf.includes('couple') && (pCat.includes('couple') || pName.includes('couple')));
+      })
+      .map(s => s.name.toLowerCase().trim());
+
+    pool = pool.filter(p => {
+      const pCat = (p.category || '').toLowerCase().trim();
+      const pSub = (((p as any).subcategory) || '').toLowerCase().trim();
+      const pTitle = (p.title || '').toLowerCase();
+      return pCat === cf || childSubs.includes(pCat) || childSubs.includes(pSub) || (cf.includes('couple') && (pCat.includes('couple') || pTitle.includes('couple')));
+    });
+  }
+
+  // Apply active tool filter (case-insensitive & trimmed)
   if (currentToolFilter !== 'all') {
-    pool = pool.filter(p => p.tool === currentToolFilter);
+    const tf = currentToolFilter.toLowerCase().trim();
+    pool = pool.filter(p => p.tool && p.tool.toLowerCase().trim() === tf);
   }
 
   // Apply canonical ranking
@@ -1383,10 +1512,11 @@ function renderGalleryFromCache() {
     .sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
 
   if (scored.length === 0) {
+    const filterDesc = currentSubcategoryFilter || currentCategoryFilter || (currentToolFilter !== 'all' ? currentToolFilter : '');
     renderEmptyState(
       grid,
-      currentToolFilter !== 'all' ? `No ${currentToolFilter} prompts in this page` : 'No prompts found yet',
-      currentToolFilter !== 'all' ? 'Switch "All AI Tools" to see all prompts, or load more below' : 'Be the first to submit a prompt!'
+      filterDesc ? `No ${filterDesc} prompts found in this collection` : 'No prompts found yet',
+      filterDesc ? 'Try clearing the filter or exploring other categories and AI tools!' : 'Be the first to submit a prompt!'
     );
     return;
   }
@@ -1655,8 +1785,45 @@ function renderAuthUI() {
 
 let previousView = 'home';
 
+function navigateToTrending(updateUrl = true) {
+  currentCategoryFilter = null;
+  currentSubcategoryFilter = null;
+  currentToolFilter = 'all';
+  currentSortType = 'trending';
+
+  navigateTo('home', false);
+  renderCategoryPills();
+  renderSubcategoryPills();
+  renderAIToolsList();
+
+  const sortSelect = document.getElementById('gallery-sort-select') as HTMLSelectElement | null;
+  if (sortSelect) sortSelect.value = 'trending';
+  const toolFilterSelect = document.getElementById('tool-filter-select') as HTMLSelectElement | null;
+  if (toolFilterSelect) toolFilterSelect.value = 'all';
+
+  loadInitialPrompts();
+
+  // Scroll smoothly down to the gallery or trending section
+  setTimeout(() => {
+    const target = document.getElementById('gallery-section') || document.getElementById('trending-section');
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, 100);
+
+  if (updateUrl) {
+    window.history.pushState({ view: 'trending' }, '', '/trending');
+    document.title = 'Trending AI Prompts & Reference Images – PromptsOne';
+    const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+    if (canonicalEl) canonicalEl.href = 'https://promptsone.com/trending';
+    sessionStorage.setItem('promptsone_last_path', '/trending');
+    localStorage.setItem('promptsone_last_path', '/trending');
+  }
+}
+
 const ROUTE_PATHS: Record<string, string> = {
   home: '/',
+  trending: '/trending',
   search: '/search',
   collections: '/collections',
   blog: '/blog',
@@ -1670,8 +1837,26 @@ const ROUTE_PATHS: Record<string, string> = {
 };
 
 function handleAppRouting(isInitial = false) {
+  // Client-side fallback for www -> non-www 301 redirection
+  if (typeof window !== 'undefined' && window.location.hostname === 'www.promptsone.com') {
+    window.location.replace(`https://promptsone.com${window.location.pathname}${window.location.search}${window.location.hash}`);
+    return;
+  }
+
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
   const hash = window.location.hash;
+
+  // 0. Returning from external website or restored session:
+  // If user opens root '/' after navigating to an external website, restore their recent page!
+  if (isInitial && (pathname === '/' || pathname === '')) {
+    const isExternalReferrer = document.referrer && !document.referrer.includes(window.location.hostname);
+    const lastSavedPath = sessionStorage.getItem('promptsone_last_path') || (isExternalReferrer ? localStorage.getItem('promptsone_last_path') : null);
+    if (lastSavedPath && lastSavedPath !== '/' && lastSavedPath !== '/404') {
+      window.history.replaceState({ view: 'restored' }, '', lastSavedPath);
+      handleAppRouting(false);
+      return;
+    }
+  }
 
   // 1. Backward-compatible hash handling (upgrades old # links to clean URLs)
   if (hash.startsWith('#prompt/')) {
@@ -1753,10 +1938,182 @@ function handleAppRouting(isInitial = false) {
 
   const matchedView = pathToView[pathname];
   if (matchedView) {
+    if (matchedView === 'home' && pathname === '/') {
+      currentCategoryFilter = null;
+      currentSubcategoryFilter = null;
+      currentToolFilter = 'all';
+      renderCategoryPills();
+      renderSubcategoryPills();
+      renderAIToolsList();
+      renderGalleryFromCache();
+    }
     navigateTo(matchedView, false);
-  } else if (isInitial) {
-    navigateTo('home', false);
+    return;
   }
+
+  // 2.5 Special Landing & Sorting Sections (/trending, /featured, /latest, /categories)
+  if (pathname === '/trending' || pathname === '/treding') {
+    navigateToTrending(false);
+    if (pathname === '/treding') {
+      window.history.replaceState({ view: 'trending' }, '', '/trending');
+    }
+    return;
+  }
+
+  if (pathname === '/featured') {
+    currentCategoryFilter = null;
+    currentSubcategoryFilter = null;
+    currentToolFilter = 'all';
+    currentSortType = 'likes';
+    navigateTo('home', false);
+    renderCategoryPills();
+    renderSubcategoryPills();
+    renderAIToolsList();
+    const sortSelect = document.getElementById('gallery-sort-select') as HTMLSelectElement | null;
+    if (sortSelect) sortSelect.value = 'likes';
+    loadInitialPrompts();
+    document.title = 'Featured AI Prompts – PromptsOne';
+    const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+    if (canonicalEl) canonicalEl.href = 'https://promptsone.com/featured';
+    sessionStorage.setItem('promptsone_last_path', '/featured');
+    localStorage.setItem('promptsone_last_path', '/featured');
+    return;
+  }
+
+  if (pathname === '/latest') {
+    currentCategoryFilter = null;
+    currentSubcategoryFilter = null;
+    currentToolFilter = 'all';
+    currentSortType = 'newest';
+    navigateTo('home', false);
+    renderCategoryPills();
+    renderSubcategoryPills();
+    renderAIToolsList();
+    const sortSelect = document.getElementById('gallery-sort-select') as HTMLSelectElement | null;
+    if (sortSelect) sortSelect.value = 'newest';
+    loadInitialPrompts();
+    document.title = 'Latest AI Prompts – PromptsOne';
+    const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+    if (canonicalEl) canonicalEl.href = 'https://promptsone.com/latest';
+    sessionStorage.setItem('promptsone_last_path', '/latest');
+    localStorage.setItem('promptsone_last_path', '/latest');
+    return;
+  }
+
+  if (pathname === '/categories') {
+    navigateTo('home', false);
+    renderCategoryPills();
+    renderSubcategoryPills();
+    scrollToSection('categories-section');
+    document.title = 'Browse All AI Prompt Categories – PromptsOne';
+    const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+    if (canonicalEl) canonicalEl.href = 'https://promptsone.com/categories';
+    sessionStorage.setItem('promptsone_last_path', '/categories');
+    localStorage.setItem('promptsone_last_path', '/categories');
+    return;
+  }
+
+  // 3. Dynamic Clean Routing for AI Tools, Categories, and Subcategories
+  // Handles: /chatgpt, /gemini, /midjourney, /flux, /anime, /couples, /boysprompts, /girlsprompts, /couples/boysprompts, /tool/chatgpt, /category/anime
+  const rawSegments = pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+
+  if (rawSegments.length > 0) {
+    const slug1 = decodeURIComponent(rawSegments[0]).toLowerCase();
+    const slug2 = rawSegments.length > 1 ? decodeURIComponent(rawSegments[1]).toLowerCase() : null;
+    const normalize = (s: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+    // Case A: AI Tool match (e.g. /chatgpt, /gemini, /tool/chatgpt, /flux)
+    let matchedTool: any = null;
+    const toolsPool = liveAITools.length > 0 ? liveAITools : DEFAULT_AI_TOOLS;
+    if (slug1 === 'tool' && slug2) {
+      matchedTool = toolsPool.find((t: any) => 
+        (t.slug && normalize(t.slug) === normalize(slug2)) || 
+        normalize(t.name) === normalize(slug2)
+      );
+    } else if (rawSegments.length === 1) {
+      matchedTool = toolsPool.find((t: any) => 
+        (t.slug && normalize(t.slug) === normalize(slug1)) || 
+        normalize(t.name) === normalize(slug1)
+      );
+    }
+
+    if (matchedTool) {
+      navigateTo('home', false);
+      currentToolFilter = matchedTool.name;
+      currentCategoryFilter = null;
+      currentSubcategoryFilter = null;
+      renderAIToolsList();
+      renderGalleryFromCache();
+      updateLoadMoreButton();
+      const toolFilterSelect = document.getElementById('tool-filter-select') as HTMLSelectElement;
+      if (toolFilterSelect) toolFilterSelect.value = matchedTool.name;
+      document.title = `${matchedTool.name} AI Prompts & Reference Images – PromptsOne`;
+      const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+      if (canonicalEl) canonicalEl.href = `https://promptsone.com/${matchedTool.slug || slug1}`;
+      return;
+    }
+
+    // Case B: Category match (e.g. /anime, /marketing, /couples, /category/anime)
+    let matchedCat: any = null;
+    const catPool = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
+    if (slug1 === 'category' && slug2) {
+      matchedCat = catPool.find((c: any) => 
+        (c.slug && normalize(c.slug) === normalize(slug2)) || 
+        normalize(c.name) === normalize(slug2)
+      );
+    } else if (rawSegments.length === 1) {
+      matchedCat = catPool.find((c: any) => 
+        (c.slug && normalize(c.slug) === normalize(slug1)) || 
+        normalize(c.name) === normalize(slug1)
+      );
+    }
+
+    // Case C: Nested category/subcategory (e.g. /couples/boysprompts, /anime/boysprompts)
+    let matchedSubcat: any = null;
+    if (rawSegments.length === 2 && slug1 !== 'tool' && slug1 !== 'category') {
+      const parentCandidate = catPool.find((c: any) =>
+        (c.slug && normalize(c.slug) === normalize(slug1)) || normalize(c.name) === normalize(slug1)
+      );
+      if (parentCandidate) {
+        matchedCat = parentCandidate;
+        matchedSubcat = subcategories.find((s: any) => 
+          ((s.slug && normalize(s.slug) === normalize(slug2)) || normalize(s.name) === normalize(slug2)) &&
+          (normalize(s.parentCategory || s.parentName || '') === normalize(parentCandidate.name) || !s.parentCategory)
+        );
+      }
+    }
+
+    // Case D: Direct subcategory (e.g. /boysprompts, /girlsprompts)
+    if (!matchedCat && !matchedSubcat && rawSegments.length === 1) {
+      matchedSubcat = subcategories.find((s: any) =>
+        (s.slug && normalize(s.slug) === normalize(slug1)) || normalize(s.name) === normalize(slug1)
+      );
+      if (matchedSubcat && (matchedSubcat.parentCategory || matchedSubcat.parentName)) {
+        const parentName = matchedSubcat.parentCategory || matchedSubcat.parentName;
+        matchedCat = catPool.find((c: any) => normalize(c.name) === normalize(parentName));
+      }
+    }
+
+    if (matchedSubcat || matchedCat) {
+      navigateTo('home', false);
+      currentToolFilter = 'all';
+      if (matchedCat) currentCategoryFilter = matchedCat.name;
+      if (matchedSubcat) currentSubcategoryFilter = matchedSubcat.name;
+      renderCategoryPills();
+      renderSubcategoryPills();
+      renderGalleryFromCache();
+      const pageTitle = matchedSubcat 
+        ? `${matchedSubcat.name} ${matchedCat ? matchedCat.name : ''} AI Prompts – PromptsOne`
+        : `${matchedCat.name} AI Prompts & Reference Images – PromptsOne`;
+      document.title = pageTitle;
+      const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+      if (canonicalEl) canonicalEl.href = `https://promptsone.com${pathname}`;
+      return;
+    }
+  }
+
+  // Dedicated 404 page for unknown URLs instead of silent home redirect
+  navigateTo('404', false);
 }
 
 window.addEventListener('popstate', () => handleAppRouting(false));
@@ -1806,6 +2163,12 @@ function navigateTo(viewName: string, updateUrl = true) {
     if (window.location.hash) {
       window.history.replaceState({ view: viewName }, '', targetPath);
     }
+  }
+
+  // Save current path for return session restoration
+  if (targetPath && targetPath !== '/' && targetPath !== '/404') {
+    sessionStorage.setItem('promptsone_last_path', targetPath);
+    localStorage.setItem('promptsone_last_path', targetPath);
   }
 
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -2762,15 +3125,194 @@ function renderGalleryTagPills() {
 function renderCategoryPills() {
   const container = document.getElementById('categories-container');
   if (!container) return;
-  container.innerHTML = categories.map(cat => `
-    <button onclick="quickSearch('${cat.name}')" class="shrink-0 px-4 py-2.5 rounded-2xl bg-slate-50 hover:bg-blue-50 hover:border-blue-200 border border-slate-200/80 text-slate-700 hover:text-blue-600 font-semibold text-xs flex items-center gap-2 transition duration-200 shadow-sm">
-      <div class="w-6 h-6 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center">
-        <i data-lucide="${cat.icon || 'folder'}" class="w-3.5 h-3.5"></i>
+  const isSelected = (name: string) => currentCategoryFilter && currentCategoryFilter.toLowerCase() === name.toLowerCase();
+
+  container.innerHTML = `
+    <button onclick="selectCategoryFilter(null)" class="shrink-0 px-4 py-2 rounded-2xl ${!currentCategoryFilter ? 'bg-blue-600 text-white border-blue-600 shadow-md font-bold' : 'bg-slate-50 hover:bg-blue-50 hover:border-blue-200 border border-slate-200/80 text-slate-700 font-semibold'} text-xs flex items-center gap-2 transition duration-200 shadow-xs">
+      <div class="w-5 h-5 rounded-lg ${!currentCategoryFilter ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-600'} flex items-center justify-center">
+        <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
       </div>
-      <span>${cat.name}</span>
+      <span>All Categories</span>
     </button>
-  `).join('');
+  ` + categories.map(cat => {
+    const sel = isSelected(cat.name);
+    return `
+      <button onclick="selectCategoryFilter('${cat.name}')" class="shrink-0 px-4 py-2 rounded-2xl ${sel ? 'bg-blue-600 text-white border-blue-600 shadow-md font-bold' : 'bg-slate-50 hover:bg-blue-50 hover:border-blue-200 border border-slate-200/80 text-slate-700 hover:text-blue-600 font-semibold'} text-xs flex items-center gap-2 transition duration-200 shadow-xs">
+        <div class="w-5 h-5 rounded-lg ${sel ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-600'} flex items-center justify-center">
+          <i data-lucide="${cat.icon || 'folder'}" class="w-3.5 h-3.5"></i>
+        </div>
+        <span>${cat.name}</span>
+      </button>
+    `;
+  }).join('');
   if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+function renderSubcategoryPills() {
+  const container = document.getElementById('subcategories-container');
+  if (!container) return;
+
+  // STRICT REQUIREMENT: Never display subcategories under "All Categories".
+  // Subcategories only appear when a specific main category is opened/selected.
+  if (!currentCategoryFilter) {
+    container.innerHTML = '';
+    container.classList.add('hidden');
+    return;
+  }
+
+  const cf = currentCategoryFilter.toLowerCase().trim();
+  const catObj = categories.find(c => 
+    c.name.toLowerCase().trim() === cf || 
+    (c.slug && c.slug.toLowerCase().trim() === cf) || 
+    c.id === currentCategoryFilter
+  );
+
+  const catNames = new Set<string>([cf]);
+  if (catObj) {
+    if (catObj.name) catNames.add(catObj.name.toLowerCase().trim());
+    if (catObj.slug) catNames.add(catObj.slug.toLowerCase().trim());
+    if (catObj.id) catNames.add(catObj.id.toLowerCase().trim());
+  }
+
+  const relevantSubs = subcategories.filter(s => {
+    if (s.isActive === false || s.status === 'inactive') return false;
+    const pCat = (s.parentCategory || '').toLowerCase().trim();
+    const pName = (s.parentName || '').toLowerCase().trim();
+    const pId = (s.parentId || '').toLowerCase().trim();
+    const pSlug = (s.parentSlug || '').toLowerCase().trim();
+
+    for (const name of catNames) {
+      if (pCat === name || pName === name || pId === name || pSlug === name) return true;
+      if (name.includes('couple') && (pCat.includes('couple') || pName.includes('couple'))) return true;
+      if (name.includes('anime') && (pCat.includes('anime') || pName.includes('anime'))) return true;
+      if (name.includes('festival') && (pCat.includes('festival') || pName.includes('festival'))) return true;
+      if (name.includes('photo') && (pCat.includes('photo') || pName.includes('photo'))) return true;
+      if (name.includes('boy') && (pCat.includes('boy') || pName.includes('boy'))) return true;
+      if (name.includes('girl') && (pCat.includes('girl') || pName.includes('girl'))) return true;
+    }
+    return false;
+  });
+
+  if (relevantSubs.length === 0) {
+    container.innerHTML = '';
+    container.classList.add('hidden');
+    return;
+  }
+
+  container.classList.remove('hidden');
+  const isSelected = (name: string) => currentSubcategoryFilter && currentSubcategoryFilter.toLowerCase() === name.toLowerCase();
+
+  container.innerHTML = `
+    <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
+      <i data-lucide="corner-down-right" class="w-3.5 h-3.5 text-blue-500"></i> Subcategories:
+    </span>
+    <button onclick="selectSubcategoryFilter(null)" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition ${!currentSubcategoryFilter ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'bg-slate-100 hover:bg-slate-200 text-slate-600'}">
+      All
+    </button>
+  ` + relevantSubs.map(s => {
+    const sel = isSelected(s.name);
+    return `
+      <button onclick="selectSubcategoryFilter('${s.name}')" class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 ${sel ? 'bg-indigo-600 text-white shadow-xs font-bold' : 'bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-600'}">
+        ${s.icon ? `<i data-lucide="${s.icon}" class="w-3 h-3"></i>` : ''}
+        <span>${s.name}</span>
+      </button>
+    `;
+  }).join('');
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+function selectCategoryFilter(categoryName: string | null, updateUrl = true) {
+  if (currentCategoryFilter === categoryName || categoryName === null) {
+    currentCategoryFilter = null;
+    currentSubcategoryFilter = null;
+    if (updateUrl) {
+      window.history.pushState({ category: null }, '', '/');
+      document.title = 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne';
+      const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+      if (canonicalEl) canonicalEl.href = 'https://promptsone.com/';
+      sessionStorage.setItem('promptsone_last_path', '/');
+      localStorage.setItem('promptsone_last_path', '/');
+    }
+  } else {
+    currentCategoryFilter = categoryName;
+    currentSubcategoryFilter = null;
+    const cat = categories.find(c => c.name.toLowerCase() === categoryName.toLowerCase()) || 
+                DEFAULT_CATEGORIES.find(c => c.name.toLowerCase() === categoryName.toLowerCase());
+    const catSlug = (cat && cat.slug) ? cat.slug : categoryName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const targetUrl = `/${catSlug}`;
+    if (updateUrl) {
+      window.history.pushState({ category: categoryName }, '', targetUrl);
+      document.title = `${categoryName} AI Prompts & Reference Images – PromptsOne`;
+      const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+      if (canonicalEl) canonicalEl.href = `https://promptsone.com${targetUrl}`;
+      sessionStorage.setItem('promptsone_last_path', targetUrl);
+      localStorage.setItem('promptsone_last_path', targetUrl);
+    }
+  }
+
+  if (activeView !== 'home') {
+    navigateTo('home', false);
+  }
+
+  renderCategoryPills();
+  renderSubcategoryPills();
+  renderGalleryFromCache();
+}
+
+function selectSubcategoryFilter(subcategoryName: string | null, updateUrl = true) {
+  if (currentSubcategoryFilter === subcategoryName || subcategoryName === null) {
+    currentSubcategoryFilter = null;
+    if (currentCategoryFilter) {
+      const cat = categories.find(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase()) ||
+                  DEFAULT_CATEGORIES.find(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase());
+      const catSlug = (cat && cat.slug) ? cat.slug : currentCategoryFilter.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const targetUrl = `/${catSlug}`;
+      if (updateUrl) {
+        window.history.pushState({ category: currentCategoryFilter }, '', targetUrl);
+        document.title = `${currentCategoryFilter} AI Prompts & Reference Images – PromptsOne`;
+        const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+        if (canonicalEl) canonicalEl.href = `https://promptsone.com${targetUrl}`;
+        sessionStorage.setItem('promptsone_last_path', targetUrl);
+        localStorage.setItem('promptsone_last_path', targetUrl);
+      }
+    } else {
+      if (updateUrl) {
+        window.history.pushState({}, '', '/');
+        document.title = 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne';
+        const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+        if (canonicalEl) canonicalEl.href = 'https://promptsone.com/';
+        sessionStorage.setItem('promptsone_last_path', '/');
+        localStorage.setItem('promptsone_last_path', '/');
+      }
+    }
+  } else {
+    currentSubcategoryFilter = subcategoryName;
+    const sub = subcategories.find(s => s.name.toLowerCase() === subcategoryName.toLowerCase()) ||
+                DEFAULT_SUBCATEGORIES.find(s => s.name.toLowerCase() === subcategoryName.toLowerCase());
+    const subSlug = (sub && sub.slug) ? sub.slug : subcategoryName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+    const parentCat = currentCategoryFilter 
+      ? (categories.find(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase()) || DEFAULT_CATEGORIES.find(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase()))
+      : null;
+    const parentSlug = parentCat ? (parentCat.slug || parentCat.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')) : '';
+    const targetUrl = parentSlug ? `/${parentSlug}/${subSlug}` : `/${subSlug}`;
+
+    if (updateUrl) {
+      window.history.pushState({ subcategory: subcategoryName }, '', targetUrl);
+      document.title = `${subcategoryName} ${currentCategoryFilter ? currentCategoryFilter : ''} AI Prompts – PromptsOne`;
+      const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+      if (canonicalEl) canonicalEl.href = `https://promptsone.com${targetUrl}`;
+      sessionStorage.setItem('promptsone_last_path', targetUrl);
+      localStorage.setItem('promptsone_last_path', targetUrl);
+    }
+  }
+
+  if (activeView !== 'home') {
+    navigateTo('home', false);
+  }
+
+  renderSubcategoryPills();
+  renderGalleryFromCache();
 }
 
 // =============================================================================
@@ -3037,11 +3579,51 @@ function triggerSearchFilter() {
   }
 }
 
-function filterByTool(toolName: string) {
+function filterByTool(toolName: string, updateUrl = true) {
   currentToolFilter = toolName;
+  if (activeView !== 'home') {
+    navigateTo('home', false);
+  }
+
+  if (toolName === 'all') {
+    if (updateUrl) {
+      window.history.pushState({ tool: 'all' }, '', '/');
+      document.title = 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne';
+      const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+      if (canonicalEl) canonicalEl.href = 'https://promptsone.com/';
+      sessionStorage.setItem('promptsone_last_path', '/');
+      localStorage.setItem('promptsone_last_path', '/');
+    }
+  } else {
+    const toolObj = liveAITools.find(t => t.name.toLowerCase() === toolName.toLowerCase()) ||
+                    DEFAULT_AI_TOOLS.find(t => t.name.toLowerCase() === toolName.toLowerCase());
+    const toolSlug = (toolObj && toolObj.slug) ? toolObj.slug : toolName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const targetUrl = `/${toolSlug}`;
+    if (updateUrl) {
+      window.history.pushState({ tool: toolName }, '', targetUrl);
+      document.title = `${toolName} AI Prompts & Reference Images – PromptsOne`;
+      const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+      if (canonicalEl) canonicalEl.href = `https://promptsone.com${targetUrl}`;
+      sessionStorage.setItem('promptsone_last_path', targetUrl);
+      localStorage.setItem('promptsone_last_path', targetUrl);
+    }
+  }
+
   renderAIToolsList(); // Update active highlight
   renderGalleryFromCache();
   updateLoadMoreButton();
+
+  // Sync gallery tool filter dropdown
+  const toolFilterSelect = document.getElementById('tool-filter-select') as HTMLSelectElement;
+  if (toolFilterSelect) toolFilterSelect.value = toolName;
+
+  // Smooth scroll to gallery prompts grid
+  setTimeout(() => {
+    const target = document.getElementById('prompts-grid') || document.getElementById('gallery-section');
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, 60);
 }
 
 async function filterBySort(sortType: string) {
@@ -3150,6 +3732,9 @@ async function openPromptDetail(id: string, updateHash = true) {
     .catch(() => {});
 
   const promptUrl = `https://promptsone.com/prompt/${p.id}`;
+
+  sessionStorage.setItem('promptsone_last_path', `/prompt/${p.id}`);
+  localStorage.setItem('promptsone_last_path', `/prompt/${p.id}`);
 
   navigateTo('details', updateHash);
 
@@ -4418,6 +5003,8 @@ function attachWindowGlobalFunctions() {
   w.quickSearch = quickSearch;
   w.executeSearch = executeSearch;
   w.triggerSearchFilter = triggerSearchFilter;
+  w.selectCategoryFilter = selectCategoryFilter;
+  w.selectSubcategoryFilter = selectSubcategoryFilter;
   w.filterByTool = filterByTool;
   w.filterBySort = filterBySort;
   w.copyAiAssistPrompt = copyAiAssistPrompt;
@@ -4431,6 +5018,7 @@ function attachWindowGlobalFunctions() {
   w.downloadPrompt = downloadPrompt;
   w.downloadCurrentPrompt = downloadCurrentPrompt;
   w.navigateTo = navigateTo;
+  w.navigateToTrending = navigateToTrending;
   w.scrollToSection = scrollToSection;
   w.toggleMobileMenu = toggleMobileMenu;
   w.handleLiveSearchInput = handleLiveSearchInput;
@@ -4534,6 +5122,9 @@ function attachWindowGlobalFunctions() {
     }
     
     showToast(`Prompt copied to clipboard! Opening ${currentSelectedPrompt.tool}...`, 'success');
+    const returnPath = window.location.pathname || `/prompt/${currentSelectedPrompt.id}`;
+    sessionStorage.setItem('promptsone_last_path', returnPath);
+    localStorage.setItem('promptsone_last_path', returnPath);
     window.open(url, '_blank');
   };
 }

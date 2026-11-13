@@ -99,8 +99,14 @@ const PROMPTS_PER_PAGE = 25;
 let filteredPrompts: PromptItem[] = [];
 let currentConfirmCallback: (() => void) | null = null;
 let unsubCategories: (() => void) | null = null;
+let allSubcategories: any[] = [];
+let unsubSubcategories: (() => void) | null = null;
 let allAITools: any[] = [];
 let unsubAITools: (() => void) | null = null;
+
+let categoryFilterState = { search: '', status: 'all' };
+let subcategoryFilterState = { search: '', parentId: 'all', status: 'all' };
+let aiToolFilterState = { search: '', category: 'all', status: 'all' };
 
 // =============================================================================
 // DOM HELPERS
@@ -311,6 +317,7 @@ function hideLoginError() {
 async function initDashboard() {
   await loadAllPrompts();
   startCategoriesListener();
+  startSubcategoriesListener();
   startAIToolsListener();
   adminNav('overview');
 }
@@ -344,16 +351,29 @@ function startCategoriesListener() {
   unsubCategories = onSnapshot(collection(db, 'categories'), (snap) => {
     allCategories = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as CategoryItem));
     updateCategorySelectOptions();
+    if (currentSection === 'categories') renderCategories();
+    if (currentSection === 'subcategories') renderSubcategories();
   }, (err) => {
     handleFirestoreError(err, OperationType.LIST, 'categories');
+  });
+}
+
+function startSubcategoriesListener() {
+  if (unsubSubcategories) unsubSubcategories();
+  unsubSubcategories = onSnapshot(collection(db, 'subcategories'), (snap) => {
+    allSubcategories = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+    if (currentSection === 'subcategories') renderSubcategories();
+  }, (err) => {
+    handleFirestoreError(err, OperationType.LIST, 'subcategories');
   });
 }
 
 function startAIToolsListener() {
   if (unsubAITools) unsubAITools();
   unsubAITools = onSnapshot(collection(db, 'aiTools'), (snap) => {
-    allAITools = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+    allAITools = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })).sort((a: any, b: any) => (a.order || 99) - (b.order || 99));
     updateToolSelectOptions();
+    if (currentSection === 'aitools') renderAITools();
   }, (err) => {
     handleFirestoreError(err, OperationType.LIST, 'aiTools');
   });
@@ -398,13 +418,29 @@ function updateCategorySelectOptions(selectedCategory?: string) {
   if (!sel) return;
   const cur = selectedCategory !== undefined ? selectedCategory : sel.value;
   const names = new Set<string>();
-  allCategories.forEach(c => { if (c.name) names.add(c.name); });
-  DEFAULT_ADMIN_CATEGORIES.forEach(c => names.add(c));
+  if (allCategories.length > 0) {
+    allCategories.filter(c => c.isActive !== false).forEach(c => { if (c.name) names.add(c.name); });
+  } else {
+    DEFAULT_ADMIN_CATEGORIES.forEach(c => names.add(c));
+  }
   if (cur) names.add(cur);
   const sorted = Array.from(names).sort();
   sel.innerHTML = sorted.map(c => `<option value="${c}">${c}</option>`).join('');
   if (cur) {
     sel.value = cur;
+  }
+  updateSubcategorySelectOptions();
+}
+
+function updateSubcategorySelectOptions(selectedSubcategory?: string) {
+  const catSel = $('pf-category') as HTMLSelectElement;
+  const subSel = $('pf-subcategory') as HTMLSelectElement;
+  if (!subSel) return;
+  const currentCat = catSel ? catSel.value : '';
+  const filtered = allSubcategories.filter(s => s.isActive !== false && (!currentCat || s.parentCategory?.toLowerCase() === currentCat.toLowerCase()));
+  subSel.innerHTML = `<option value="">None</option>` + filtered.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
+  if (selectedSubcategory) {
+    subSel.value = selectedSubcategory;
   }
 }
 
@@ -442,8 +478,9 @@ function adminNav(section: string) {
   const sectionNames: Record<string, [string, string]> = {
     overview: ['Overview', 'Dashboard summary'],
     prompts: ['Prompt Management', 'Create, edit, approve and manage all prompts'],
-    categories: ['Category Management', 'Manage prompt categories'],
-    aitools: ['AI Tools', 'Manage supported AI tools'],
+    categories: ['Category Management', 'Manage prompt categories, slugs, order, and public visibility'],
+    subcategories: ['Subcategories Management', 'Organize prompt subcategories under parent categories'],
+    aitools: ['AI Tools Management', 'Manage supported AI tools, models, links, and public visibility'],
     tags: ['Tags', 'View and manage all tags'],
     collections: ['Seasonal Collections', 'Manage featured collections'],
     featured: ['Featured Prompts', 'Manage featured prompt selection'],
@@ -481,6 +518,7 @@ function renderSection(section: string) {
     case 'overview': renderOverview(); break;
     case 'prompts': renderPrompts(); break;
     case 'categories': renderCategories(); break;
+    case 'subcategories': renderSubcategories(); break;
     case 'aitools': renderAITools(); break;
     case 'tags': renderTags(); break;
     case 'collections': renderCollections(); break;
@@ -584,6 +622,45 @@ function renderOverview() {
             <div class="text-xs text-slate-500 font-semibold mt-1">${s.label}</div>
           </div>
         `).join('')}
+      </div>
+
+      <!-- Real Database Content Modules Summary -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div onclick="adminNav('categories')" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm stat-card cursor-pointer hover:border-blue-300 transition">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="folder" class="w-4 h-4 text-blue-600"></i> Categories</span>
+            <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">${allCategories.filter(c => c.isActive !== false).length} Active</span>
+          </div>
+          <div class="text-2xl font-black text-slate-900">${allCategories.length}</div>
+          <p class="text-[10px] text-slate-400 mt-1">${allCategories.filter(c => c.isActive === false).length} inactive categories</p>
+        </div>
+
+        <div onclick="adminNav('subcategories')" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm stat-card cursor-pointer hover:border-blue-300 transition">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="folder-tree" class="w-4 h-4 text-indigo-600"></i> Subcategories</span>
+            <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">${allSubcategories.filter(s => s.isActive !== false).length} Active</span>
+          </div>
+          <div class="text-2xl font-black text-slate-900">${allSubcategories.length}</div>
+          <p class="text-[10px] text-slate-400 mt-1">Nested under parent categories</p>
+        </div>
+
+        <div onclick="adminNav('aitools')" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm stat-card cursor-pointer hover:border-blue-300 transition">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="cpu" class="w-4 h-4 text-purple-600"></i> AI Tools</span>
+            <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">${allAITools.filter(t => t.isActive !== false).length} Active</span>
+          </div>
+          <div class="text-2xl font-black text-slate-900">${allAITools.length}</div>
+          <p class="text-[10px] text-slate-400 mt-1">${allAITools.filter(t => t.isActive === false).length} switched OFF</p>
+        </div>
+
+        <div onclick="adminNav('blogs')" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm stat-card cursor-pointer hover:border-blue-300 transition">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="book-open" class="w-4 h-4 text-emerald-600"></i> Published Blogs</span>
+            <span class="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">CMS</span>
+          </div>
+          <div class="text-2xl font-black text-slate-900">${typeof activeBlogsList !== 'undefined' ? activeBlogsList.length : 0}</div>
+          <p class="text-[10px] text-slate-400 mt-1">SEO articles & tutorials</p>
+        </div>
       </div>
 
       <!-- Quick Actions -->
@@ -755,7 +832,7 @@ function renderPrompts() {
   lcIcons();
 }
 
-function filterPrompts() {
+function filterPrompts(keepPage = false) {
   const searchEl = $('prompt-search') as HTMLInputElement;
   const statusEl = $('prompt-status-filter') as HTMLSelectElement;
   const toolEl = $('prompt-tool-filter') as HTMLSelectElement;
@@ -781,7 +858,15 @@ function filterPrompts() {
   else if (sort === 'views') filteredPrompts.sort((a, b) => (b.views || 0) - (a.views || 0));
   else if (sort === 'likes') filteredPrompts.sort((a, b) => (b.likes || 0) - (a.likes || 0));
 
-  promptsPage = 0;
+  if (!keepPage) {
+    promptsPage = 0;
+  } else {
+    const totalPages = Math.ceil(filteredPrompts.length / PROMPTS_PER_PAGE);
+    if (promptsPage >= totalPages) {
+      promptsPage = Math.max(0, totalPages - 1);
+    }
+  }
+
   setText('prompt-count', `${filteredPrompts.length} prompts`);
   renderPromptsTable();
 }
@@ -879,7 +964,7 @@ async function updateStatus(id: string, status: 'approved' | 'rejected' | 'pendi
     const p = allPrompts.find(x => x.id === id);
     if (p) p.status = status;
     updatePendingBadge();
-    filterPrompts();
+    filterPrompts(true);
     showToast(`Prompt ${status}!`, status === 'approved' ? 'success' : 'info');
     logAdminAction(`prompt_${status}`, id);
   } catch (err) {
@@ -894,7 +979,7 @@ async function toggleFlag(id: string, field: 'featured' | 'trending') {
   try {
     await updateDoc(doc(db, 'prompts', id), { [field]: newVal, updatedAt: serverTimestamp() });
     p[field] = newVal;
-    filterPrompts();
+    filterPrompts(true);
     showToast(`${field.charAt(0).toUpperCase() + field.slice(1)} ${newVal ? 'enabled' : 'disabled'}`, 'success');
     logAdminAction(`prompt_${field}_toggle`, id);
   } catch (err) {
@@ -909,7 +994,7 @@ function deletePromptConfirm(id: string) {
       await deleteDoc(doc(db, 'prompts', id));
       allPrompts = allPrompts.filter(x => x.id !== id);
       updatePendingBadge();
-      filterPrompts();
+      filterPrompts(true);
       showToast('Prompt deleted', 'success');
       logAdminAction('prompt_delete', id);
     } catch (err) {
@@ -927,7 +1012,7 @@ async function bulkApprove() {
     await batch.commit();
     ids.forEach(id => { const p = allPrompts.find(x => x.id === id); if (p) p.status = 'approved'; });
     updatePendingBadge();
-    filterPrompts();
+    filterPrompts(true);
     showToast(`${ids.length} prompts approved!`, 'success');
   } catch (err) { showToast('Bulk approve failed', 'error'); }
 }
@@ -941,7 +1026,7 @@ async function bulkReject() {
     await batch.commit();
     ids.forEach(id => { const p = allPrompts.find(x => x.id === id); if (p) p.status = 'rejected'; });
     updatePendingBadge();
-    filterPrompts();
+    filterPrompts(true);
     showToast(`${ids.length} prompts rejected`, 'info');
   } catch (err) { showToast('Bulk reject failed', 'error'); }
 }
@@ -956,7 +1041,7 @@ async function bulkDelete() {
       await batch.commit();
       allPrompts = allPrompts.filter(p => !ids.includes(p.id));
       updatePendingBadge();
-      filterPrompts();
+      filterPrompts(true);
       showToast(`${ids.length} prompts deleted`, 'success');
     } catch (err) { showToast('Bulk delete failed', 'error'); }
   });
@@ -1056,6 +1141,7 @@ function openPromptModal(id?: string) {
   setText('prompt-modal-title', id ? 'Edit Prompt' : 'Create Prompt');
 
   let categoryToSet = 'Festivals';
+  let subcategoryToSet = '';
 
   if (id) {
     const p = allPrompts.find(x => x.id === id);
@@ -1064,6 +1150,7 @@ function openPromptModal(id?: string) {
     ($('pf-title') as HTMLInputElement).value = p.title;
     ($('pf-tool') as HTMLSelectElement).value = p.tool;
     categoryToSet = p.category || 'Festivals';
+    subcategoryToSet = (p as any).subcategory || '';
     ($('pf-status') as HTMLSelectElement).value = p.status || 'pending';
     ($('pf-image-url') as HTMLInputElement).value = '';
     ($('pf-prompt') as HTMLTextAreaElement).value = p.prompt;
@@ -1083,6 +1170,7 @@ function openPromptModal(id?: string) {
   }
 
   updateCategorySelectOptions(categoryToSet);
+  updateSubcategorySelectOptions(subcategoryToSet);
   modal.classList.remove('hidden');
   lcIcons();
 }
@@ -1105,6 +1193,7 @@ async function handleSavePrompt(e: Event) {
   const title = ($('pf-title') as HTMLInputElement).value.trim();
   const tool = ($('pf-tool') as HTMLSelectElement).value;
   const category = ($('pf-category') as HTMLSelectElement).value;
+  const subcategory = ($('pf-subcategory') as HTMLSelectElement)?.value || '';
   const status = ($('pf-status') as HTMLSelectElement).value as 'approved' | 'pending' | 'rejected';
   const singleUrl = ($('pf-image-url') as HTMLInputElement)?.value.trim() || '';
   if (singleUrl && !adminFormImages.includes(singleUrl)) {
@@ -1147,19 +1236,19 @@ async function handleSavePrompt(e: Event) {
   try {
     if (id) {
       await updateDoc(doc(db, 'prompts', id), {
-        title, tool, category, status,
+        title, tool, category, subcategory, status,
         image: primaryImage,
         images: finalImages,
         prompt: promptText, negative, tags, featured, trending,
         updatedAt: serverTimestamp()
       });
       const idx = allPrompts.findIndex(p => p.id === id);
-      if (idx !== -1) Object.assign(allPrompts[idx], { title, tool, category, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending });
+      if (idx !== -1) Object.assign(allPrompts[idx], { title, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending });
       showToast('Prompt updated!', 'success');
       try { logAdminAction('prompt_edit', id); } catch (_) {}
     } else {
       const docRef = await addDoc(collection(db, 'prompts'), {
-        title, tool, category, status,
+        title, tool, category, subcategory, status,
         image: primaryImage,
         images: finalImages,
         prompt: promptText, negative, tags, featured, trending,
@@ -1169,14 +1258,14 @@ async function handleSavePrompt(e: Event) {
         rankScore: 0,
         createdAt: serverTimestamp(), updatedAt: serverTimestamp()
       });
-      allPrompts.unshift({ id: docRef.id, title, tool, category, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending,
+      allPrompts.unshift({ id: docRef.id, title, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending,
         views: 0, likes: 0, downloads: 0, copyCount: 0, creator: currentName });
       showToast('Prompt created!', 'success');
       try { logAdminAction('prompt_create', docRef.id); } catch (_) {}
     }
     updatePendingBadge();
     closePromptModal();
-    filterPrompts();
+    filterPrompts(!!id); // Keep current page when editing existing prompt!
   } catch (err: any) {
     showToast(`Save failed: ${err.message}`, 'error');
   } finally {
@@ -1185,34 +1274,53 @@ async function handleSavePrompt(e: Event) {
 }
 
 // =============================================================================
-// CATEGORIES SECTION
+// CATEGORIES SECTION (FULL CRUD & SYNCHRONIZATION)
 // =============================================================================
+
+function autoFillCategorySlug(val: string) {
+  const slugEl = $('cf-slug') as HTMLInputElement;
+  if (slugEl) {
+    slugEl.value = val.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  }
+}
+
 function renderCategories() {
   setContent('admin-content', `
     <div class="space-y-4">
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-        <h3 class="text-sm font-bold text-slate-900 mb-4">Add New Category</h3>
-        <div class="flex items-end gap-3 flex-wrap">
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Category Name *</label>
-            <input type="text" id="new-cat-name" placeholder="e.g., Wedding" class="px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:border-blue-500 transition w-48" />
+      <!-- Toolbar -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="folder" class="w-4 h-4 text-blue-600"></i> Categories Management
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">Manage public prompt categories, icons, slugs, and display order</p>
+        </div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <div class="relative">
+            <input type="text" id="cat-search-input" value="${categoryFilterState.search}" oninput="filterCategoriesSearch(this.value)" placeholder="Search categories..." class="pl-8 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:border-blue-500 transition w-44" />
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
           </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Lucide Icon Name</label>
-            <input type="text" id="new-cat-icon" placeholder="e.g., heart" class="px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:border-blue-500 transition w-40" />
-          </div>
-          <button onclick="addCategory()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold rounded-xl transition flex items-center gap-1.5">
-            <i data-lucide="plus" class="w-4 h-4"></i> Add Category
+          <select id="cat-status-filter" onchange="filterCategoriesStatus(this.value)" class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:border-blue-500 transition">
+            <option value="all" ${categoryFilterState.status === 'all' ? 'selected' : ''}>All Status</option>
+            <option value="active" ${categoryFilterState.status === 'active' ? 'selected' : ''}>Active Only</option>
+            <option value="inactive" ${categoryFilterState.status === 'inactive' ? 'selected' : ''}>Inactive Only</option>
+          </select>
+          <button onclick="seedDefaultCategories()" class="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold rounded-xl border border-emerald-200 transition flex items-center gap-1.5 shrink-0" title="Initialize standard categories into database">
+            <i data-lucide="wand-2" class="w-3.5 h-3.5"></i> Seed Categories
+          </button>
+          <button onclick="openCategoryModal()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5 shadow-sm shrink-0">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Category
           </button>
         </div>
       </div>
 
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm">
+      <!-- Categories Cards Grid -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900">All Categories</h3>
-          <span class="text-xs text-slate-400 font-medium">${allCategories.length} categories</span>
+          <span class="text-xs font-bold text-slate-700">Categories List</span>
+          <span class="text-xs text-slate-400 font-semibold" id="cat-count-badge">${allCategories.length} categories</span>
         </div>
-        <div id="categories-list" class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div id="categories-list" class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
           ${renderCategoriesList()}
         </div>
       </div>
@@ -1221,53 +1329,182 @@ function renderCategories() {
   lcIcons();
 }
 
-function renderCategoriesList(): string {
-  if (allCategories.length === 0) return '<p class="col-span-full text-center text-slate-400 text-sm py-8">No categories yet. Add one above.</p>';
-  return allCategories.map(c => `
-    <div class="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-100">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center">
-          <i data-lucide="${c.icon || 'folder'}" class="w-4 h-4 text-blue-600"></i>
-        </div>
-        <div>
-          <p class="text-sm font-bold text-slate-900">${c.name}</p>
-          <p class="text-[10px] text-slate-400">${c.count || 0} prompts</p>
-        </div>
-      </div>
-      <button onclick="deleteCategoryConfirm('${c.id}', '${c.name}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
-        <i data-lucide="trash-2" class="w-4 h-4"></i>
-      </button>
-    </div>
-  `).join('');
-}
-
-async function addCategory() {
-  const nameEl = $('new-cat-name') as HTMLInputElement;
-  const iconEl = $('new-cat-icon') as HTMLInputElement;
-  const name = nameEl?.value.trim();
-  const icon = iconEl?.value.trim() || 'folder';
-  if (!name) { showToast('Enter a category name', 'warning'); return; }
-  try {
-    await addDoc(collection(db, 'categories'), { name, icon, count: 0 });
-    if (nameEl) nameEl.value = '';
-    if (iconEl) iconEl.value = '';
-    showToast(`Category "${name}" added!`, 'success');
-    logAdminAction('category_create', name);
-  } catch (err: any) {
-    showToast('Failed to add category', 'error');
+function filterCategoriesSearch(q: string) {
+  categoryFilterState.search = q.trim().toLowerCase();
+  const listEl = $('categories-list');
+  if (listEl) {
+    listEl.innerHTML = renderCategoriesList();
+    lcIcons();
   }
 }
 
-function deleteCategoryConfirm(id: string, name: string) {
-  showConfirm('Delete Category', `Delete "${name}"? Prompts in this category will not be deleted.`, async () => {
+function filterCategoriesStatus(status: string) {
+  categoryFilterState.status = status;
+  const listEl = $('categories-list');
+  if (listEl) {
+    listEl.innerHTML = renderCategoriesList();
+    lcIcons();
+  }
+}
+
+function renderCategoriesList(): string {
+  let list = [...allCategories].sort((a: any, b: any) => (a.order || 99) - (b.order || 99));
+
+  if (categoryFilterState.search) {
+    const q = categoryFilterState.search;
+    list = list.filter(c => c.name.toLowerCase().includes(q) || (c.slug && c.slug.toLowerCase().includes(q)));
+  }
+
+  if (categoryFilterState.status === 'active') {
+    list = list.filter(c => c.isActive !== false && (c as any).status !== 'inactive');
+  } else if (categoryFilterState.status === 'inactive') {
+    list = list.filter(c => c.isActive === false || (c as any).status === 'inactive');
+  }
+
+  if (list.length === 0) {
+    return `
+      <div class="col-span-full py-12 text-center space-y-2">
+        <div class="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
+          <i data-lucide="folder" class="w-5 h-5"></i>
+        </div>
+        <p class="text-slate-500 text-xs font-semibold">No categories match your filters</p>
+        <button onclick="categoryFilterState.search=''; categoryFilterState.status='all'; renderCategories();" class="text-xs text-blue-600 font-bold hover:underline">Reset filters</button>
+      </div>
+    `;
+  }
+
+  return list.map(c => {
+    const isActive = c.isActive !== false && (c as any).status !== 'inactive';
+    const promptCount = allPrompts.filter(p => p.category === c.name).length;
+    const subcatCount = allSubcategories.filter(s => s.parentId === c.id || s.parentName === c.name || (s.parentCategory && s.parentCategory.toLowerCase() === c.name.toLowerCase())).length;
+    const cleanSlug = c.slug && c.slug !== c.id ? c.slug : c.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+    return `
+      <div class="p-4 bg-slate-50 hover:bg-slate-50/80 rounded-2xl border ${isActive ? 'border-slate-200/80' : 'border-amber-200/80 bg-amber-50/20'} flex flex-col justify-between space-y-3 transition group">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl ${isActive ? 'bg-blue-50 text-blue-600' : 'bg-slate-200 text-slate-400'} flex items-center justify-center shrink-0">
+              <i data-lucide="${c.icon || 'folder'}" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h4 class="font-bold text-slate-900 text-sm truncate">${c.name}</h4>
+                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">
+                  ${isActive ? 'Active' : 'Inactive'}
+                </span>
+              </div>
+              <p class="text-[10px] text-slate-400 font-mono mt-0.5 truncate">/${cleanSlug}</p>
+              ${c.description ? `<p class="text-[11px] text-slate-500 line-clamp-1 mt-1">${c.description}</p>` : ''}
+            </div>
+          </div>
+          <span class="text-[10px] font-bold text-slate-400 bg-white border border-slate-200 px-2 py-0.5 rounded-lg shrink-0">
+            #${c.order || 1}
+          </span>
+        </div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-slate-200/60 text-[11px] text-slate-500">
+          <div class="flex items-center gap-2">
+            <span title="Associated Prompts"><i data-lucide="file-text" class="w-3 h-3 inline text-slate-400"></i> ${promptCount} prompts</span>
+            <span>•</span>
+            <button onclick="filterSubcategoriesParent('${c.id}'); adminNav('subcategories');" class="hover:underline hover:text-indigo-600 font-bold flex items-center gap-1 transition" title="View &amp; Manage Subcategories">
+              <i data-lucide="folder-tree" class="w-3 h-3 text-indigo-500"></i> ${subcatCount} subcats
+            </button>
+          </div>
+          <div class="flex items-center gap-1">
+            <button onclick="openSubcategoryModal('${c.id}')" class="p-1.5 rounded-lg text-indigo-600 hover:bg-indigo-50 transition" title="Add Subcategory">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+            </button>
+            <button onclick="toggleCategoryStatus('${c.id}', ${isActive})" class="p-1.5 rounded-lg ${isActive ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:bg-slate-200'} transition" title="${isActive ? 'Switch Inactive (Hide from website)' : 'Switch Active (Show on website)'}">
+              <i data-lucide="${isActive ? 'eye' : 'eye-off'}" class="w-4 h-4"></i>
+            </button>
+            <button onclick="editCategory('${c.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition" title="Edit Category">
+              <i data-lucide="pencil" class="w-4 h-4"></i>
+            </button>
+            <button onclick="deleteCategoryConfirm('${c.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Delete Category">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function openCategoryModal() {
+  const modal = $('category-modal');
+  if (!modal) return;
+  setText('cat-modal-title', 'Add New Category');
+  ($('cf-id') as HTMLInputElement).value = '';
+  ($('cf-name') as HTMLInputElement).value = '';
+  ($('cf-slug') as HTMLInputElement).value = '';
+  ($('cf-icon') as HTMLInputElement).value = 'folder';
+  ($('cf-order') as HTMLInputElement).value = String(allCategories.length + 1);
+  ($('cf-image') as HTMLInputElement).value = '';
+  ($('cf-description') as HTMLTextAreaElement).value = '';
+  ($('cf-status') as HTMLInputElement).checked = true;
+  modal.classList.remove('hidden');
+  lcIcons();
+}
+
+async function seedDefaultCategories() {
+  showConfirm('Seed Default Categories', 'This will initialize the 16 standard prompt categories into Firestore with active status and icons. Continue?', async () => {
     try {
-      await deleteDoc(doc(db, 'categories', id));
-      showToast('Category deleted', 'success');
-      logAdminAction('category_delete', id);
-    } catch (err) {
-      showToast('Failed to delete category', 'error');
+      showToast('Seeding core categories...', 'info');
+      const defaults = [
+        { id: 'cat-art', name: 'AI Art', slug: 'ai-art', icon: 'palette', order: 1, isActive: true },
+        { id: 'cat-festivals', name: 'Festivals', slug: 'festivals', icon: 'sparkles', order: 2, isActive: true },
+        { id: 'cat-birthday', name: 'Birthday', slug: 'birthday', icon: 'cake', order: 3, isActive: true },
+        { id: 'cat-wedding', name: 'Wedding', slug: 'wedding', icon: 'heart', order: 4, isActive: true },
+        { id: 'cat-business', name: 'Business', slug: 'business', icon: 'briefcase', order: 5, isActive: true },
+        { id: 'cat-realestate', name: 'Real Estate', slug: 'real-estate', icon: 'home', order: 6, isActive: true },
+        { id: 'cat-marketing', name: 'Marketing', slug: 'marketing', icon: 'megaphone', order: 7, isActive: true },
+        { id: 'cat-social', name: 'Social Media', slug: 'social-media', icon: 'share-2', order: 8, isActive: true },
+        { id: 'cat-photography', name: 'Photography', slug: 'photography', icon: 'camera', order: 9, isActive: true },
+        { id: 'cat-cinematic', name: 'Cinematic', slug: 'cinematic', icon: 'clapperboard', order: 10, isActive: true },
+        { id: 'cat-anime', name: 'Anime', slug: 'anime', icon: 'sparkle', order: 11, isActive: true },
+        { id: 'cat-3d', name: '3D Render', slug: '3d-render', icon: 'box', order: 12, isActive: true },
+        { id: 'cat-logo', name: 'Logo Design', slug: 'logo-design', icon: 'pen-tool', order: 13, isActive: true },
+        { id: 'cat-fashion', name: 'Fashion', slug: 'fashion', icon: 'shirt', order: 14, isActive: true },
+        { id: 'cat-fantasy', name: 'Fantasy', slug: 'fantasy', icon: 'wand', order: 15, isActive: true },
+        { id: 'cat-architecture', name: 'Architecture', slug: 'architecture', icon: 'building', order: 16, isActive: true }
+      ];
+      for (const cat of defaults) {
+        await setDoc(doc(db, 'categories', cat.id), {
+          ...cat,
+          count: 0,
+          status: 'active',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+      }
+      showToast('16 default categories seeded successfully!', 'success');
+      startCategoriesListener();
+    } catch (err: any) {
+      showToast(`Failed to seed categories: ${err.message}`, 'error');
     }
   });
+}
+
+function editCategory(id: string) {
+  const c = allCategories.find(x => x.id === id);
+  if (!c) {
+    showToast('Category not found', 'error');
+    return;
+  }
+  const modal = $('category-modal');
+  if (!modal) return;
+  setText('cat-modal-title', `Edit Category: ${c.name}`);
+  ($('cf-id') as HTMLInputElement).value = c.id;
+  ($('cf-name') as HTMLInputElement).value = c.name || '';
+  const cleanSlug = c.slug && c.slug !== c.id ? c.slug : (c.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  ($('cf-slug') as HTMLInputElement).value = cleanSlug;
+  ($('cf-icon') as HTMLInputElement).value = c.icon || 'folder';
+  ($('cf-order') as HTMLInputElement).value = String(c.order || 1);
+  ($('cf-image') as HTMLInputElement).value = c.image || '';
+  ($('cf-description') as HTMLTextAreaElement).value = c.description || '';
+  ($('cf-status') as HTMLInputElement).checked = c.isActive !== false && (c as any).status !== 'inactive';
+  modal.classList.remove('hidden');
+  lcIcons();
 }
 
 function closeCategoryModal() {
@@ -1277,76 +1514,203 @@ function closeCategoryModal() {
 
 async function handleSaveCategory(e: Event) {
   e.preventDefault();
+  const btn = $('cat-submit-btn') as HTMLButtonElement;
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+
+  const id = ($('cf-id') as HTMLInputElement).value.trim();
   const name = ($('cf-name') as HTMLInputElement).value.trim();
+  const slug = ($('cf-slug') as HTMLInputElement).value.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const icon = ($('cf-icon') as HTMLInputElement).value.trim() || 'folder';
-  if (!name) return;
+  const order = parseInt(($('cf-order') as HTMLInputElement).value) || 1;
+  const image = ($('cf-image') as HTMLInputElement).value.trim() || '';
+  const description = ($('cf-description') as HTMLTextAreaElement).value.trim() || '';
+  const isActive = ($('cf-status') as HTMLInputElement).checked;
+
+  if (!name) {
+    showToast('Category name is required', 'warning');
+    if (btn) { btn.disabled = false; btn.textContent = 'Save Category'; }
+    return;
+  }
+
+  // Duplicate slug auto-disambiguation (exclude current category)
+  let finalSlug = slug;
+  const duplicate = allCategories.find(c => c.slug === slug && c.id !== id);
+  if (duplicate) {
+    finalSlug = `${slug}-${Math.floor(100 + Math.random() * 900)}`;
+  }
+
+  const payload: any = {
+    name,
+    slug: finalSlug,
+    icon,
+    order,
+    image,
+    description,
+    isActive,
+    status: isActive ? 'active' : 'inactive',
+    updatedAt: serverTimestamp()
+  };
+
   try {
-    await addDoc(collection(db, 'categories'), { name, icon, count: 0 });
+    if (id) {
+      const oldCat = allCategories.find(c => c.id === id);
+      const oldName = oldCat?.name;
+
+      // Use setDoc with merge: true to avoid 'no document to update' errors
+      await setDoc(doc(db, 'categories', id), payload, { merge: true });
+
+      // If category was renamed, update linked subcategories and prompts
+      if (oldName && oldName !== name) {
+        for (const sub of allSubcategories) {
+          if (sub.parentId === id || sub.parentName === oldName || sub.parentCategory === oldName) {
+            await updateDoc(doc(db, 'subcategories', sub.id), {
+              parentName: name,
+              parentCategory: name,
+              updatedAt: serverTimestamp()
+            }).catch(() => {});
+            sub.parentName = name;
+            sub.parentCategory = name;
+          }
+        }
+        for (const p of allPrompts) {
+          if (p.category === oldName) {
+            await updateDoc(doc(db, 'prompts', p.id), {
+              category: name,
+              updatedAt: serverTimestamp()
+            }).catch(() => {});
+            p.category = name;
+          }
+        }
+      }
+
+      const idx = allCategories.findIndex(c => c.id === id);
+      if (idx !== -1) {
+        Object.assign(allCategories[idx], payload);
+      } else {
+        allCategories.push({ id, ...payload });
+      }
+
+      showToast(`Category "${name}" updated successfully!`, 'success');
+      logAdminAction('category_update', id);
+    } else {
+      payload.createdAt = serverTimestamp();
+      payload.count = 0;
+      const newDoc = await addDoc(collection(db, 'categories'), payload);
+      allCategories.push({ id: newDoc.id, ...payload });
+      showToast(`Category "${name}" created successfully!`, 'success');
+      logAdminAction('category_create', name);
+    }
+
     closeCategoryModal();
-    showToast('Category saved!', 'success');
-  } catch (err) {
-    showToast('Failed to save category', 'error');
+    renderCategories();
+    updateCategorySelectOptions();
+  } catch (err: any) {
+    showToast(`Failed to save category: ${err.message}`, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Save Category'; }
   }
 }
 
+async function toggleCategoryStatus(id: string, currentStatus: boolean) {
+  try {
+    const newStatus = !currentStatus;
+    await updateDoc(doc(db, 'categories', id), {
+      isActive: newStatus,
+      status: newStatus ? 'active' : 'inactive',
+      updatedAt: serverTimestamp()
+    });
+    const c = allCategories.find(x => x.id === id);
+    if (c) {
+      c.isActive = newStatus;
+      (c as any).status = newStatus ? 'active' : 'inactive';
+    }
+    renderCategories();
+    updateCategorySelectOptions();
+    showToast(`Category marked ${newStatus ? 'Active' : 'Inactive'}`, 'success');
+    logAdminAction('category_toggle_status', `${id}:${newStatus}`);
+  } catch (err: any) {
+    showToast(`Failed to update status: ${err.message}`, 'error');
+  }
+}
+
+function deleteCategoryConfirm(id: string, nameParam?: string) {
+  const c = allCategories.find(x => x.id === id);
+  const name = nameParam || c?.name || 'this category';
+  const promptCount = allPrompts.filter(p => p.category === name).length;
+  const subcatCount = allSubcategories.filter(s => s.parentId === id || s.parentName === name).length;
+
+  const warningMsg = `Are you sure you want to delete category "${name}"?\n\n` +
+    `• Associated Prompts: ${promptCount}\n` +
+    `• Child Subcategories: ${subcatCount}\n\n` +
+    `Deleting this category will permanently remove it from the public website filter pills and categories directory. Associated prompts will remain preserved in the database.`;
+
+  showConfirm('Delete Category Confirmation', warningMsg, async () => {
+    try {
+      await deleteDoc(doc(db, 'categories', id));
+      allCategories = allCategories.filter(cat => cat.id !== id);
+      renderCategories();
+      updateCategorySelectOptions();
+      showToast(`Category "${name}" deleted successfully!`, 'success');
+      logAdminAction('category_delete', id);
+    } catch (err: any) {
+      showToast(`Failed to delete category: ${err.message}`, 'error');
+    }
+  });
+}
+
 // =============================================================================
-// AI TOOLS SECTION
+// SUBCATEGORIES SECTION (PARENT-CHILD MANAGEMENT)
 // =============================================================================
-function renderAITools() {
+
+function autoFillSubcategorySlug(val: string) {
+  const slugEl = $('subcat-slug') as HTMLInputElement;
+  if (slugEl) {
+    slugEl.value = val.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  }
+}
+
+function renderSubcategories() {
   setContent('admin-content', `
     <div class="space-y-4">
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-        <h3 class="text-sm font-bold text-slate-900 mb-4">Add New AI Tool</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Tool Name *</label>
-            <input type="text" id="new-tool-name" placeholder="e.g., Midjourney v6.1" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:border-blue-500 transition" />
+      <!-- Toolbar -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="folder-tree" class="w-4 h-4 text-indigo-600"></i> Subcategories Management
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">Organize prompts into specialized child topics under parent categories</p>
+        </div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <div class="relative">
+            <input type="text" id="subcat-search-input" value="${subcategoryFilterState.search}" oninput="filterSubcategoriesSearch(this.value)" placeholder="Search subcategories..." class="pl-8 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:border-blue-500 transition w-44" />
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
           </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Lucide Icon Name</label>
-            <input type="text" id="new-tool-icon" placeholder="e.g., compass" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:border-blue-500 transition" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Logo URL</label>
-            <input type="text" id="new-tool-logo" placeholder="https://..." class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:border-blue-500 transition" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Count Text</label>
-            <input type="text" id="new-tool-count" placeholder="e.g., 54.1K Prompts" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:border-blue-500 transition" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1.5">Color Class</label>
-            <input type="text" id="new-tool-color" placeholder="e.g., text-purple-600" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs focus:border-blue-500 transition" />
-          </div>
-          <button onclick="addAITool()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5 justify-center">
-            <i data-lucide="plus" class="w-4 h-4"></i> Add Tool
+          <select id="subcat-parent-filter" onchange="filterSubcategoriesParent(this.value)" class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:border-blue-500 transition">
+            <option value="all" ${subcategoryFilterState.parentId === 'all' ? 'selected' : ''}>All Parent Categories</option>
+            ${allCategories.map(c => `<option value="${c.id}" ${subcategoryFilterState.parentId === c.id ? 'selected' : ''}>${c.name}</option>`).join('')}
+          </select>
+          <select id="subcat-status-filter" onchange="filterSubcategoriesStatus(this.value)" class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:border-blue-500 transition">
+            <option value="all" ${subcategoryFilterState.status === 'all' ? 'selected' : ''}>All Status</option>
+            <option value="active" ${subcategoryFilterState.status === 'active' ? 'selected' : ''}>Active Only</option>
+            <option value="inactive" ${subcategoryFilterState.status === 'inactive' ? 'selected' : ''}>Inactive Only</option>
+          </select>
+          <button onclick="seedDefaultSubcategories()" class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-xl border border-indigo-200 transition flex items-center gap-1.5 shrink-0" title="Initialize standard subcategories into database">
+            <i data-lucide="wand-2" class="w-3.5 h-3.5"></i> Seed Subcategories
+          </button>
+          <button onclick="openSubcategoryModal()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5 shadow-sm shrink-0">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Subcategory
           </button>
         </div>
       </div>
 
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm">
+      <!-- Subcategories Grid -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-          <h3 class="text-sm font-bold text-slate-900">All Supported AI Tools</h3>
-          <span class="text-xs text-slate-400 font-medium">${allAITools.length} tools</span>
+          <span class="text-xs font-bold text-slate-700">Subcategories List</span>
+          <span class="text-xs text-slate-400 font-semibold">${allSubcategories.length} subcategories</span>
         </div>
-        <div class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          ${allAITools.length === 0 ? '<p class="col-span-full text-center text-slate-400 text-sm py-8">No AI tools configured yet</p>' :
-            allAITools.map(t => `
-              <div class="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-100">
-                <div class="flex items-center gap-3">
-                  <div class="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center overflow-hidden">
-                    ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-5 h-5 object-contain" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-4 h-4 ${t.color || 'text-blue-600'}"></i>`}
-                  </div>
-                  <div>
-                    <p class="text-sm font-bold text-slate-900">${t.name}</p>
-                    <p class="text-[10px] text-slate-400">${t.count || '0 Prompts'}</p>
-                  </div>
-                </div>
-                <button onclick="deleteAIToolConfirm('${t.id}', '${t.name}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
-                  <i data-lucide="trash-2" class="w-4 h-4"></i>
-                </button>
-              </div>
-            `).join('')}
+        <div id="subcategories-list" class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          ${renderSubcategoriesList()}
         </div>
       </div>
     </div>
@@ -1354,31 +1718,798 @@ function renderAITools() {
   lcIcons();
 }
 
-async function addAITool() {
-  const name = ($('new-tool-name') as HTMLInputElement)?.value.trim();
-  const icon = ($('new-tool-icon') as HTMLInputElement)?.value.trim() || 'cpu';
-  const logoUrl = ($('new-tool-logo') as HTMLInputElement)?.value.trim() || '';
-  const count = ($('new-tool-count') as HTMLInputElement)?.value.trim() || '0 Prompts';
-  const color = ($('new-tool-color') as HTMLInputElement)?.value.trim() || 'text-blue-600';
-  if (!name) { showToast('Tool name is required', 'warning'); return; }
+function filterSubcategoriesSearch(q: string) {
+  subcategoryFilterState.search = q.trim().toLowerCase();
+  const listEl = $('subcategories-list');
+  if (listEl) {
+    listEl.innerHTML = renderSubcategoriesList();
+    lcIcons();
+  }
+}
+
+function filterSubcategoriesParent(parentId: string) {
+  subcategoryFilterState.parentId = parentId;
+  const listEl = $('subcategories-list');
+  if (listEl) {
+    listEl.innerHTML = renderSubcategoriesList();
+    lcIcons();
+  }
+}
+
+function filterSubcategoriesStatus(status: string) {
+  subcategoryFilterState.status = status;
+  const listEl = $('subcategories-list');
+  if (listEl) {
+    listEl.innerHTML = renderSubcategoriesList();
+    lcIcons();
+  }
+}
+
+function renderSubcategoriesList(): string {
+  let list = [...allSubcategories].sort((a: any, b: any) => (a.order || 99) - (b.order || 99));
+
+  if (subcategoryFilterState.search) {
+    const q = subcategoryFilterState.search;
+    list = list.filter(s => s.name.toLowerCase().includes(q) || (s.slug && s.slug.toLowerCase().includes(q)));
+  }
+
+  if (subcategoryFilterState.parentId !== 'all') {
+    list = list.filter(s => s.parentId === subcategoryFilterState.parentId);
+  }
+
+  if (subcategoryFilterState.status === 'active') {
+    list = list.filter(s => s.isActive !== false && s.status !== 'inactive');
+  } else if (subcategoryFilterState.status === 'inactive') {
+    list = list.filter(s => s.isActive === false || s.status === 'inactive');
+  }
+
+  if (list.length === 0) {
+    return `
+      <div class="col-span-full py-12 text-center space-y-2">
+        <div class="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
+          <i data-lucide="folder-tree" class="w-5 h-5"></i>
+        </div>
+        <p class="text-slate-500 text-xs font-semibold">No subcategories found</p>
+        <button onclick="subcategoryFilterState.search=''; subcategoryFilterState.parentId='all'; subcategoryFilterState.status='all'; renderSubcategories();" class="text-xs text-indigo-600 font-bold hover:underline">Reset filters</button>
+      </div>
+    `;
+  }
+
+  return list.map(s => {
+    const isActive = s.isActive !== false && s.status !== 'inactive';
+    const parent = allCategories.find(c => c.id === s.parentId);
+    const parentName = parent ? parent.name : (s.parentName || 'Unassigned');
+    const promptCount = allPrompts.filter(p => (p as any).subcategory === s.name || (p.tags && p.tags.includes(s.name))).length;
+
+    return `
+      <div class="p-4 bg-slate-50 hover:bg-slate-50/80 rounded-2xl border ${isActive ? 'border-slate-200/80' : 'border-amber-200/80 bg-amber-50/20'} flex flex-col justify-between space-y-3 transition">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl ${isActive ? 'bg-indigo-50 text-indigo-600' : 'bg-slate-200 text-slate-400'} flex items-center justify-center shrink-0">
+              <i data-lucide="${s.icon || 'tag'}" class="w-4 h-4"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[9px] font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 border border-indigo-200/60 px-2 py-0.5 rounded-full">
+                  ${parentName}
+                </span>
+                <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">
+                  ${isActive ? 'Active' : 'Inactive'}
+                </span>
+              </div>
+              <h4 class="font-bold text-slate-900 text-sm mt-1 truncate">${s.name}</h4>
+              <p class="text-[10px] text-slate-400 font-mono truncate">/${s.slug || s.id}</p>
+            </div>
+          </div>
+          <span class="text-[10px] font-bold text-slate-400 bg-white border border-slate-200 px-2 py-0.5 rounded-lg shrink-0">
+            #${s.order || 1}
+          </span>
+        </div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-slate-200/60 text-[11px] text-slate-500">
+          <span><i data-lucide="file-text" class="w-3 h-3 inline text-slate-400"></i> ${promptCount} prompts</span>
+          <div class="flex items-center gap-1">
+            <button onclick="toggleSubcategoryStatus('${s.id}', ${isActive})" class="p-1.5 rounded-lg ${isActive ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:bg-slate-200'} transition" title="${isActive ? 'Switch Inactive' : 'Switch Active'}">
+              <i data-lucide="${isActive ? 'eye' : 'eye-off'}" class="w-4 h-4"></i>
+            </button>
+            <button onclick="editSubcategory('${s.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition" title="Edit Subcategory">
+              <i data-lucide="pencil" class="w-4 h-4"></i>
+            </button>
+            <button onclick="deleteSubcategoryConfirm('${s.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Delete Subcategory">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function openSubcategoryModal(preselectedParentName = '') {
+  const modal = $('subcategory-modal');
+  if (!modal) return;
+  setText('subcat-modal-title', preselectedParentName ? `Add Subcategory to "${preselectedParentName}"` : 'Add New Subcategory');
+  
+  // Populate parent category dropdown
+  const parentSel = $('subcat-parent-id') as HTMLSelectElement;
+  if (parentSel) {
+    const activeCats = allCategories.filter(c => c.isActive !== false);
+    const catOptions = activeCats.map(c => 
+      `<option value="${c.name}" ${c.name === preselectedParentName || c.id === preselectedParentName ? 'selected' : ''}>${c.name}</option>`
+    ).join('');
+    parentSel.innerHTML = `<option value="">Select Parent Category...</option>` + catOptions;
+    if (preselectedParentName) {
+      const matched = activeCats.find(c => c.name === preselectedParentName || c.id === preselectedParentName);
+      if (matched) parentSel.value = matched.name;
+    }
+  }
+
+  ($('subcat-id') as HTMLInputElement).value = '';
+  ($('subcat-name') as HTMLInputElement).value = '';
+  ($('subcat-slug') as HTMLInputElement).value = '';
+  ($('subcat-icon') as HTMLInputElement).value = 'tag';
+  ($('subcat-order') as HTMLInputElement).value = String(allSubcategories.length + 1);
+  ($('subcat-description') as HTMLTextAreaElement).value = '';
+  ($('subcat-status') as HTMLInputElement).checked = true;
+  modal.classList.remove('hidden');
+  lcIcons();
+}
+
+function editSubcategory(id: string) {
+  const s = allSubcategories.find(x => x.id === id);
+  if (!s) {
+    showToast('Subcategory not found', 'error');
+    return;
+  }
+  const modal = $('subcategory-modal');
+  if (!modal) return;
+  setText('subcat-modal-title', `Edit Subcategory: ${s.name}`);
+
+  // Populate parent dropdown
+  const parentSel = $('subcat-parent-id') as HTMLSelectElement;
+  if (parentSel) {
+    const parentCategoryObj = allCategories.find(c => 
+      c.id === s.parentId || 
+      c.id === s.parentCategory ||
+      c.name.toLowerCase() === (s.parentCategory || '').toLowerCase() || 
+      c.name.toLowerCase() === (s.parentName || '').toLowerCase()
+    );
+    const targetParentName = parentCategoryObj ? parentCategoryObj.name : (s.parentName || s.parentCategory || '');
+
+    const catOptions = allCategories.map(c => 
+      `<option value="${c.name}" ${c.name === targetParentName ? 'selected' : ''}>${c.name}</option>`
+    ).join('');
+    parentSel.innerHTML = `<option value="">Select Parent Category...</option>` + catOptions;
+    parentSel.value = targetParentName;
+  }
+
+  ($('subcat-id') as HTMLInputElement).value = s.id;
+  ($('subcat-name') as HTMLInputElement).value = s.name || '';
+  ($('subcat-slug') as HTMLInputElement).value = s.slug || s.id || '';
+  ($('subcat-icon') as HTMLInputElement).value = s.icon || 'tag';
+  ($('subcat-order') as HTMLInputElement).value = String(s.order || 1);
+  ($('subcat-description') as HTMLTextAreaElement).value = s.description || '';
+  ($('subcat-status') as HTMLInputElement).checked = s.isActive !== false && s.status !== 'inactive';
+  modal.classList.remove('hidden');
+  lcIcons();
+}
+
+async function seedDefaultSubcategories() {
+  showConfirm('Seed Default Subcategories', 'This will initialize standard subcategories (Boys Prompts & Girls Prompts under Couple vibes, Anime Boy/Girl under Anime, etc.) into Firestore. Continue?', async () => {
+    try {
+      showToast('Seeding core subcategories...', 'info');
+      const coupleCat = allCategories.find(c => c.name.toLowerCase().includes('couple'));
+      const animeCat = allCategories.find(c => c.name.toLowerCase().includes('anime'));
+      const festCat = allCategories.find(c => c.name.toLowerCase().includes('fest'));
+      const photoCat = allCategories.find(c => c.name.toLowerCase().includes('photo'));
+
+      const defaults = [
+        {
+          id: 'subcat-boys-prompts',
+          name: 'Boys Prompts',
+          slug: 'boysprompts',
+          parentId: coupleCat ? coupleCat.id : 'WkBc3S812xVcceLgJiaH',
+          parentName: coupleCat ? coupleCat.name : 'Couple vibes',
+          parentCategory: coupleCat ? coupleCat.name : 'Couple vibes',
+          icon: 'user',
+          order: 1,
+          isActive: true
+        },
+        {
+          id: 'subcat-girls-prompts',
+          name: 'Girls Prompts',
+          slug: 'girlsprompts',
+          parentId: coupleCat ? coupleCat.id : 'WkBc3S812xVcceLgJiaH',
+          parentName: coupleCat ? coupleCat.name : 'Couple vibes',
+          parentCategory: coupleCat ? coupleCat.name : 'Couple vibes',
+          icon: 'heart',
+          order: 2,
+          isActive: true
+        },
+        {
+          id: 'subcat-anime-boy',
+          name: 'Anime Boy',
+          slug: 'anime-boy',
+          parentId: animeCat ? animeCat.id : 'OAUB0dKt8DilhgEzJLuA',
+          parentName: animeCat ? animeCat.name : 'Anime',
+          parentCategory: animeCat ? animeCat.name : 'Anime',
+          icon: 'smile',
+          order: 1,
+          isActive: true
+        },
+        {
+          id: 'subcat-anime-girl',
+          name: 'Anime Girl',
+          slug: 'anime-girl',
+          parentId: animeCat ? animeCat.id : 'OAUB0dKt8DilhgEzJLuA',
+          parentName: animeCat ? animeCat.name : 'Anime',
+          parentCategory: animeCat ? animeCat.name : 'Anime',
+          icon: 'sparkles',
+          order: 2,
+          isActive: true
+        },
+        {
+          id: 'subcat-fest-diwali',
+          name: 'Diwali',
+          slug: 'diwali',
+          parentId: festCat ? festCat.id : '6w54KTQpmot6BjaHwgBr',
+          parentName: festCat ? festCat.name : 'Festivals',
+          parentCategory: festCat ? festCat.name : 'Festivals',
+          icon: 'flame',
+          order: 1,
+          isActive: true
+        },
+        {
+          id: 'subcat-fest-holi',
+          name: 'Holi',
+          slug: 'holi',
+          parentId: festCat ? festCat.id : '6w54KTQpmot6BjaHwgBr',
+          parentName: festCat ? festCat.name : 'Festivals',
+          parentCategory: festCat ? festCat.name : 'Festivals',
+          icon: 'palette',
+          order: 2,
+          isActive: true
+        },
+        {
+          id: 'subcat-photo-cinematic',
+          name: 'Cinematic',
+          slug: 'cinematic',
+          parentId: photoCat ? photoCat.id : 'AI8utjyFc5xEoaZFWDEg',
+          parentName: photoCat ? photoCat.name : 'Photography',
+          parentCategory: photoCat ? photoCat.name : 'Photography',
+          icon: 'clapperboard',
+          order: 1,
+          isActive: true
+        }
+      ];
+
+      for (const s of defaults) {
+        const payload: any = {
+          name: s.name,
+          slug: s.slug,
+          parentId: s.parentId,
+          parentName: s.parentName,
+          parentCategory: s.parentCategory,
+          icon: s.icon,
+          order: s.order,
+          isActive: true,
+          status: 'active',
+          updatedAt: serverTimestamp(),
+          createdAt: serverTimestamp()
+        };
+        await setDoc(doc(db, 'subcategories', s.id), payload, { merge: true });
+        const existingIdx = allSubcategories.findIndex(x => x.id === s.id);
+        if (existingIdx !== -1) {
+          allSubcategories[existingIdx] = { id: s.id, ...payload };
+        } else {
+          allSubcategories.push({ id: s.id, ...payload });
+        }
+      }
+
+      showToast('Seeded default subcategories into database!', 'success');
+      renderSubcategories();
+      updatePromptModalSubcategories();
+    } catch (err: any) {
+      showToast(`Failed to seed subcategories: ${err.message}`, 'error');
+    }
+  });
+}
+
+function closeSubcategoryModal() {
+  const modal = $('subcategory-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function handleSaveSubcategory(e: Event) {
+  e.preventDefault();
+  const btn = $('subcat-submit-btn') as HTMLButtonElement;
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
+
+  const id = ($('subcat-id') as HTMLInputElement).value.trim();
+  const parentVal = ($('subcat-parent-id') as HTMLSelectElement).value.trim();
+  const name = ($('subcat-name') as HTMLInputElement).value.trim();
+  const slug = ($('subcat-slug') as HTMLInputElement).value.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const icon = ($('subcat-icon') as HTMLInputElement).value.trim() || 'tag';
+  const order = parseInt(($('subcat-order') as HTMLInputElement).value) || 1;
+  const description = ($('subcat-description') as HTMLTextAreaElement).value.trim() || '';
+  const isActive = ($('subcat-status') as HTMLInputElement).checked;
+
+  if (!parentVal) {
+    showToast('Please select a valid Parent Category', 'warning');
+    if (btn) { btn.disabled = false; btn.textContent = 'Save Subcategory'; }
+    return;
+  }
+  if (!name) {
+    showToast('Subcategory name is required', 'warning');
+    if (btn) { btn.disabled = false; btn.textContent = 'Save Subcategory'; }
+    return;
+  }
+
+  const parentObj = allCategories.find(c => c.name === parentVal || c.id === parentVal);
+  const parentName = parentObj ? parentObj.name : parentVal;
+  const parentId = parentObj ? parentObj.id : parentVal;
+
+  // Prevent duplicate slug within same parent (auto-disambiguate)
+  let finalSlug = slug;
+  const duplicate = allSubcategories.find(s => (s.parentName === parentName || s.parentId === parentId) && s.slug === slug && s.id !== id);
+  if (duplicate) {
+    finalSlug = `${slug}-${Math.floor(100 + Math.random() * 900)}`;
+  }
+
+  const payload: any = {
+    name,
+    slug: finalSlug,
+    parentId,
+    parentName,
+    parentCategory: parentName,
+    icon,
+    order,
+    description,
+    isActive,
+    status: isActive ? 'active' : 'inactive',
+    updatedAt: serverTimestamp()
+  };
+
   try {
-    const order = allAITools.length + 1;
-    await addDoc(collection(db, 'aiTools'), { name, icon, logoUrl, count, color, order });
-    ($('new-tool-name') as HTMLInputElement).value = '';
-    ($('new-tool-icon') as HTMLInputElement).value = '';
-    ($('new-tool-logo') as HTMLInputElement).value = '';
-    ($('new-tool-count') as HTMLInputElement).value = '';
-    ($('new-tool-color') as HTMLInputElement).value = '';
-    showToast(`AI Tool "${name}" added!`, 'success');
-  } catch (err) { showToast('Failed to add AI Tool', 'error'); }
+    if (id) {
+      await setDoc(doc(db, 'subcategories', id), payload, { merge: true });
+      const idx = allSubcategories.findIndex(s => s.id === id);
+      if (idx !== -1) {
+        Object.assign(allSubcategories[idx], payload);
+      } else {
+        allSubcategories.push({ id, ...payload });
+      }
+      showToast(`Subcategory "${name}" updated successfully!`, 'success');
+      logAdminAction('subcategory_update', id);
+    } else {
+      payload.createdAt = serverTimestamp();
+      const docRef = await addDoc(collection(db, 'subcategories'), payload);
+      allSubcategories.push({ id: docRef.id, ...payload });
+      showToast(`Subcategory "${name}" created successfully!`, 'success');
+      logAdminAction('subcategory_create', name);
+    }
+    closeSubcategoryModal();
+    renderSubcategories();
+    if (currentSection === 'categories') renderCategories();
+    updatePromptModalSubcategories();
+  } catch (err: any) {
+    showToast(`Failed to save subcategory: ${err.message}`, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Save Subcategory'; }
+  }
+}
+
+async function toggleSubcategoryStatus(id: string, currentStatus: boolean) {
+  try {
+    const newStatus = !currentStatus;
+    await updateDoc(doc(db, 'subcategories', id), {
+      isActive: newStatus,
+      status: newStatus ? 'active' : 'inactive',
+      updatedAt: serverTimestamp()
+    });
+    const s = allSubcategories.find(x => x.id === id);
+    if (s) {
+      s.isActive = newStatus;
+      s.status = newStatus ? 'active' : 'inactive';
+    }
+    renderSubcategories();
+    if (currentSection === 'categories') renderCategories();
+    updatePromptModalSubcategories();
+    showToast(`Subcategory marked ${newStatus ? 'Active' : 'Inactive'}`, 'success');
+    logAdminAction('subcategory_toggle_status', `${id}:${newStatus}`);
+  } catch (err: any) {
+    showToast(`Failed to update status: ${err.message}`, 'error');
+  }
+}
+
+function deleteSubcategoryConfirm(id: string, nameParam?: string) {
+  const s = allSubcategories.find(x => x.id === id);
+  const name = nameParam || s?.name || 'this subcategory';
+  const promptCount = allPrompts.filter(p => (p as any).subcategory === name || (p.tags && p.tags.includes(name))).length;
+
+  showConfirm('Delete Subcategory', `Delete subcategory "${name}"? It is associated with ${promptCount} prompts. Associated prompts will not be deleted.`, async () => {
+    try {
+      await deleteDoc(doc(db, 'subcategories', id));
+      allSubcategories = allSubcategories.filter(sub => sub.id !== id);
+      showToast(`Subcategory "${name}" deleted!`, 'success');
+      logAdminAction('subcategory_delete', id);
+      if (currentSection === 'subcategories') renderSubcategories();
+      if (currentSection === 'categories') renderCategories();
+      updatePromptModalSubcategories();
+    } catch (err: any) {
+      showToast(`Failed to delete subcategory: ${err.message}`, 'error');
+    }
+  });
+}
+
+// =============================================================================
+// AI TOOLS SECTION (FULL CRUD & DYNAMIC ON/OFF SYNC)
+// =============================================================================
+
+function autoFillToolSlug(val: string) {
+  const slugEl = $('tf-slug') as HTMLInputElement;
+  const idEl = $('tf-id') as HTMLInputElement;
+  if (slugEl && (!idEl || !idEl.value)) {
+    slugEl.value = val.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  }
+}
+
+function renderAITools() {
+  setContent('admin-content', `
+    <div class="space-y-4">
+      <!-- Toolbar -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="cpu" class="w-4 h-4 text-purple-600"></i> AI Tools Management
+          </h3>
+          <p class="text-xs text-slate-400 mt-0.5">Control live AI engines, models, official links, and public visibility</p>
+        </div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <div class="relative">
+            <input type="text" id="tool-search-input" value="${aiToolFilterState.search}" oninput="filterAIToolsSearch(this.value)" placeholder="Search AI tools..." class="pl-8 pr-3 py-2 border border-slate-200 rounded-xl text-xs focus:border-blue-500 transition w-44" />
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+          </div>
+          <select id="tool-category-filter" onchange="filterAIToolsCategory(this.value)" class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:border-blue-500 transition">
+            <option value="all" ${aiToolFilterState.category === 'all' ? 'selected' : ''}>All Categories</option>
+            <option value="Image Generation" ${aiToolFilterState.category === 'Image Generation' ? 'selected' : ''}>Image Generation</option>
+            <option value="Text & LLM" ${aiToolFilterState.category === 'Text & LLM' ? 'selected' : ''}>Text &amp; LLM</option>
+            <option value="Video Generation" ${aiToolFilterState.category === 'Video Generation' ? 'selected' : ''}>Video Generation</option>
+            <option value="Audio & Music" ${aiToolFilterState.category === 'Audio & Music' ? 'selected' : ''}>Audio &amp; Music</option>
+            <option value="Coding & Tech" ${aiToolFilterState.category === 'Coding & Tech' ? 'selected' : ''}>Coding &amp; Tech</option>
+            <option value="3D & Animation" ${aiToolFilterState.category === '3D & Animation' ? 'selected' : ''}>3D &amp; Animation</option>
+          </select>
+          <select id="tool-status-filter" onchange="filterAIToolsStatus(this.value)" class="px-3 py-2 border border-slate-200 rounded-xl text-xs font-semibold focus:border-blue-500 transition">
+            <option value="all" ${aiToolFilterState.status === 'all' ? 'selected' : ''}>All Status</option>
+            <option value="active" ${aiToolFilterState.status === 'active' ? 'selected' : ''}>Active (ON)</option>
+            <option value="inactive" ${aiToolFilterState.status === 'inactive' ? 'selected' : ''}>Inactive (OFF)</option>
+          </select>
+          <button onclick="seedDefaultAITools()" class="px-3.5 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold rounded-xl border border-purple-200 transition flex items-center gap-1.5 shrink-0" title="Initialize official AI tools (ChatGPT, Gemini, etc.)">
+            <i data-lucide="wand-2" class="w-3.5 h-3.5"></i> Seed AI Tools
+          </button>
+          <button onclick="openAIToolModal()" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5 shadow-sm shrink-0">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add AI Tool
+          </button>
+        </div>
+      </div>
+
+      <!-- AI Tools Cards Grid -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-700">Supported AI Tools</span>
+          <span class="text-xs text-slate-400 font-semibold">${allAITools.length} tools</span>
+        </div>
+        <div id="aitools-grid" class="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          ${renderAIToolsListAdmin()}
+        </div>
+      </div>
+    </div>
+  `);
+  lcIcons();
+}
+
+function filterAIToolsSearch(q: string) {
+  aiToolFilterState.search = q.trim().toLowerCase();
+  const gridEl = $('aitools-grid');
+  if (gridEl) {
+    gridEl.innerHTML = renderAIToolsListAdmin();
+    lcIcons();
+  }
+}
+
+function filterAIToolsCategory(cat: string) {
+  aiToolFilterState.category = cat;
+  const gridEl = $('aitools-grid');
+  if (gridEl) {
+    gridEl.innerHTML = renderAIToolsListAdmin();
+    lcIcons();
+  }
+}
+
+function filterAIToolsStatus(st: string) {
+  aiToolFilterState.status = st;
+  const gridEl = $('aitools-grid');
+  if (gridEl) {
+    gridEl.innerHTML = renderAIToolsListAdmin();
+    lcIcons();
+  }
+}
+
+function renderAIToolsListAdmin(): string {
+  let list = [...allAITools].sort((a: any, b: any) => (a.order || 99) - (b.order || 99));
+
+  if (aiToolFilterState.search) {
+    const q = aiToolFilterState.search;
+    list = list.filter(t => t.name.toLowerCase().includes(q) || (t.slug && t.slug.toLowerCase().includes(q)));
+  }
+
+  if (aiToolFilterState.category !== 'all') {
+    list = list.filter(t => t.category === aiToolFilterState.category);
+  }
+
+  if (aiToolFilterState.status === 'active') {
+    list = list.filter(t => t.isActive !== false && t.status !== 'inactive');
+  } else if (aiToolFilterState.status === 'inactive') {
+    list = list.filter(t => t.isActive === false || t.status === 'inactive');
+  }
+
+  if (list.length === 0) {
+    return `
+      <div class="col-span-full py-12 text-center space-y-2">
+        <div class="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
+          <i data-lucide="cpu" class="w-5 h-5"></i>
+        </div>
+        <p class="text-slate-500 text-xs font-semibold">No AI tools found</p>
+        <button onclick="aiToolFilterState.search=''; aiToolFilterState.category='all'; aiToolFilterState.status='all'; renderAITools();" class="text-xs text-purple-600 font-bold hover:underline">Reset filters</button>
+      </div>
+    `;
+  }
+
+  return list.map(t => {
+    const isActive = t.isActive !== false && t.status !== 'inactive';
+    const isFeatured = !!t.isFeatured;
+    const promptCount = allPrompts.filter(p => p.tool === t.name).length;
+
+    return `
+      <div class="p-4 bg-slate-50 hover:bg-slate-50/80 rounded-2xl border ${isActive ? 'border-slate-200/80' : 'border-rose-200/80 bg-rose-50/20'} flex flex-col justify-between space-y-3 transition group">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl ${isActive ? 'bg-purple-50 text-purple-600' : 'bg-slate-200 text-slate-400'} flex items-center justify-center shrink-0 overflow-hidden">
+              ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-6 h-6 object-contain" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 ${t.color || 'text-purple-600'}"></i>`}
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <h4 class="font-bold text-slate-900 text-sm truncate">${t.name}</h4>
+                ${isFeatured ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 flex items-center gap-0.5">⭐ Featured</span>' : ''}
+              </div>
+              <div class="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                <span class="text-[9px] font-semibold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded">${t.category || 'AI Model'}</span>
+                <span class="text-[9px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">${t.pricing || 'Freemium'}</span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- ON/OFF Switch Pill -->
+          <button onclick="toggleAIToolStatus('${t.id}', ${isActive})" class="px-2 py-1 rounded-full text-[10px] font-bold transition flex items-center gap-1 ${isActive ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'}" title="Toggle Public Visibility (ON/OFF)">
+            <span class="w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-600 animate-pulse' : 'bg-slate-400'}"></span>
+            ${isActive ? 'ON' : 'OFF'}
+          </button>
+        </div>
+
+        ${t.shortDescription ? `<p class="text-[11px] text-slate-500 line-clamp-2">${t.shortDescription}</p>` : ''}
+
+        <div class="flex items-center justify-between pt-2 border-t border-slate-200/60 text-[11px] text-slate-500">
+          <div class="flex items-center gap-2">
+            <span><i data-lucide="file-text" class="w-3 h-3 inline text-slate-400"></i> ${promptCount} prompts</span>
+            ${t.websiteUrl ? `<a href="${t.websiteUrl}" target="_blank" rel="noopener noreferrer" class="text-blue-600 hover:underline inline-flex items-center gap-0.5 text-[10px]"><i data-lucide="external-link" class="w-3 h-3"></i> Site</a>` : ''}
+          </div>
+          <div class="flex items-center gap-1">
+            <button onclick="toggleAIToolFeatured('${t.id}', ${isFeatured})" class="p-1.5 rounded-lg ${isFeatured ? 'text-amber-500 hover:bg-amber-50' : 'text-slate-400 hover:bg-slate-200'} transition" title="${isFeatured ? 'Unmark Featured' : 'Mark as Featured (Hero Badges)'}">
+              <i data-lucide="star" class="w-4 h-4 ${isFeatured ? 'fill-amber-400' : ''}"></i>
+            </button>
+            <button onclick="editAITool('${t.id}')" class="p-1.5 rounded-lg text-slate-400 hover:text-purple-600 hover:bg-purple-50 transition" title="Edit Tool">
+              <i data-lucide="pencil" class="w-4 h-4"></i>
+            </button>
+            <button onclick="deleteAIToolConfirm('${t.id}', '${t.name}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="Delete Tool">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function seedDefaultAITools() {
+  showConfirm('Seed Official AI Tools', 'This will initialize the 7 official AI tools (ChatGPT, Gemini, Claude, Midjourney, Flux, Ideogram, Leonardo AI) into your Firebase database. Continue?', async () => {
+    try {
+      showToast('Seeding official AI tools...', 'info');
+      const defaultTools = [
+        { id: 'tool-chatgpt', name: 'ChatGPT', slug: 'chatgpt', icon: 'bot', color: 'text-emerald-600', websiteUrl: 'https://chatgpt.com', category: 'Text & LLM', pricing: 'Freemium', count: '100+ Prompts', order: 1, isActive: true, isFeatured: true, shortDescription: 'OpenAI flagship reasoning & conversation model' },
+        { id: 'tool-midjourney', name: 'Midjourney', slug: 'midjourney', icon: 'compass', color: 'text-indigo-600', websiteUrl: 'https://www.midjourney.com', category: 'Image Generation', pricing: 'Paid', count: '80+ Prompts', order: 2, isActive: true, isFeatured: true, shortDescription: 'State-of-the-art cinematic image synthesis' },
+        { id: 'tool-flux', name: 'Flux', slug: 'flux', icon: 'zap', color: 'text-amber-500', websiteUrl: 'https://flux.ai', category: 'Image Generation', pricing: 'Freemium', count: '60+ Prompts', order: 3, isActive: true, isFeatured: true, shortDescription: 'Ultra-fast open weights text-to-image engine' },
+        { id: 'tool-gemini', name: 'Gemini', slug: 'gemini', icon: 'sparkles', color: 'text-blue-600', websiteUrl: 'https://gemini.google.com', category: 'Text & LLM', pricing: 'Freemium', count: '50+ Prompts', order: 4, isActive: true, isFeatured: true, shortDescription: 'Google flagship multimodal model' },
+        { id: 'tool-claude', name: 'Claude', slug: 'claude', icon: 'star', color: 'text-purple-600', websiteUrl: 'https://claude.ai', category: 'Coding & Tech', pricing: 'Freemium', count: '45+ Prompts', order: 5, isActive: true, isFeatured: true, shortDescription: 'Anthropic leading coding and nuance engine' },
+        { id: 'tool-ideogram', name: 'Ideogram', slug: 'ideogram', icon: 'type', color: 'text-rose-500', websiteUrl: 'https://ideogram.ai', category: 'Image Generation', pricing: 'Freemium', count: '30+ Prompts', order: 6, isActive: true, isFeatured: false, shortDescription: 'Top-tier typography & poster AI generator' },
+        { id: 'tool-leonardo', name: 'Leonardo AI', slug: 'leonardo-ai', icon: 'palette', color: 'text-violet-600', websiteUrl: 'https://leonardo.ai', category: 'Image Generation', pricing: 'Freemium', count: '25+ Prompts', order: 7, isActive: true, isFeatured: false, shortDescription: 'Creative studio for digital art & visual assets' }
+      ];
+      for (const t of defaultTools) {
+        await setDoc(doc(db, 'aiTools', t.id), {
+          ...t,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          status: 'active'
+        }, { merge: true });
+      }
+      showToast('7 official AI tools seeded successfully!', 'success');
+      startAIToolsListener();
+    } catch (err: any) {
+      showToast(`Failed to seed AI tools: ${err.message}`, 'error');
+    }
+  });
+}
+
+function openAIToolModal() {
+  const modal = $('aitool-modal');
+  if (!modal) return;
+  setText('tool-modal-title', 'Add New AI Tool');
+  ($('tf-id') as HTMLInputElement).value = '';
+  ($('tf-name') as HTMLInputElement).value = '';
+  ($('tf-slug') as HTMLInputElement).value = '';
+  ($('tf-icon') as HTMLInputElement).value = 'cpu';
+  ($('tf-logo') as HTMLInputElement).value = '';
+  ($('tf-website') as HTMLInputElement).value = '';
+  ($('tf-category') as HTMLSelectElement).value = 'Image Generation';
+  ($('tf-pricing') as HTMLSelectElement).value = 'Freemium';
+  ($('tf-count') as HTMLInputElement).value = '0 Prompts';
+  ($('tf-color') as HTMLInputElement).value = 'text-purple-600';
+  ($('tf-order') as HTMLInputElement).value = String(allAITools.length + 1);
+  ($('tf-short-desc') as HTMLInputElement).value = '';
+  ($('tf-features') as HTMLInputElement).value = '';
+  ($('tf-is-active') as HTMLInputElement).checked = true;
+  ($('tf-is-featured') as HTMLInputElement).checked = false;
+  modal.classList.remove('hidden');
+}
+
+function editAITool(id: string) {
+  const t = allAITools.find(x => x.id === id);
+  if (!t) return;
+  const modal = $('aitool-modal');
+  if (!modal) return;
+  setText('tool-modal-title', `Edit AI Tool: ${t.name}`);
+  ($('tf-id') as HTMLInputElement).value = t.id;
+  ($('tf-name') as HTMLInputElement).value = t.name || '';
+  ($('tf-slug') as HTMLInputElement).value = t.slug || t.id || '';
+  ($('tf-icon') as HTMLInputElement).value = t.icon || 'cpu';
+  ($('tf-logo') as HTMLInputElement).value = t.logoUrl || '';
+  ($('tf-website') as HTMLInputElement).value = t.websiteUrl || '';
+  ($('tf-category') as HTMLSelectElement).value = t.category || 'Image Generation';
+  ($('tf-pricing') as HTMLSelectElement).value = t.pricing || 'Freemium';
+  ($('tf-count') as HTMLInputElement).value = t.count || '0 Prompts';
+  ($('tf-color') as HTMLInputElement).value = t.color || 'text-purple-600';
+  ($('tf-order') as HTMLInputElement).value = String(t.order || 1);
+  ($('tf-short-desc') as HTMLInputElement).value = t.shortDescription || '';
+  ($('tf-features') as HTMLInputElement).value = Array.isArray(t.features) ? t.features.join(', ') : (t.features || '');
+  ($('tf-is-active') as HTMLInputElement).checked = t.isActive !== false && t.status !== 'inactive';
+  ($('tf-is-featured') as HTMLInputElement).checked = !!t.isFeatured;
+  modal.classList.remove('hidden');
+}
+
+function closeAIToolModal() {
+  const modal = $('aitool-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function handleSaveAITool(e: Event) {
+  e.preventDefault();
+  const id = ($('tf-id') as HTMLInputElement).value.trim();
+  const name = ($('tf-name') as HTMLInputElement).value.trim();
+  const slug = ($('tf-slug') as HTMLInputElement).value.trim() || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const icon = ($('tf-icon') as HTMLInputElement).value.trim() || 'cpu';
+  const logoUrl = ($('tf-logo') as HTMLInputElement).value.trim() || '';
+  const websiteUrl = ($('tf-website') as HTMLInputElement).value.trim() || '';
+  const category = ($('tf-category') as HTMLSelectElement).value;
+  const pricing = ($('tf-pricing') as HTMLSelectElement).value;
+  const count = ($('tf-count') as HTMLInputElement).value.trim() || '0 Prompts';
+  const color = ($('tf-color') as HTMLInputElement).value.trim() || 'text-purple-600';
+  const order = parseInt(($('tf-order') as HTMLInputElement).value) || 1;
+  const shortDescription = ($('tf-short-desc') as HTMLInputElement).value.trim() || '';
+  const rawFeatures = ($('tf-features') as HTMLInputElement).value.trim();
+  const features = rawFeatures ? rawFeatures.split(',').map(s => s.trim()).filter(Boolean) : [];
+  const isActive = ($('tf-is-active') as HTMLInputElement).checked;
+  const isFeatured = ($('tf-is-featured') as HTMLInputElement).checked;
+
+  if (!name) {
+    showToast('Tool name is required', 'warning');
+    return;
+  }
+
+  // Prevent duplicate slug
+  const duplicate = allAITools.find(t => t.slug === slug && t.id !== id);
+  if (duplicate) {
+    showToast(`AI Tool slug "${slug}" already exists!`, 'error');
+    return;
+  }
+
+  const payload: any = {
+    name,
+    slug,
+    icon,
+    logoUrl,
+    websiteUrl,
+    category,
+    pricing,
+    count,
+    color,
+    order,
+    shortDescription,
+    features,
+    isActive,
+    isFeatured,
+    status: isActive ? 'active' : 'inactive',
+    updatedAt: serverTimestamp()
+  };
+
+  try {
+    if (id) {
+      await setDoc(doc(db, 'aiTools', id), payload, { merge: true });
+      const idx = allAITools.findIndex(t => t.id === id);
+      if (idx !== -1) Object.assign(allAITools[idx], payload);
+      showToast(`AI Tool "${name}" updated!`, 'success');
+      logAdminAction('aitool_update', id);
+    } else {
+      payload.createdAt = serverTimestamp();
+      const docRef = await addDoc(collection(db, 'aiTools'), payload);
+      allAITools.push({ id: docRef.id, ...payload });
+      showToast(`AI Tool "${name}" added!`, 'success');
+      logAdminAction('aitool_create', name);
+    }
+    closeAIToolModal();
+    renderAITools();
+  } catch (err: any) {
+    showToast(`Failed to save AI tool: ${err.message}`, 'error');
+  }
+}
+
+async function toggleAIToolStatus(id: string, currentStatus: boolean) {
+  try {
+    const newStatus = !currentStatus;
+    await updateDoc(doc(db, 'aiTools', id), {
+      isActive: newStatus,
+      status: newStatus ? 'active' : 'inactive',
+      updatedAt: serverTimestamp()
+    });
+    showToast(`AI Tool switched ${newStatus ? 'ON (Live on website)' : 'OFF (Hidden from website)'}`, 'success');
+    logAdminAction('aitool_toggle_status', `${id}:${newStatus}`);
+  } catch (err: any) {
+    showToast(`Failed to toggle status: ${err.message}`, 'error');
+  }
+}
+
+async function toggleAIToolFeatured(id: string, currentFeatured: boolean) {
+  try {
+    const newFeatured = !currentFeatured;
+    await updateDoc(doc(db, 'aiTools', id), {
+      isFeatured: newFeatured,
+      updatedAt: serverTimestamp()
+    });
+    showToast(`AI Tool ${newFeatured ? 'marked Featured (Hero Badges)' : 'unmarked Featured'}`, 'success');
+  } catch (err: any) {
+    showToast(`Failed to toggle featured: ${err.message}`, 'error');
+  }
 }
 
 function deleteAIToolConfirm(id: string, name: string) {
-  showConfirm('Delete AI Tool', `Delete "${name}"? This will not delete prompts associated with it.`, async () => {
+  const promptCount = allPrompts.filter(p => p.tool === name).length;
+
+  showConfirm('Delete AI Tool', `Delete AI Tool "${name}"? It currently has ${promptCount} associated prompts. Prompts will remain preserved in the database.`, async () => {
     try {
       await deleteDoc(doc(db, 'aiTools', id));
-      showToast('AI Tool deleted', 'success');
-    } catch (err) { showToast('Failed to delete tool', 'error'); }
+      showToast(`AI Tool "${name}" deleted!`, 'success');
+      logAdminAction('aitool_delete', id);
+    } catch (err: any) {
+      showToast(`Failed to delete AI Tool: ${err.message}`, 'error');
+    }
   });
 }
 
@@ -4459,6 +5590,7 @@ function attachGlobals() {
   w.handleSavePrompt = handleSavePrompt;
   w.editPrompt = editPrompt;
   w.deletePromptConfirm = deletePromptConfirm;
+  w.updateSubcategorySelectOptions = updateSubcategorySelectOptions;
   w.updateStatus = updateStatus;
   w.toggleFlag = toggleFlag;
   w.bulkApprove = bulkApprove;
@@ -4468,25 +5600,49 @@ function attachGlobals() {
   w.changePage = changePage;
   w.toggleSelectAll = toggleSelectAll;
   w.uploadAdminImage = uploadAdminImage;
-  w.addCategory = addCategory;
+  // Categories globals
+  w.addCategory = openCategoryModal;
+  w.openCategoryModal = openCategoryModal;
+  w.editCategory = editCategory;
   w.deleteCategoryConfirm = deleteCategoryConfirm;
   w.closeCategoryModal = closeCategoryModal;
   w.handleSaveCategory = handleSaveCategory;
-  w.addCollection = addCollection;
-  w.deleteCollectionConfirm = deleteCollectionConfirm;
-  w.setUserRole = setUserRole;
-  w.filterUsers = filterUsers;
-  w.exportCSV = exportCSV;
-  w.exportJSON = exportJSON;
-  w.saveSettings = saveSettings;
-  w.saveHeroConfig = saveHeroConfig;
-  w.saveFestiveConfig = saveFestiveConfig;
-  w.saveStatsConfig = saveStatsConfig;
-  w.renderStatsManagement = renderStatsManagement;
-  w.handleSaveStatsConfig = handleSaveStatsConfig;
-  w.saveCommunityConfig = saveCommunityConfig;
-  w.addAITool = addAITool;
+  w.toggleCategoryStatus = toggleCategoryStatus;
+  w.filterCategoriesSearch = filterCategoriesSearch;
+  w.filterCategoriesStatus = filterCategoriesStatus;
+  w.autoFillCategorySlug = autoFillCategorySlug;
+  w.seedDefaultCategories = seedDefaultCategories;
+
+  // Subcategories globals
+  w.addSubcategory = openSubcategoryModal;
+  w.renderSubcategories = renderSubcategories;
+  w.seedDefaultSubcategories = seedDefaultSubcategories;
+  w.openSubcategoryModal = openSubcategoryModal;
+  w.editSubcategory = editSubcategory;
+  w.closeSubcategoryModal = closeSubcategoryModal;
+  w.handleSaveSubcategory = handleSaveSubcategory;
+  w.toggleSubcategoryStatus = toggleSubcategoryStatus;
+  w.deleteSubcategoryConfirm = deleteSubcategoryConfirm;
+  w.filterSubcategoriesSearch = filterSubcategoriesSearch;
+  w.filterSubcategoriesParent = filterSubcategoriesParent;
+  w.filterSubcategoriesStatus = filterSubcategoriesStatus;
+  w.autoFillSubcategorySlug = autoFillSubcategorySlug;
+
+  // AI Tools globals
+  w.renderAITools = renderAITools;
+  w.openAIToolModal = openAIToolModal;
+  w.editAITool = editAITool;
+  w.closeAIToolModal = closeAIToolModal;
+  w.handleSaveAITool = handleSaveAITool;
+  w.toggleAIToolStatus = toggleAIToolStatus;
+  w.toggleAIToolFeatured = toggleAIToolFeatured;
   w.deleteAIToolConfirm = deleteAIToolConfirm;
+  w.filterAIToolsSearch = filterAIToolsSearch;
+  w.filterAIToolsCategory = filterAIToolsCategory;
+  w.filterAIToolsStatus = filterAIToolsStatus;
+  w.autoFillToolSlug = autoFillToolSlug;
+  w.addAITool = openAIToolModal;
+  w.seedDefaultAITools = seedDefaultAITools;
   w.doBackup = doBackup;
   w.doRestore = doRestore;
   w.updateProfile = updateProfile;
@@ -5673,19 +6829,19 @@ async function renderSEO() {
       if (el && val !== undefined && val !== null) el.value = String(val);
     };
 
-    setVal('seo-title', merged.seoTitle || 'PromptsOne — Google for AI Prompts & Engineering Portal');
-    setVal('seo-title-template', merged.titleTemplate || '%title% | PromptsOne — AI Prompt Search Engine');
-    setVal('seo-desc', merged.metaDescription || 'Discover, search, copy, and share 500,000+ top engineered AI prompts for ChatGPT, Midjourney, Flux, Claude, Gemini, and Sora on PromptsOne.');
+    setVal('seo-title', merged.seoTitle || 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne');
+    setVal('seo-title-template', merged.titleTemplate || '%title% | Free AI Prompts & Reference Images – PromptsOne');
+    setVal('seo-desc', merged.metaDescription || 'Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini & more.');
     setVal('seo-canonical', merged.canonicalUrl || 'https://promptsone.com/');
     setVal('seo-robots', merged.robotsDirective || 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
     setVal('seo-author', merged.author || 'PromptsOne AI');
-    setVal('seo-keywords', merged.searchKeywords || 'ai prompts, chatgpt prompts, midjourney prompts, prompt engineering, flux prompts, claude prompts, promptsone, best ai image prompts');
+    setVal('seo-keywords', merged.searchKeywords || 'free ai prompts, reference images, ai prompts, chatgpt prompts, midjourney prompts, prompt engineering, flux prompts, claude prompts, promptsone, best ai image prompts');
     setVal('seo-google-verify', merged.googleVerification || '');
     setVal('seo-bing-verify', merged.bingVerification || '');
 
-    setVal('seo-og-title', merged.ogTitle || merged.seoTitle || 'PromptsOne — Search Engine for Premium AI Prompts');
+    setVal('seo-og-title', merged.ogTitle || merged.seoTitle || 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne');
     setVal('seo-og-site-name', merged.ogSiteName || merged.brandName || 'PromptsOne');
-    setVal('seo-og-desc', merged.ogDescription || merged.metaDescription || 'Discover, search, copy, and share 500,000+ top engineered AI prompts for ChatGPT, Midjourney, Flux, Claude, Gemini, and Sora on PromptsOne.');
+    setVal('seo-og-desc', merged.ogDescription || merged.metaDescription || 'Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini & more.');
     setVal('seo-og-image', merged.ogImage || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80');
 
     setVal('seo-twitter-card', merged.twitterCard || 'summary_large_image');

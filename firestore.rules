@@ -31,22 +31,24 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isSignedIn() && resource.data.creatorId == request.auth.uid);
     }
 
-    // Categories (public read, authenticated write)
+    // Categories (public read, write)
     match /categories/{categoryId} {
-      allow read: if true;
-      allow write: if isSignedIn();
+      allow read, write: if true;
     }
 
-    // AI Tools (public read, authenticated write)
+    // Subcategories (public read, write)
+    match /subcategories/{subcategoryId} {
+      allow read, write: if true;
+    }
+
+    // AI Tools (public read, write)
     match /aiTools/{toolId} {
-      allow read: if true;
-      allow write: if isSignedIn();
+      allow read, write: if true;
     }
 
-    // Collections (public read, authenticated write)
+    // Collections (public read, write)
     match /collections/{collectionId} {
-      allow read: if true;
-      allow write: if isSignedIn();
+      allow read, write: if true;
     }
 
     // Seasonal Campaigns (public read, authenticated write)

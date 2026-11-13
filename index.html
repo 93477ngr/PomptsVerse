@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PromptsOne — Google for AI Prompts &amp; Engineering Portal</title>
+  <title>Free AI Prompts &amp; Reference Images for ChatGPT, Gemini &amp; More – PromptsOne</title>
   
-  <meta name="description" content="Discover, search, copy, and share 500,000+ top engineered AI prompts for ChatGPT, Midjourney, Flux, Claude, Gemini, and Sora on PromptsOne." />
-  <meta name="keywords" content="prompts, ai prompts, promptsone, midjourney prompts, chatgpt prompts, flux prompts, prompt engineering, generative ai, gemini prompts, claude prompts, sora prompts" />
+  <meta name="description" content="Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini &amp; more." />
+  <meta name="keywords" content="prompts, ai prompts, promptsone, free ai prompts, reference images, midjourney prompts, chatgpt prompts, flux prompts, prompt engineering, generative ai, gemini prompts, claude prompts, sora prompts" />
   <meta name="author" content="PromptsOne" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <link id="canonical-url" rel="canonical" href="https://promptsone.com/" />
@@ -14,8 +14,8 @@
   <!-- Open Graph / Facebook / WhatsApp -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://promptsone.com/" />
-  <meta property="og:title" content="PromptsOne — Search Engine for Premium AI Prompts" />
-  <meta property="og:description" content="Discover, search, copy, and share 500,000+ top engineered AI prompts for ChatGPT, Midjourney, Flux, Claude, Gemini, and Sora on PromptsOne." />
+  <meta property="og:title" content="Free AI Prompts &amp; Reference Images for ChatGPT, Gemini &amp; More – PromptsOne" />
+  <meta property="og:description" content="Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini &amp; more." />
   <meta property="og:image" content="https://promptsone.com/logo.png" />
   <meta property="og:image:secure_url" content="https://promptsone.com/logo.png" />
   <meta property="og:image:type" content="image/png" />
@@ -28,8 +28,8 @@
   <!-- Twitter / X -->
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:url" content="https://promptsone.com/" />
-  <meta name="twitter:title" content="PromptsOne — Search Engine for Premium AI Prompts" />
-  <meta name="twitter:description" content="Discover, search, copy, and share 500,000+ top engineered AI prompts for ChatGPT, Midjourney, Flux, Claude, Gemini, and Sora on PromptsOne." />
+  <meta name="twitter:title" content="Free AI Prompts &amp; Reference Images for ChatGPT, Gemini &amp; More – PromptsOne" />
+  <meta name="twitter:description" content="Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini &amp; more." />
   <meta name="twitter:image" content="https://promptsone.com/logo.png" />
   
   <!-- Schema.org Structured Data (JSON-LD) -->
@@ -47,7 +47,7 @@
           "@type": "SearchAction",
           "target": {
             "@type": "EntryPoint",
-            "urlTemplate": "https://promptsone.com/#search?q={search_term_string}"
+            "urlTemplate": "https://promptsone.com/search?q={search_term_string}"
           },
           "query-input": "required name=search_term_string"
         }
@@ -239,7 +239,7 @@
         <button onclick="scrollToSection('categories-section')" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
           <i data-lucide="layout-grid" class="w-4 h-4"></i> Categories
         </button>
-        <button onclick="navigateTo('home'); filterBySort('trending')" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition relative">
+        <button onclick="navigateToTrending()" id="nav-trending" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition relative">
           <i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i> Trending
           <span class="absolute -top-1 -right-1 flex h-2.5 w-2.5">
             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
@@ -286,6 +286,9 @@
       <button onclick="navigateTo('search'); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
         <i data-lucide="search" class="w-4 h-4"></i> Search Prompts
       </button>
+      <button onclick="navigateToTrending(); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
+        <i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i> Trending Prompts
+      </button>
       <button onclick="scrollToSection('categories-section'); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
         <i data-lucide="layout-grid" class="w-4 h-4"></i> All Categories
       </button>
@@ -323,6 +326,11 @@
           <!-- Horizontal Scroll Container -->
           <div id="categories-container" class="flex items-center gap-2.5 overflow-x-auto pb-1 hide-scrollbar scroll-smooth">
             <!-- Dynamic Category Pills Rendered by JS -->
+          </div>
+
+          <!-- Dynamic Subcategory Pills (Visible when category selected) -->
+          <div id="subcategories-container" class="empty:hidden flex items-center gap-2 overflow-x-auto pt-3 border-t border-slate-100 hide-scrollbar scroll-smooth">
+            <!-- Dynamic Subcategory Pills Rendered by JS -->
           </div>
         </div>
       </section>
@@ -1030,13 +1038,63 @@
     </div>
 
     <!-- DOCUMENTATION / HELP CENTER VIEW -->
-    <div id="view-docs" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-      <div class="text-center max-w-xl mx-auto space-y-2">
-        <h1 class="text-3xl font-extrabold text-slate-900">Help Center & Documentation</h1>
-        <p class="text-slate-500 text-xs font-semibold">Everything you need to know about PromptsOne engineered prompts.</p>
+    <div id="view-docs" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+      <!-- Hero Header with Live Search -->
+      <div class="text-center max-w-2xl mx-auto space-y-4">
+        <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200/60">
+          Knowledge Base & FAQ
+        </span>
+        <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Help Center & FAQ</h1>
+        <p class="text-slate-500 text-xs sm:text-sm font-medium leading-relaxed">
+          Everything you need to know about discovering, copying, and mastering engineered prompts on PromptsOne.
+        </p>
+
+        <!-- Search Input -->
+        <div class="relative max-w-xl mx-auto pt-2">
+          <input
+            type="text"
+            id="faq-search-input"
+            oninput="searchFaqs(this.value)"
+            placeholder="Search questions, topics, parameters, licensing..."
+            class="w-full pl-11 pr-10 py-3.5 bg-white border border-slate-200 rounded-2xl text-xs sm:text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
+          />
+          <svg class="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>
+          <button onclick="resetFaqFilters()" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs font-bold" title="Clear">
+            ✕
+          </button>
+        </div>
+
+        <!-- Category Filter Pills -->
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-2">
+          <button onclick="filterFaqCategory('all')" data-cat="all" class="faq-cat-pill px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-900 text-white shadow-sm transition">All Questions</button>
+          <button onclick="filterFaqCategory('getting-started')" data-cat="getting-started" class="faq-cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">Getting Started</button>
+          <button onclick="filterFaqCategory('prompting')" data-cat="prompting" class="faq-cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">Prompt Engineering</button>
+          <button onclick="filterFaqCategory('licensing')" data-cat="licensing" class="faq-cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">Commercial Use</button>
+          <button onclick="filterFaqCategory('account')" data-cat="account" class="faq-cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">Account & Bookmarks</button>
+          <button onclick="filterFaqCategory('creators')" data-cat="creators" class="faq-cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">Creator Submissions</button>
+          <button onclick="filterFaqCategory('security')" data-cat="security" class="faq-cat-pill px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">Safety & Security</button>
+        </div>
       </div>
-      <div id="docs-content" class="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <!-- Dynamically populated FAQ/Help -->
+
+      <!-- Accordion FAQ Container -->
+      <div id="docs-content" class="space-y-3 max-w-4xl mx-auto pt-2">
+        <!-- Dynamically populated FAQ Accordions -->
+      </div>
+
+      <!-- Support CTA Card -->
+      <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 max-w-4xl mx-auto shadow-card border border-slate-800 mt-8">
+        <div class="space-y-1 text-center sm:text-left">
+          <h3 class="text-base sm:text-lg font-bold">Still have questions?</h3>
+          <p class="text-xs text-slate-400">Can't find the answer you need? Our prompt engineering team is here to assist.</p>
+        </div>
+        <div class="flex items-center gap-3 shrink-0">
+          <button onclick="navigateTo('contact')" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-2 shadow-sm">
+            <i data-lucide="message-square" class="w-3.5 h-3.5"></i> Open Support Desk
+          </button>
+          <button onclick="navigateTo('home')" class="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition">
+            Home
+          </button>
+        </div>
       </div>
     </div>
 
@@ -1146,31 +1204,53 @@
 
     <!-- ABOUT US VIEW -->
     <div id="view-about" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div id="about-content-area" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-card space-y-4 text-xs text-slate-600 leading-relaxed">
-        <h1 class="text-2xl font-bold text-slate-900 mb-2">About PromptsOne</h1>
-        <p>PromptsOne is the ultimate platform designed to discover, engineer, and refine artificial intelligence prompts across 140+ engines.</p>
+      <div id="about-content-area" class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/90 shadow-card">
+        <!-- Dynamically populated by loadDocs() -->
       </div>
     </div>
 
     <!-- LEGAL POLICIES (PRIVACY/TERMS/COOKIES) -->
     <div id="view-privacy" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div id="privacy-content-area" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-card space-y-4 text-xs text-slate-600 leading-relaxed">
-        <h1 class="text-2xl font-bold text-slate-900 mb-2">Privacy Policy</h1>
-        <p>We respect your privacy and protect all metadata and credentials stored under Firebase Authentication.</p>
+      <div id="privacy-content-area" class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/90 shadow-card">
+        <!-- Dynamically populated by loadDocs() -->
       </div>
     </div>
 
     <div id="view-terms" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div id="terms-content-area" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-card space-y-4 text-xs text-slate-600 leading-relaxed">
-        <h1 class="text-2xl font-bold text-slate-900 mb-2">Terms & Conditions</h1>
-        <p>All prompts published are licensed for personal or commercial creation under general open-source parameters.</p>
+      <div id="terms-content-area" class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/90 shadow-card">
+        <!-- Dynamically populated by loadDocs() -->
       </div>
     </div>
 
     <div id="view-cookies" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div id="cookies-content-area" class="bg-white rounded-3xl p-6 border border-slate-200 shadow-card space-y-4 text-xs text-slate-600 leading-relaxed">
-        <h1 class="text-2xl font-bold text-slate-900 mb-2">Cookie Policy</h1>
-        <p>We use essential cookies strictly to preserve session persistence and Firebase Authentication states.</p>
+      <div id="cookies-content-area" class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/90 shadow-card">
+        <!-- Dynamically populated by loadDocs() -->
+      </div>
+    </div>
+
+    <!-- 404 NOT FOUND VIEW -->
+    <div id="view-404" class="view-panel hidden py-16 max-w-3xl mx-auto px-4 text-center">
+      <div class="bg-white rounded-3xl p-8 sm:p-12 border border-slate-200/90 shadow-card space-y-6">
+        <div class="w-20 h-20 rounded-3xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto shadow-inner">
+          <i data-lucide="compass" class="w-10 h-10"></i>
+        </div>
+        <div class="space-y-2">
+          <span class="text-xs font-bold uppercase tracking-widest text-rose-500 bg-rose-50 px-3 py-1 rounded-full border border-rose-200/60">
+            HTTP 404 — Page Not Found
+          </span>
+          <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Lost in the Prompt Universe?</h1>
+          <p class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
+            The page or prompt you are looking for doesn't exist, has been moved, or the link is incorrect.
+          </p>
+        </div>
+        <div class="flex items-center justify-center gap-3 pt-2">
+          <button onclick="navigateTo('home')" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center gap-2 shadow-sm">
+            <i data-lucide="home" class="w-3.5 h-3.5"></i> Back to Homepage
+          </button>
+          <button onclick="navigateTo('search')" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-2">
+            <i data-lucide="search" class="w-3.5 h-3.5"></i> Search Prompts
+          </button>
+        </div>
       </div>
     </div>
 
