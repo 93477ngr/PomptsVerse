@@ -134,12 +134,36 @@ try {
 let prompts: PromptItem[] = cachedInitialPrompts;
 let adminAllPrompts: PromptItem[] = [];
 
-const DEFAULT_CATEGORIES: CategoryItem[] = [];
+const DEFAULT_CATEGORIES: CategoryItem[] = [
+  { id: 'cat-couple-prompts', name: 'Couple Prompts', slug: 'couple-prompts', icon: 'Heart', count: 41, order: 1, isActive: true },
+  { id: 'cat-boys-prompts', name: 'Boys Prompts', slug: 'boys-prompts', icon: 'user', count: 24, order: 2, isActive: true },
+  { id: 'cat-girls-prompts', name: 'Girls Prompts', slug: 'girls-prompts', icon: 'user-round', count: 0, order: 3, isActive: true },
+  { id: 'cat-anime', name: 'Anime', slug: 'anime', icon: 'Sparkles', count: 0, order: 4, isActive: true },
+  { id: 'cat-photography', name: 'Photography', slug: 'photography', icon: 'Camera', count: 1, order: 5, isActive: true },
+  { id: 'cat-festivals', name: 'Festivals', slug: 'festivals', icon: 'flame', count: 7, order: 6, isActive: true },
+  { id: 'cat-logo-design', name: 'Logo design', slug: 'logo-design', icon: 'badge', count: 3, order: 7, isActive: true },
+  { id: 'cat-3d-art', name: '3d art', slug: '3d-art', icon: 'Box', count: 1, order: 8, isActive: true },
+  { id: 'cat-wedding', name: 'Wedding', slug: 'wedding', icon: 'heart', count: 0, order: 9, isActive: true },
+  { id: 'cat-birthday', name: 'Birthday', slug: 'birthday', icon: 'cake', count: 0, order: 10, isActive: true },
+  { id: 'cat-travel', name: 'Travel', slug: 'travel', icon: 'Plane', count: 0, order: 11, isActive: true },
+  { id: 'cat-food', name: 'Food', slug: 'food', icon: 'Utensils', count: 0, order: 12, isActive: true },
+  { id: 'cat-education', name: 'Education', slug: 'education', icon: 'Graduation-cap', count: 0, order: 13, isActive: true },
+  { id: 'cat-fashion', name: 'Fashion', slug: 'fashion', icon: 'Shirt', count: 0, order: 14, isActive: true }
+];
 
-const DEFAULT_SUBCATEGORIES: any[] = [];
+const DEFAULT_SUBCATEGORIES: any[] = [
+  { id: 'subcat-couple-romantic', name: 'Romantic Poses', slug: 'romantic-poses', parentCategory: 'Couple Prompts', parentName: 'Couple Prompts', icon: 'sparkles', order: 1, isActive: true },
+  { id: 'subcat-boys-solo', name: 'Solo Portrait', slug: 'solo-portrait', parentCategory: 'Boys Prompts', parentName: 'Boys Prompts', icon: 'user', order: 1, isActive: true },
+  { id: 'subcat-boys-street', name: 'Street Style', slug: 'street-style', parentCategory: 'Boys Prompts', parentName: 'Boys Prompts', icon: 'camera', order: 2, isActive: true },
+  { id: 'subcat-anime-boy', name: 'Anime Boy', slug: 'anime-boy', parentCategory: 'Anime', parentName: 'Anime', icon: 'smile', order: 1, isActive: true },
+  { id: 'subcat-anime-girl', name: 'Anime Girl', slug: 'anime-girl', parentCategory: 'Anime', parentName: 'Anime', icon: 'sparkles', order: 2, isActive: true },
+  { id: 'subcat-fest-diwali', name: 'Diwali', slug: 'diwali', parentCategory: 'Festivals', parentName: 'Festivals', icon: 'flame', order: 1, isActive: true },
+  { id: 'subcat-fest-holi', name: 'Holi', slug: 'holi', parentCategory: 'Festivals', parentName: 'Festivals', icon: 'palette', order: 2, isActive: true },
+  { id: 'subcat-photo-cinematic', name: 'Cinematic', slug: 'cinematic', parentCategory: 'Photography', parentName: 'Photography', icon: 'clapperboard', order: 1, isActive: true }
+];
 
-let categories: CategoryItem[] = cachedInitialCategories;
-let subcategories: any[] = cachedInitialSubcategories;
+let categories: CategoryItem[] = cachedInitialCategories.length > 0 ? cachedInitialCategories : [...DEFAULT_CATEGORIES];
+let subcategories: any[] = cachedInitialSubcategories.length > 0 ? cachedInitialSubcategories : [...DEFAULT_SUBCATEGORIES];
 let liveAITools: any[] = [];
 let currentCategoryFilter: string | null = null;
 let currentSubcategoryFilter: string | null = null;
@@ -1882,8 +1906,11 @@ function handleAppRouting(isInitial = false) {
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
   const hash = window.location.hash;
 
-  // 0. Root URL '/' or empty ALWAYS explicitly defaults to HOME VIEW
-  if (pathname === '/' || pathname === '') {
+  // 0. Root URL '/' or common aliases ALWAYS explicitly default to HOME VIEW
+  if (pathname === '/' || pathname === '' || pathname === '/index.html' || pathname === '/home') {
+    if (pathname !== '/') {
+      window.history.replaceState({ view: 'home' }, '', '/');
+    }
     sessionStorage.removeItem('promptsone_last_path');
     localStorage.removeItem('promptsone_last_path');
     currentCategoryFilter = null;
@@ -1895,6 +1922,29 @@ function handleAppRouting(isInitial = false) {
     renderSubcategoryPills();
     renderAIToolsList();
     renderGalleryFromCache();
+    return;
+  }
+
+  // Admin panel direct navigation
+  if (pathname === '/admin' || pathname === '/admin.html') {
+    window.location.href = '/admin.html';
+    return;
+  }
+
+  // Canonical redirects for common URL variations & previous legacy category names
+  if (pathname === '/couple-vibes' || pathname === '/couple' || pathname === '/couples') {
+    window.history.replaceState({ category: 'Couple Prompts' }, '', '/couple-prompts');
+    selectCategoryFilter('Couple Prompts', false);
+    return;
+  }
+  if (pathname === '/boys' || pathname === '/boy' || pathname === '/boysprompts') {
+    window.history.replaceState({ category: 'Boys Prompts' }, '', '/boys-prompts');
+    selectCategoryFilter('Boys Prompts', false);
+    return;
+  }
+  if (pathname === '/girls' || pathname === '/girl' || pathname === '/girlsprompts') {
+    window.history.replaceState({ category: 'Girls Prompts' }, '', '/girls-prompts');
+    selectCategoryFilter('Girls Prompts', false);
     return;
   }
 
@@ -2095,7 +2145,8 @@ function handleAppRouting(isInitial = false) {
 
     // Case B: Category match (e.g. /anime, /marketing, /couples, /category/anime)
     let matchedCat: any = null;
-    const catPool = categories;
+    const catPool = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
+    const subPool = subcategories.length > 0 ? subcategories : DEFAULT_SUBCATEGORIES;
     if (slug1 === 'category' && slug2) {
       matchedCat = catPool.find((c: any) => 
         (c.slug && normalize(c.slug) === normalize(slug2)) || 
@@ -2116,7 +2167,7 @@ function handleAppRouting(isInitial = false) {
       );
       if (parentCandidate) {
         matchedCat = parentCandidate;
-        matchedSubcat = subcategories.find((s: any) => 
+        matchedSubcat = subPool.find((s: any) => 
           ((s.slug && normalize(s.slug) === normalize(slug2)) || normalize(s.name) === normalize(slug2)) &&
           (normalize(s.parentCategory || s.parentName || '') === normalize(parentCandidate.name) || !s.parentCategory)
         );
@@ -2125,7 +2176,7 @@ function handleAppRouting(isInitial = false) {
 
     // Case D: Direct subcategory (e.g. /boysprompts, /girlsprompts)
     if (!matchedCat && !matchedSubcat && rawSegments.length === 1) {
-      matchedSubcat = subcategories.find((s: any) =>
+      matchedSubcat = subPool.find((s: any) =>
         (s.slug && normalize(s.slug) === normalize(slug1)) || normalize(s.name) === normalize(slug1)
       );
       if (matchedSubcat && (matchedSubcat.parentCategory || matchedSubcat.parentName)) {
@@ -2152,8 +2203,17 @@ function handleAppRouting(isInitial = false) {
     }
   }
 
-  // Dedicated 404 page for unknown URLs instead of silent home redirect
-  navigateTo('404', false);
+  // Graceful Fallback: If an unknown/unmatched path is requested, smoothly redirect to Home
+  // so the user is NEVER trapped on an error/404 screen.
+  navigateTo('home', false);
+  currentCategoryFilter = null;
+  currentSubcategoryFilter = null;
+  currentToolFilter = 'all';
+  renderCategoryPills();
+  renderSubcategoryPills();
+  renderAIToolsList();
+  renderGalleryFromCache();
+  window.history.replaceState({ view: 'home' }, '', '/');
 }
 
 window.addEventListener('popstate', () => handleAppRouting(false));
