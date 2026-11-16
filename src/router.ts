@@ -12,10 +12,10 @@ let currentRouteState: RouteState | null = null;
 let routeCallback: RouteCallback | null = null;
 
 const SITE_NAME = 'PromptsOne';
-const BASE_TITLE = 'PromptsOne — Google for AI Prompts & Engineering Portal';
+const BASE_TITLE = 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne';
 
 const ROUTE_TITLES: Record<string, string> = {
-  home: 'PromptsOne — Google for AI Prompts',
+  home: 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne',
   search: 'Search AI Prompts — PromptsOne',
   collections: 'Curated AI Prompt Collections — PromptsOne',
   blog: 'AI Prompt Engineering Blog — PromptsOne',

@@ -49,6 +49,7 @@ interface PromptItem {
   title: string;
   tool: string;
   category: string;
+  subcategory?: string;
   image: string;
   images?: string[];
   prompt: string;
@@ -74,6 +75,13 @@ interface CategoryItem {
   name: string;
   icon: string;
   count: number;
+  promptCount?: number;
+  slug?: string;
+  order?: number;
+  isActive?: boolean;
+  status?: string;
+  image?: string;
+  description?: string;
 }
 
 interface AdminUser {
@@ -443,6 +451,8 @@ function updateSubcategorySelectOptions(selectedSubcategory?: string) {
     subSel.value = selectedSubcategory;
   }
 }
+
+const updatePromptModalSubcategories = updateSubcategorySelectOptions;
 
 function updatePendingBadge() {
   const pending = allPrompts.filter(p => p.status === 'pending').length;
@@ -892,7 +902,13 @@ function renderPromptsTable() {
     return;
   }
 
-  tbody.innerHTML = page.map(p => `
+  tbody.innerHTML = page.map(p => {
+    const rawCr = (p.creator || '').toLowerCase().trim();
+    const adminCreator = (rawCr.includes('localride') || rawCr.includes('krishna') || rawCr.includes('promtsone') || rawCr.includes('promt') || rawCr.includes('gangareddy') || !p.creator)
+      ? 'PromptsOne'
+      : p.creator;
+
+    return `
     <tr class="table-row-hover border-b border-slate-100">
       <td class="p-3">
         <input type="checkbox" class="prompt-cb w-3.5 h-3.5 accent-blue-600" value="${p.id}" />
@@ -902,7 +918,7 @@ function renderPromptsTable() {
           <img src="${p.image || ''}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-slate-100 border border-slate-100" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'40\\' height=\\'40\\'%3E%3Crect width=\\'40\\' height=\\'40\\' fill=\\'%23e2e8f0\\'/%3E%3C/svg%3E'" />
           <div class="min-w-0">
             <p class="font-bold text-slate-900 truncate max-w-[160px]">${p.title}</p>
-            <p class="text-[10px] text-slate-400">By ${p.creator || 'Unknown'} · ${formatDate(p.createdAt)}</p>
+            <p class="text-[10px] text-slate-400">By ${adminCreator} · ${formatDate(p.createdAt)}</p>
           </div>
         </div>
       </td>
@@ -937,7 +953,7 @@ function renderPromptsTable() {
         </div>
       </td>
     </tr>
-  `).join('');
+  `; }).join('');
   lcIcons();
 }
 
@@ -1231,7 +1247,7 @@ async function handleSavePrompt(e: Event) {
   const finalImages = [...adminFormImages];
   const primaryImage = finalImages[0] || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';
   const currentUid = auth.currentUser?.uid || currentAdminUser?.uid || '';
-  const currentName = auth.currentUser?.displayName || currentAdminUser?.displayName || auth.currentUser?.email?.split('@')[0] || 'PromptsOne Admin';
+  const currentName = 'PromptsOne';
 
   try {
     if (id) {
@@ -1240,10 +1256,11 @@ async function handleSavePrompt(e: Event) {
         image: primaryImage,
         images: finalImages,
         prompt: promptText, negative, tags, featured, trending,
+        creator: 'PromptsOne',
         updatedAt: serverTimestamp()
       });
       const idx = allPrompts.findIndex(p => p.id === id);
-      if (idx !== -1) Object.assign(allPrompts[idx], { title, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending });
+      if (idx !== -1) Object.assign(allPrompts[idx], { title, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending, creator: 'PromptsOne' });
       showToast('Prompt updated!', 'success');
       try { logAdminAction('prompt_edit', id); } catch (_) {}
     } else {
@@ -6534,8 +6551,8 @@ async function renderSEO() {
               <i data-lucide="hash" class="w-4 h-4"></i>
             </div>
             <div>
-              <h3 class="text-sm font-extrabold text-slate-900">3. Trending &amp; Social Hashtags</h3>
-              <p class="text-[11px] text-slate-500">Live viral hashtags displayed on the public gallery and search suggestions</p>
+              <h3 class="text-sm font-extrabold text-slate-900">3. Trending SEO Keywords &amp; Hashtags</h3>
+              <p class="text-[11px] text-slate-500">SEO ranking keywords and tags automatically injected into search engine indexing and metadata (hidden from public gallery)</p>
             </div>
           </div>
 

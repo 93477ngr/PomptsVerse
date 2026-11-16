@@ -28,9 +28,10 @@ export async function generateSitemap() {
     console.warn('Using baseline lastmod for homepage:', e.message);
   }
 
-  // Real canonical public static pages (Excluding internal search, category filters, and admin)
+  // Real canonical public static pages
   const staticPages = [
     { path: '/', priority: '1.0', changefreq: 'daily', lastmod: homeLastmod },
+    { path: '/trending', priority: '0.9', changefreq: 'daily', lastmod: homeLastmod },
     { path: '/blog', priority: '0.8', changefreq: 'daily', lastmod: '2026-11-05' },
     { path: '/collections', priority: '0.8', changefreq: 'weekly', lastmod: '2026-10-29' },
     { path: '/about', priority: '0.7', changefreq: 'monthly', lastmod: '2026-10-28' },
@@ -40,6 +41,27 @@ export async function generateSitemap() {
     { path: '/terms', priority: '0.5', changefreq: 'monthly', lastmod: '2026-10-28' },
     { path: '/cookies', priority: '0.5', changefreq: 'monthly', lastmod: '2026-10-28' }
   ];
+
+  // Fetch Active Categories
+  const categoryEntries = [];
+  try {
+    const catSnap = await getDocs(collection(db, 'categories'));
+    catSnap.forEach(d => {
+      const c = d.data();
+      if (c.isActive !== false && c.status !== 'inactive') {
+        const slug = c.slug && c.slug !== d.id ? c.slug : c.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        categoryEntries.push({
+          path: `/${slug}`,
+          priority: '0.8',
+          changefreq: 'daily',
+          lastmod: homeLastmod
+        });
+      }
+    });
+    console.log(`Included ${categoryEntries.length} active categories in sitemap`);
+  } catch (err) {
+    console.warn('Notice querying categories for sitemap:', err.message);
+  }
 
   // Fetch Published Blogs from CMS
   const blogEntries = [];
@@ -76,7 +98,7 @@ export async function generateSitemap() {
   }
 
   // Combine entries (Clean, deduplicated, canonical)
-  const allUrls = [...staticPages, ...blogEntries];
+  const allUrls = [...staticPages, ...categoryEntries, ...blogEntries];
 
   // Generate valid XML
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

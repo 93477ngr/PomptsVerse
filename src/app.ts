@@ -73,6 +73,7 @@ export interface PromptItem {
   featured: boolean;
   trending: boolean;
   status: 'approved' | 'pending' | 'rejected';
+  subcategory?: string;
   rankScore?: number;        // Precomputed server-side score (written on save)
   baseScore?: number;        // Precomputed base popularity score
   seasonalTags?: string[];   // e.g. ['ganesh','festival','diwali']
@@ -88,6 +89,12 @@ export interface CategoryItem {
   icon: string;
   count: number;
   promptCount?: number;
+  slug?: string;
+  order?: number;
+  isActive?: boolean;
+  status?: string;
+  image?: string;
+  description?: string;
 }
 
 
@@ -95,41 +102,44 @@ export interface CategoryItem {
 // APP STATE
 // =============================================================================
 
+// Instant cached startup data from localStorage (Zero-flash cold load)
+let cachedInitialPrompts: PromptItem[] = [];
+try {
+  const rawP = localStorage.getItem('promptsone_cached_prompts');
+  if (rawP) {
+    const parsed = JSON.parse(rawP);
+    if (Array.isArray(parsed) && parsed.length > 0) cachedInitialPrompts = parsed;
+  }
+} catch (_) {}
+
+let cachedInitialCategories: CategoryItem[] = [];
+try {
+  const rawC = localStorage.getItem('promptsone_cached_categories');
+  if (rawC) {
+    const parsed = JSON.parse(rawC);
+    if (Array.isArray(parsed) && parsed.length > 0) cachedInitialCategories = parsed;
+  }
+} catch (_) {}
+
+let cachedInitialSubcategories: any[] = [];
+try {
+  const rawS = localStorage.getItem('promptsone_cached_subcategories');
+  if (rawS) {
+    const parsed = JSON.parse(rawS);
+    if (Array.isArray(parsed) && parsed.length > 0) cachedInitialSubcategories = parsed;
+  }
+} catch (_) {}
+
 // Home page cache — approved prompts only, paginated from Firestore
-let prompts: PromptItem[] = [];
+let prompts: PromptItem[] = cachedInitialPrompts;
 let adminAllPrompts: PromptItem[] = [];
 
-const DEFAULT_CATEGORIES: CategoryItem[] = [
-  { id: 'cat-art', name: 'AI Art', icon: 'palette', count: 0, promptCount: 0 },
-  { id: 'cat-festivals', name: 'Festivals', icon: 'sparkles', count: 0, promptCount: 0 },
-  { id: 'cat-birthday', name: 'Birthday', icon: 'gift', count: 0, promptCount: 0 },
-  { id: 'cat-wedding', name: 'Wedding', icon: 'heart', count: 0, promptCount: 0 },
-  { id: 'cat-business', name: 'Business', icon: 'briefcase', count: 0, promptCount: 0 },
-  { id: 'cat-realestate', name: 'Real Estate', icon: 'home', count: 0, promptCount: 0 },
-  { id: 'cat-socialmedia', name: 'Social Media', icon: 'share-2', count: 0, promptCount: 0 },
-  { id: 'cat-marketing', name: 'Marketing', icon: 'trending-up', count: 0, promptCount: 0 },
-  { id: 'cat-photography', name: 'Photography', icon: 'camera', count: 0, promptCount: 0 },
-  { id: 'cat-wallpaper', name: 'Wallpaper', icon: 'image', count: 0, promptCount: 0 },
-  { id: 'cat-anime', name: 'Anime', icon: 'smile', count: 0, promptCount: 0 },
-  { id: 'cat-3d', name: '3D Render', icon: 'box', count: 0, promptCount: 0 },
-  { id: 'cat-logo', name: 'Logo Design', icon: 'pen-tool', count: 0, promptCount: 0 },
-  { id: 'cat-portraits', name: 'Portraits', icon: 'user', count: 0, promptCount: 0 },
-  { id: 'cat-fantasy', name: 'Fantasy', icon: 'wand-2', count: 0, promptCount: 0 },
-  { id: 'cat-architecture', name: 'Architecture', icon: 'building', count: 0, promptCount: 0 }
-];
+const DEFAULT_CATEGORIES: CategoryItem[] = [];
 
-const DEFAULT_SUBCATEGORIES = [
-  { id: 'sub-boys', name: 'Boys Prompts', slug: 'boysprompts', parentCategory: 'Couple vibes', parentName: 'Couple vibes', icon: 'user', order: 1, isActive: true },
-  { id: 'sub-girls', name: 'Girls Prompts', slug: 'girlsprompts', parentCategory: 'Couple vibes', parentName: 'Couple vibes', icon: 'heart', order: 2, isActive: true },
-  { id: 'sub-anime-boy', name: 'Anime Boy', slug: 'anime-boy', parentCategory: 'Anime', parentName: 'Anime', icon: 'smile', order: 1, isActive: true },
-  { id: 'sub-anime-girl', name: 'Anime Girl', slug: 'anime-girl', parentCategory: 'Anime', parentName: 'Anime', icon: 'sparkles', order: 2, isActive: true },
-  { id: 'sub-diwali', name: 'Diwali', slug: 'diwali', parentCategory: 'Festivals', parentName: 'Festivals', icon: 'flame', order: 1, isActive: true },
-  { id: 'sub-holi', name: 'Holi', slug: 'holi', parentCategory: 'Festivals', parentName: 'Festivals', icon: 'palette', order: 2, isActive: true },
-  { id: 'sub-cinematic', name: 'Cinematic', slug: 'cinematic', parentCategory: 'Photography', parentName: 'Photography', icon: 'clapperboard', order: 1, isActive: true }
-];
+const DEFAULT_SUBCATEGORIES: any[] = [];
 
-let categories: CategoryItem[] = [...DEFAULT_CATEGORIES];
-let subcategories: any[] = [...DEFAULT_SUBCATEGORIES];
+let categories: CategoryItem[] = cachedInitialCategories;
+let subcategories: any[] = cachedInitialSubcategories;
 let liveAITools: any[] = [];
 let currentCategoryFilter: string | null = null;
 let currentSubcategoryFilter: string | null = null;
@@ -153,7 +163,7 @@ let unsubscribeTrendingPrompts: (() => void) | null = null;
 let lastVisibleDoc: QueryDocumentSnapshot<DocumentData> | null = null;
 let isLoadingMore = false;
 let hasMorePrompts = true;
-let isInitialLoading = true;
+let isInitialLoading = cachedInitialPrompts.length === 0;
 let currentSortType = 'popular'; // 'popular' | 'newest' | 'likes' | 'trending'
 let activeTrendingHashtags: string[] = [
   '#AIPrompts', '#ChatGPT', '#PromptEngineering', '#MidjourneyPrompt',
@@ -1232,7 +1242,7 @@ function loadInitialPrompts() {
   const q = query(
     collection(db, 'prompts'),
     where('status', '==', 'approved'),
-    limit(100)
+    limit(1000)
   );
 
   unsubscribeInitialPrompts = onSnapshot(q, (snapshot) => {
@@ -1249,15 +1259,21 @@ function loadInitialPrompts() {
     prompts = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem));
     lastVisibleDoc = snapshot.docs[snapshot.docs.length - 1] ?? null;
     hasMorePrompts = false;
+    try {
+      localStorage.setItem('promptsone_cached_prompts', JSON.stringify(prompts.slice(0, 100)));
+    } catch (_) {}
 
     updateLoadMoreButton();
     renderGalleryFromCache();
     renderTrendingPromptsFromCache();
     renderHeroVisualPanels(prompts);
     renderLiveAITrendsTicker(prompts);
+    if (activeView === 'search') {
+      triggerSearchFilter();
+    }
   }, (err) => {
     console.warn('Initial prompts listener notice, falling back:', err);
-    getDocs(query(collection(db, 'prompts'), limit(100))).then(fallbackSnap => {
+    getDocs(query(collection(db, 'prompts'), limit(1000))).then(fallbackSnap => {
       isInitialLoading = false;
       if (fallbackSnap.empty) {
         prompts = [];
@@ -1269,11 +1285,17 @@ function loadInitialPrompts() {
         .filter(p => p.status === 'approved' || currentUserRole === 'admin');
       lastVisibleDoc = fallbackSnap.docs[fallbackSnap.docs.length - 1] ?? null;
       hasMorePrompts = false;
+      try {
+        localStorage.setItem('promptsone_cached_prompts', JSON.stringify(prompts.slice(0, 100)));
+      } catch (_) {}
       updateLoadMoreButton();
       renderGalleryFromCache();
       renderTrendingPromptsFromCache();
       renderHeroVisualPanels(prompts);
       renderLiveAITrendsTicker(prompts);
+      if (activeView === 'search') {
+        triggerSearchFilter();
+      }
     }).catch(fallbackErr => {
       console.warn('Fallback query failed:', fallbackErr);
       isInitialLoading = false;
@@ -1286,7 +1308,7 @@ function loadCategoriesListener() {
   const categoriesRef = collection(db, 'categories');
   onSnapshot(categoriesRef, (snapshot) => {
     if (snapshot.empty) {
-      categories = [...DEFAULT_CATEGORIES];
+      categories = [];
       renderCategoryPills();
       populateFormCategoryOptions();
       return;
@@ -1297,7 +1319,10 @@ function loadCategoriesListener() {
       .filter((c: any) => c.isActive !== false && c.status !== 'inactive')
       .sort((a: any, b: any) => (a.order || 99) - (b.order || 99)) as CategoryItem[];
 
-    categories = loaded.length > 0 ? loaded : [...DEFAULT_CATEGORIES];
+    categories = loaded;
+    try {
+      localStorage.setItem('promptsone_cached_categories', JSON.stringify(categories));
+    } catch (_) {}
 
     // Reset filter if currently filtered category was deleted or deactivated
     if (currentCategoryFilter && !categories.some(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase())) {
@@ -1323,7 +1348,7 @@ function loadSubcategoriesListener() {
   const subcategoriesRef = collection(db, 'subcategories');
   onSnapshot(subcategoriesRef, (snapshot) => {
     if (snapshot.empty) {
-      subcategories = [...DEFAULT_SUBCATEGORIES];
+      subcategories = [];
       renderSubcategoryPills();
       return;
     }
@@ -1334,7 +1359,10 @@ function loadSubcategoriesListener() {
       .map((s: any) => ({ ...s, parentCategory: s.parentCategory || s.parentName || s.parentId }))
       .sort((a: any, b: any) => (a.order || 99) - (b.order || 99));
 
-    subcategories = loaded.length > 0 ? loaded : [...DEFAULT_SUBCATEGORIES];
+    subcategories = loaded;
+    try {
+      localStorage.setItem('promptsone_cached_subcategories', JSON.stringify(subcategories));
+    } catch (_) {}
 
     // Reset subcategory filter if currently filtered subcategory was removed
     if (currentSubcategoryFilter && !subcategories.some(s => s.name.toLowerCase() === currentSubcategoryFilter?.toLowerCase())) {
@@ -1500,10 +1528,14 @@ function renderGalleryFromCache() {
     });
   }
 
-  // Apply active tool filter (case-insensitive & trimmed)
+  // Apply active tool filter (case-insensitive & flexible match for ChatGPT/ChatGpt/Gemini variants)
   if (currentToolFilter !== 'all') {
     const tf = currentToolFilter.toLowerCase().trim();
-    pool = pool.filter(p => p.tool && p.tool.toLowerCase().trim() === tf);
+    pool = pool.filter(p => {
+      if (!p.tool) return false;
+      const pt = p.tool.toLowerCase().trim();
+      return pt === tf || pt.includes(tf) || tf.includes(pt);
+    });
   }
 
   // Apply canonical ranking
@@ -1512,6 +1544,10 @@ function renderGalleryFromCache() {
     .sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
 
   if (scored.length === 0) {
+    if (isInitialLoading && prompts.length === 0) {
+      renderLoadingSkeleton(grid, 12);
+      return;
+    }
     const filterDesc = currentSubcategoryFilter || currentCategoryFilter || (currentToolFilter !== 'all' ? currentToolFilter : '');
     renderEmptyState(
       grid,
@@ -1846,16 +1882,20 @@ function handleAppRouting(isInitial = false) {
   const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
   const hash = window.location.hash;
 
-  // 0. Returning from external website or restored session:
-  // If user opens root '/' after navigating to an external website, restore their recent page!
-  if (isInitial && (pathname === '/' || pathname === '')) {
-    const isExternalReferrer = document.referrer && !document.referrer.includes(window.location.hostname);
-    const lastSavedPath = sessionStorage.getItem('promptsone_last_path') || (isExternalReferrer ? localStorage.getItem('promptsone_last_path') : null);
-    if (lastSavedPath && lastSavedPath !== '/' && lastSavedPath !== '/404') {
-      window.history.replaceState({ view: 'restored' }, '', lastSavedPath);
-      handleAppRouting(false);
-      return;
-    }
+  // 0. Root URL '/' or empty ALWAYS explicitly defaults to HOME VIEW
+  if (pathname === '/' || pathname === '') {
+    sessionStorage.removeItem('promptsone_last_path');
+    localStorage.removeItem('promptsone_last_path');
+    currentCategoryFilter = null;
+    currentSubcategoryFilter = null;
+    currentToolFilter = 'all';
+    currentSortType = 'trending';
+    navigateTo('home', false);
+    renderCategoryPills();
+    renderSubcategoryPills();
+    renderAIToolsList();
+    renderGalleryFromCache();
+    return;
   }
 
   // 1. Backward-compatible hash handling (upgrades old # links to clean URLs)
@@ -2055,7 +2095,7 @@ function handleAppRouting(isInitial = false) {
 
     // Case B: Category match (e.g. /anime, /marketing, /couples, /category/anime)
     let matchedCat: any = null;
-    const catPool = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
+    const catPool = categories;
     if (slug1 === 'category' && slug2) {
       matchedCat = catPool.find((c: any) => 
         (c.slug && normalize(c.slug) === normalize(slug2)) || 
@@ -2165,8 +2205,11 @@ function navigateTo(viewName: string, updateUrl = true) {
     }
   }
 
-  // Save current path for return session restoration
-  if (targetPath && targetPath !== '/' && targetPath !== '/404') {
+  // Save current path for return session restoration (cleared on home view)
+  if (viewName === 'home' || targetPath === '/') {
+    sessionStorage.removeItem('promptsone_last_path');
+    localStorage.removeItem('promptsone_last_path');
+  } else if (targetPath && targetPath !== '/404') {
     sessionStorage.setItem('promptsone_last_path', targetPath);
     localStorage.setItem('promptsone_last_path', targetPath);
   }
@@ -2183,7 +2226,7 @@ function navigateTo(viewName: string, updateUrl = true) {
 
   // Set proper SEO title for pages
   const titles: Record<string, string> = {
-    home: 'PromptsOne — Google for AI Prompts & Engineering Portal',
+    home: 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne',
     search: 'Search Premium AI Prompts | PromptsOne',
     collections: 'Curated Prompt Collections | PromptsOne',
     blog: 'Blog & Prompting Guides | PromptsOne',
@@ -3104,18 +3147,22 @@ function renderAll() {
 
 function renderGalleryTagPills() {
   const container = document.getElementById('gallery-tag-pills');
-  if (!container) return;
-  container.innerHTML = `
-    <span class="text-[11px] font-bold text-[#5a7260] shrink-0 flex items-center gap-1 pr-1">
-      <i data-lucide="trending-up" class="w-3.5 h-3.5 text-[#2d8a45]"></i> Trending:
-    </span>
-    ${activeTrendingHashtags.map(tag => `
-      <button onclick="quickSearch('${tag.replace('#', '')}')" class="shrink-0 px-3 py-1 rounded-full bg-white hover:bg-[#e8f5ec] hover:text-[#1a5c2a] hover:border-[#2d8a45]/40 border border-[#dde8df] text-[#5a7260] font-bold text-[11px] transition shadow-xs">
-        ${tag}
-      </button>
-    `).join('')}
-  `;
-  if (typeof lucide !== 'undefined') lucide.createIcons();
+  if (container) {
+    // Strictly keep hidden from public website gallery UI per user requirement
+    container.innerHTML = '';
+    container.classList.add('hidden');
+  }
+  // Feed trending hashtags directly into SEO metadata for search engine indexing
+  if (activeTrendingHashtags && activeTrendingHashtags.length > 0) {
+    const cleanKeywords = activeTrendingHashtags.map(h => h.replace(/^#/, '').trim()).filter(Boolean);
+    const keywordsMeta = document.querySelector('meta[name="keywords"]');
+    if (keywordsMeta && cleanKeywords.length > 0) {
+      const existing = keywordsMeta.getAttribute('content') || '';
+      const existingList = existing.split(',').map(s => s.trim()).filter(Boolean);
+      const combined = Array.from(new Set([...existingList, ...cleanKeywords])).join(', ');
+      keywordsMeta.setAttribute('content', combined);
+    }
+  }
 }
 
 // =============================================================================
@@ -3182,6 +3229,9 @@ function renderSubcategoryPills() {
     const pSlug = (s.parentSlug || '').toLowerCase().trim();
 
     for (const name of catNames) {
+      if (name.includes('couple') && (s.name.toLowerCase().includes('boy') || s.name.toLowerCase().includes('girl'))) {
+        return false;
+      }
       if (pCat === name || pName === name || pId === name || pSlug === name) return true;
       if (name.includes('couple') && (pCat.includes('couple') || pName.includes('couple'))) return true;
       if (name.includes('anime') && (pCat.includes('anime') || pName.includes('anime'))) return true;
@@ -3222,6 +3272,10 @@ function renderSubcategoryPills() {
 }
 
 function selectCategoryFilter(categoryName: string | null, updateUrl = true) {
+  if (activeView !== 'home') {
+    navigateTo('home', false);
+  }
+
   if (currentCategoryFilter === categoryName || categoryName === null) {
     currentCategoryFilter = null;
     currentSubcategoryFilter = null;
@@ -3230,15 +3284,14 @@ function selectCategoryFilter(categoryName: string | null, updateUrl = true) {
       document.title = 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne';
       const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
       if (canonicalEl) canonicalEl.href = 'https://promptsone.com/';
-      sessionStorage.setItem('promptsone_last_path', '/');
-      localStorage.setItem('promptsone_last_path', '/');
+      sessionStorage.removeItem('promptsone_last_path');
+      localStorage.removeItem('promptsone_last_path');
     }
   } else {
     currentCategoryFilter = categoryName;
     currentSubcategoryFilter = null;
-    const cat = categories.find(c => c.name.toLowerCase() === categoryName.toLowerCase()) || 
-                DEFAULT_CATEGORIES.find(c => c.name.toLowerCase() === categoryName.toLowerCase());
-    const catSlug = (cat && cat.slug) ? cat.slug : categoryName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const cat = categories.find(c => c.name.toLowerCase() === categoryName.toLowerCase());
+    const catSlug = (cat && cat.slug && cat.slug !== cat.id) ? cat.slug : categoryName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const targetUrl = `/${catSlug}`;
     if (updateUrl) {
       window.history.pushState({ category: categoryName }, '', targetUrl);
@@ -3250,22 +3303,21 @@ function selectCategoryFilter(categoryName: string | null, updateUrl = true) {
     }
   }
 
-  if (activeView !== 'home') {
-    navigateTo('home', false);
-  }
-
   renderCategoryPills();
   renderSubcategoryPills();
   renderGalleryFromCache();
 }
 
 function selectSubcategoryFilter(subcategoryName: string | null, updateUrl = true) {
+  if (activeView !== 'home') {
+    navigateTo('home', false);
+  }
+
   if (currentSubcategoryFilter === subcategoryName || subcategoryName === null) {
     currentSubcategoryFilter = null;
     if (currentCategoryFilter) {
-      const cat = categories.find(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase()) ||
-                  DEFAULT_CATEGORIES.find(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase());
-      const catSlug = (cat && cat.slug) ? cat.slug : currentCategoryFilter.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const cat = categories.find(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase());
+      const catSlug = (cat && cat.slug && cat.slug !== cat.id) ? cat.slug : currentCategoryFilter.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const targetUrl = `/${catSlug}`;
       if (updateUrl) {
         window.history.pushState({ category: currentCategoryFilter }, '', targetUrl);
@@ -3281,18 +3333,17 @@ function selectSubcategoryFilter(subcategoryName: string | null, updateUrl = tru
         document.title = 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne';
         const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
         if (canonicalEl) canonicalEl.href = 'https://promptsone.com/';
-        sessionStorage.setItem('promptsone_last_path', '/');
-        localStorage.setItem('promptsone_last_path', '/');
+        sessionStorage.removeItem('promptsone_last_path');
+        localStorage.removeItem('promptsone_last_path');
       }
     }
   } else {
     currentSubcategoryFilter = subcategoryName;
-    const sub = subcategories.find(s => s.name.toLowerCase() === subcategoryName.toLowerCase()) ||
-                DEFAULT_SUBCATEGORIES.find(s => s.name.toLowerCase() === subcategoryName.toLowerCase());
+    const sub = subcategories.find(s => s.name.toLowerCase() === subcategoryName.toLowerCase());
     const subSlug = (sub && sub.slug) ? sub.slug : subcategoryName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
     const parentCat = currentCategoryFilter 
-      ? (categories.find(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase()) || DEFAULT_CATEGORIES.find(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase()))
+      ? categories.find(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase())
       : null;
     const parentSlug = parentCat ? (parentCat.slug || parentCat.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')) : '';
     const targetUrl = parentSlug ? `/${parentSlug}/${subSlug}` : `/${subSlug}`;
@@ -3305,10 +3356,6 @@ function selectSubcategoryFilter(subcategoryName: string | null, updateUrl = tru
       sessionStorage.setItem('promptsone_last_path', targetUrl);
       localStorage.setItem('promptsone_last_path', targetUrl);
     }
-  }
-
-  if (activeView !== 'home') {
-    navigateTo('home', false);
   }
 
   renderSubcategoryPills();
@@ -3370,8 +3417,17 @@ function optimizeImageUrl(url: string): string {
 function createPromptCardHTML(p: PromptItem): string {
   const isBookmarked = bookmarks && bookmarks.includes(p.id);
   const imgUrl = optimizeImageUrl(p.image);
-  const creatorClean = (p.creator || 'Creator').replace(/\d+$/, '').replace(/[._-]+/g, ' ');
-  const creatorDisplay = creatorClean.charAt(0).toUpperCase() + creatorClean.slice(1).toLowerCase();
+  // Canonical creator display: Map platform/internal creators ('localride', 'krishna', 'promtsone', etc.) to 'PromptsOne'
+  let creatorDisplay = 'PromptsOne';
+  if (p.creator) {
+    const lower = p.creator.toLowerCase().trim();
+    if (lower.includes('localride') || lower.includes('krishna') || lower.includes('promtsone') || lower.includes('promt') || lower.includes('gangareddy') || lower === 'admin') {
+      creatorDisplay = 'PromptsOne';
+    } else if (p.creator.trim()) {
+      const clean = p.creator.replace(/\d+$/, '').replace(/[._-]+/g, ' ').trim();
+      creatorDisplay = clean.charAt(0).toUpperCase() + clean.slice(1);
+    }
+  }
   const imageCount = (p.images && Array.isArray(p.images) && p.images.length > 0) ? p.images.length : (p.image ? 1 : 0);
 
   return `
@@ -3529,6 +3585,14 @@ function triggerSearchFilter() {
   const mainInput = document.getElementById('main-search-page-input') as HTMLInputElement;
   const catSelect = document.getElementById('search-category-select') as HTMLSelectElement;
   const toolSelect = document.getElementById('search-tool-select') as HTMLSelectElement;
+  const grid = document.getElementById('search-results-grid');
+  const countEl = document.getElementById('search-results-count');
+
+  if (isInitialLoading && prompts.length === 0) {
+    if (countEl) countEl.innerText = 'Loading AI prompts...';
+    if (grid) renderLoadingSkeleton(grid, 12);
+    return;
+  }
 
   const queryStr = mainInput ? mainInput.value.toLowerCase().trim() : '';
   const catVal = catSelect ? catSelect.value : 'all';
@@ -3556,12 +3620,10 @@ function triggerSearchFilter() {
     .map(p => ({ ...p, _score: computeRankScore(p, queryStr) }))
     .sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
 
-  const countEl = document.getElementById('search-results-count');
   if (countEl) {
     countEl.innerText = `Showing ${scored.length} result${scored.length !== 1 ? 's' : ''}${queryStr ? ` for "${queryStr}"` : ''}`;
   }
 
-  const grid = document.getElementById('search-results-grid');
   if (scored.length === 0) {
     renderEmptyState(
       grid,
@@ -3591,8 +3653,8 @@ function filterByTool(toolName: string, updateUrl = true) {
       document.title = 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne';
       const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
       if (canonicalEl) canonicalEl.href = 'https://promptsone.com/';
-      sessionStorage.setItem('promptsone_last_path', '/');
-      localStorage.setItem('promptsone_last_path', '/');
+      sessionStorage.removeItem('promptsone_last_path');
+      localStorage.removeItem('promptsone_last_path');
     }
   } else {
     const toolObj = liveAITools.find(t => t.name.toLowerCase() === toolName.toLowerCase()) ||
@@ -3805,8 +3867,12 @@ async function openPromptDetail(id: string, updateHash = true) {
   set('detail-tool-text', p.tool);
   set('detail-category-badge', p.category);
   set('detail-title', p.title);
-  set('detail-creator-name', p.creator);
-  set('detail-creator-avatar', p.creator.charAt(0).toUpperCase());
+  const rawCreator = (p.creator || '').toLowerCase().trim();
+  const promptCreator = (rawCreator.includes('localride') || rawCreator.includes('krishna') || rawCreator.includes('promtsone') || rawCreator.includes('promt') || rawCreator.includes('gangareddy') || !p.creator) 
+    ? 'PromptsOne' 
+    : p.creator;
+  set('detail-creator-name', promptCreator);
+  set('detail-creator-avatar', (promptCreator || 'P').charAt(0).toUpperCase());
 
   setHTML('detail-views', `<i data-lucide="eye" class="w-3.5 h-3.5 text-blue-500"></i> ${formatNumber(p.views)}`);
   setHTML('detail-likes', `<i data-lucide="heart" class="w-3.5 h-3.5 text-rose-500"></i> ${formatNumber(p.likes)}`);
@@ -4002,7 +4068,6 @@ function populateFormCategoryOptions() {
   
   const names = new Set<string>();
   categories.forEach(c => { if (c.name) names.add(c.name); });
-  DEFAULT_CATEGORIES.forEach(c => names.add(c.name));
   const sorted = Array.from(names).sort();
   const optionsHtml = sorted.map(name => `<option value="${name}">${name}</option>`).join('');
 
@@ -4421,8 +4486,12 @@ function openPromptModal(id: string) {
   set('modal-title', p.title);
   set('modal-prompt-text', p.prompt);
   set('modal-negative-prompt', p.negative || 'None specified');
-  set('modal-creator-name', p.creator);
-  set('modal-creator-avatar', p.creator ? p.creator.charAt(0).toUpperCase() : 'C');
+  const rawModalCr = (p.creator || '').toLowerCase().trim();
+  const modalCreator = (rawModalCr.includes('localride') || rawModalCr.includes('krishna') || rawModalCr.includes('promtsone') || rawModalCr.includes('promt') || rawModalCr.includes('gangareddy') || !p.creator) 
+    ? 'PromptsOne' 
+    : p.creator;
+  set('modal-creator-name', modalCreator);
+  set('modal-creator-avatar', (modalCreator || 'P').charAt(0).toUpperCase());
   set('modal-like-count', formatNumber(p.likes || 0));
   const modal = document.getElementById('prompt-modal');
   if (modal) modal.classList.remove('hidden');
@@ -4929,7 +4998,11 @@ async function renderSidebarWidgets() {
   if (creatorsContainer) {
     const creatorMap: Record<string, number> = {};
     dedupePrompts([...prompts, ...adminAllPrompts]).forEach(p => {
-      if (p.creator) creatorMap[p.creator] = (creatorMap[p.creator] || 0) + (p.likes || 0);
+      const raw = (p.creator || '').toLowerCase().trim();
+      const normName = (raw.includes('localride') || raw.includes('krishna') || raw.includes('promtsone') || raw.includes('promt') || raw.includes('gangareddy') || !raw)
+        ? 'PromptsOne'
+        : p.creator;
+      creatorMap[normName] = (creatorMap[normName] || 0) + (p.likes || 0);
     });
     const topCreators = Object.entries(creatorMap)
       .sort((a, b) => b[1] - a[1]).slice(0, 3)
