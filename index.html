@@ -727,8 +727,21 @@
                     <button onclick="shareCurrentDetailPrompt()" class="btn px-3 py-2.5 rounded-xl flex items-center justify-center gap-1.5 shadow-sm transition">
                       <i data-lucide="share-2" class="w-3.5 h-3.5 text-[#5a7260]"></i> Share
                     </button>
-                    <button id="detail-generate-btn" onclick="generateInAITool()" class="col-span-2 sm:col-span-6 btn byy py-2.5 rounded-xl flex items-center justify-center gap-2 shadow-sm transition font-extrabold text-xs">
-                      <i data-lucide="external-link" class="w-4 h-4 text-[#1a5c2a]"></i> <span id="detail-generate-text">Generate in ChatGPT</span>
+                    <!-- AI Generator Deep-Link Buttons -->
+                    <div class="col-span-2 sm:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      <button id="detail-generate-chatgpt-btn" onclick="generateInAITool('chatgpt')" class="btn bg-[#10a37f] hover:bg-[#0e8e6e] text-white py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 shadow-sm transition font-extrabold text-xs cursor-pointer active:scale-95" title="Generate in ChatGPT (Copies Main Prompt + facial identity instructions)">
+                        <svg class="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24"><path d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zm-1.44-9.97a4.484 4.484 0 0 1 2.34-1.974V12.02a.786.786 0 0 0 .388.677l5.839 3.37-2.02 1.168a.088.088 0 0 1-.073.008l-4.842-2.796A4.504 4.504 0 0 1 2.16 8.334zm16.597 3.855l-5.833-3.368 2.019-1.169a.088.088 0 0 1 .073-.008l4.842 2.796a4.484 4.484 0 0 1-.676 8.105v-5.679a.79.79 0 0 0-.425-.677zm2.463-3.197l-.142-.086-4.783-2.758a.771.771 0 0 0-.78 0l-5.843 3.369V7.185a.08.08 0 0 1 .033-.062L14.26 4.05a4.5 4.5 0 0 1 6.14 1.646 4.474 4.474 0 0 1 .82 3.295zM9.54 13.087l2.46-1.42 2.46 1.42v2.84l-2.46 1.42-2.46-1.42v-2.84z"/></svg>
+                        <span>Generate in ChatGPT</span>
+                      </button>
+                      <button id="detail-generate-gemini-btn" onclick="generateInAITool('gemini')" class="btn bg-[#1a73e8] hover:bg-[#1557b0] text-white py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 shadow-sm transition font-extrabold text-xs cursor-pointer active:scale-95" title="Generate in Gemini (Copies Main Prompt + facial identity instructions)">
+                        <svg class="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24"><path d="M12 0C12 6.627 6.627 12 0 12c6.627 0 12 5.373 12 12 0-6.627 5.373-12 12-12-6.627 0-12-5.373-12-12z"/></svg>
+                        <span>Generate in Gemini</span>
+                      </button>
+                    </div>
+
+                    <!-- Native / Other AI Tool Button (e.g. Midjourney, Flux, etc.) -->
+                    <button id="detail-generate-btn" onclick="generateInAITool()" class="hidden col-span-2 sm:col-span-6 btn byy py-2.5 rounded-xl flex items-center justify-center gap-2 shadow-sm transition font-extrabold text-xs">
+                      <i data-lucide="external-link" class="w-4 h-4 text-[#1a5c2a]"></i> <span id="detail-generate-text">Generate in Tool</span>
                     </button>
                   </div>
 

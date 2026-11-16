@@ -3967,7 +3967,17 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
   setHTML('detail-views', `<i data-lucide="eye" class="w-3.5 h-3.5 text-blue-500"></i> ${formatNumber(p.views)}`);
   setHTML('detail-likes', `<i data-lucide="heart" class="w-3.5 h-3.5 text-rose-500"></i> ${formatNumber(p.likes)}`);
   setHTML('detail-downloads', `<i data-lucide="download" class="w-3.5 h-3.5 text-emerald-500"></i> ${formatNumber(p.downloads || 0)}`);
-  set('detail-generate-text', `Generate in ${p.tool}`);
+  
+  const promptTool = (p.tool || '').toLowerCase();
+  const otherToolBtn = document.getElementById('detail-generate-btn');
+  if (otherToolBtn) {
+    if (!promptTool.includes('chatgpt') && !promptTool.includes('gpt') && !promptTool.includes('gemini') && p.tool) {
+      otherToolBtn.classList.remove('hidden');
+      set('detail-generate-text', `Generate in ${p.tool}`);
+    } else {
+      otherToolBtn.classList.add('hidden');
+    }
+  }
 
   // Tags — use real tags + auto-generated fallback
   const tagsContainer = document.getElementById('detail-tags-container');
@@ -5283,37 +5293,64 @@ function attachWindowGlobalFunctions() {
   w.renderGalleryTagPills = renderGalleryTagPills;
 
   // Deep Link AI Generator with Auto Prompt Copy
-  w.generateInAITool = () => {
+  w.generateInAITool = (specificTool?: string) => {
     if (!currentSelectedPrompt) return;
-    const promptText = currentSelectedPrompt.prompt;
-    const tool = (currentSelectedPrompt.tool || '').toLowerCase();
-    
-    // Copy the prompt to clipboard
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(promptText);
-      updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), { copyCount: increment(1) }).catch(() => {});
-      incrementCopiedTodayCounter();
-    }
-    
+    const targetTool = (specificTool || currentSelectedPrompt.tool || 'chatgpt').toLowerCase().trim();
+    const mainPrompt = (currentSelectedPrompt.prompt || '').trim();
+
+    const isChatGPT = targetTool.includes('chatgpt') || targetTool.includes('gpt');
+    const isGemini = targetTool.includes('gemini');
+
+    let textToCopy = mainPrompt;
     let url = 'https://chatgpt.com/';
-    if (tool.includes('chatgpt') || tool.includes('gpt')) {
-      url = `https://chatgpt.com/?q=${encodeURIComponent(promptText)}`;
-    } else if (tool.includes('midjourney')) {
+    let toolDisplayName = currentSelectedPrompt.tool || 'AI Tool';
+
+    if (isChatGPT || isGemini) {
+      // ONLY the Main Prompt along with facial identity instruction (NO Negative Prompt!)
+      textToCopy = `${mainPrompt}\n\nKeep the exact facial features and identity of the person from the uploaded reference image.`;
+
+      if (isChatGPT) {
+        toolDisplayName = 'ChatGPT';
+        url = `https://chatgpt.com/?q=${encodeURIComponent(textToCopy)}`;
+      } else {
+        toolDisplayName = 'Gemini';
+        url = 'https://gemini.google.com/app';
+      }
+    } else if (targetTool.includes('midjourney')) {
+      toolDisplayName = 'Midjourney';
       url = 'https://www.midjourney.com/explore';
-    } else if (tool.includes('gemini')) {
-      url = 'https://gemini.google.com/app';
-    } else if (tool.includes('claude')) {
+    } else if (targetTool.includes('claude')) {
+      toolDisplayName = 'Claude';
       url = 'https://claude.ai/new';
-    } else if (tool.includes('flux')) {
+    } else if (targetTool.includes('flux')) {
+      toolDisplayName = 'Flux';
       url = 'https://flux.ai/generate';
-    } else if (tool.includes('ideogram')) {
+    } else if (targetTool.includes('ideogram')) {
+      toolDisplayName = 'Ideogram';
       url = 'https://ideogram.ai/create';
-    } else if (tool.includes('leonardo')) {
+    } else if (targetTool.includes('leonardo')) {
+      toolDisplayName = 'Leonardo AI';
       url = 'https://leonardo.ai';
     }
-    
-    showToast(`Prompt copied to clipboard! Opening ${currentSelectedPrompt.tool}...`, 'success');
-    const returnPath = window.location.pathname || `/prompt/${currentSelectedPrompt.id}`;
+
+    // Copy formatted prompt to clipboard
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(textToCopy);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = textToCopy;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+
+    updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), { copyCount: increment(1) }).catch(() => {});
+    incrementCopiedTodayCounter();
+
+    showToast(`Prompt copied! Opening ${toolDisplayName}...`, 'success');
+    const promptSlug = currentSelectedPrompt.slug || currentSelectedPrompt.id;
+    const returnPath = window.location.pathname || `/prompt/${promptSlug}`;
     sessionStorage.setItem('promptsone_last_path', returnPath);
     localStorage.setItem('promptsone_last_path', returnPath);
     window.open(url, '_blank');
