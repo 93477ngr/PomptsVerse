@@ -97,8 +97,33 @@ export async function generateSitemap() {
     console.warn('Notice querying blogs:', err.message);
   }
 
+  // Fetch Approved Prompts for deep indexation
+  const promptEntries = [];
+  try {
+    const promptSnap = await getDocs(query(collection(db, 'prompts'), where('status', '==', 'approved'), limit(500)));
+    promptSnap.forEach(docSnap => {
+      const p = docSnap.data();
+      const slug = p.slug || docSnap.id;
+      let lastmod = homeLastmod;
+      if (p.updatedAt?.seconds) {
+        lastmod = new Date(p.updatedAt.seconds * 1000).toISOString().split('T')[0];
+      } else if (p.createdAt?.seconds) {
+        lastmod = new Date(p.createdAt.seconds * 1000).toISOString().split('T')[0];
+      }
+      promptEntries.push({
+        path: `/prompt/${slug}`,
+        priority: '0.7',
+        changefreq: 'weekly',
+        lastmod
+      });
+    });
+    console.log(`Included ${promptEntries.length} approved prompt pages in sitemap`);
+  } catch (err) {
+    console.warn('Notice querying prompts for sitemap:', err.message);
+  }
+
   // Combine entries (Clean, deduplicated, canonical)
-  const allUrls = [...staticPages, ...categoryEntries, ...blogEntries];
+  const allUrls = [...staticPages, ...categoryEntries, ...blogEntries, ...promptEntries];
 
   // Generate valid XML
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

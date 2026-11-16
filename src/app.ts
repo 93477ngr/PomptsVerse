@@ -57,6 +57,7 @@ declare const lucide: { createIcons: () => void };
 // =============================================================================
 export interface PromptItem {
   id: string;
+  slug?: string;
   title: string;
   tool: string;
   category: string;
@@ -398,8 +399,22 @@ function formatNumber(n: number): string {
   return String(n);
 }
 
-function findPromptById(id: string): PromptItem | undefined {
-  return prompts.find(p => p.id === id) || adminAllPrompts.find(p => p.id === id);
+export function generateSlug(text: string): string {
+  if (!text) return '';
+  return text
+    .toString()
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function findPromptById(idOrSlug: string): PromptItem | undefined {
+  if (!idOrSlug) return undefined;
+  const target = idOrSlug.toLowerCase().trim();
+  return prompts.find(p => p.id === idOrSlug || (p.slug && p.slug.toLowerCase() === target)) ||
+         adminAllPrompts.find(p => p.id === idOrSlug || (p.slug && p.slug.toLowerCase() === target));
 }
 
 // Deduplicate an array of prompts by id
@@ -2229,7 +2244,8 @@ function goBackFromPrompt() {
 
 function shareOnWhatsApp() {
   if (!currentSelectedPrompt) return;
-  const promptUrl = `${window.location.origin}/prompt/${currentSelectedPrompt.id}`;
+  const promptSlug = currentSelectedPrompt.slug || currentSelectedPrompt.id;
+  const promptUrl = `${window.location.origin}/prompt/${promptSlug}`;
   const text = encodeURIComponent(`Check out this AI Prompt: "${currentSelectedPrompt.title}"\n${promptUrl}`);
   window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
 }
@@ -2252,7 +2268,7 @@ function navigateTo(viewName: string, updateUrl = true) {
   // Determine clean canonical URL path (no hash fragments)
   let targetPath = ROUTE_PATHS[viewName] || '/';
   if (viewName === 'details' && currentSelectedPrompt) {
-    targetPath = `/prompt/${currentSelectedPrompt.id}`;
+    targetPath = `/prompt/${currentSelectedPrompt.slug || currentSelectedPrompt.id}`;
   }
 
   if (updateUrl) {
@@ -2568,10 +2584,12 @@ async function handleSavePromptForm(e: Event) {
   const primaryImage = finalImages[0] || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';
   const status = (currentUserRole === 'admin' || user.email === 'gangareddynaredla24925@gmail.com' || user.email === 'localride369@gmail.com') ? 'approved' : 'pending';
 
+  const promptSlug = generateSlug(title) || `prompt-${Date.now()}`;
+
   try {
     if (id) {
       await updateDoc(doc(db, 'prompts', id), {
-        title, tool, category,
+        title, slug: promptSlug, tool, category,
         image: primaryImage,
         images: finalImages,
         prompt: promptText, negative, tags, featured, trending,
@@ -2581,7 +2599,7 @@ async function handleSavePromptForm(e: Event) {
     } else {
       try {
         await addDoc(collection(db, 'prompts'), {
-          title, tool, category,
+          title, slug: promptSlug, tool, category,
           image: primaryImage,
           images: finalImages,
           prompt: promptText, negative, tags, featured, trending,
@@ -2596,7 +2614,7 @@ async function handleSavePromptForm(e: Event) {
       } catch (innerErr: any) {
         if (status === 'approved' && innerErr?.message?.toLowerCase().includes('permission')) {
           await addDoc(collection(db, 'prompts'), {
-            title, tool, category,
+            title, slug: promptSlug, tool, category,
             image: primaryImage,
             images: finalImages,
             prompt: promptText, negative, tags, featured, trending,
@@ -3825,16 +3843,27 @@ function openCurrentFullscreenImage() {
   }
 }
 
-async function openPromptDetail(id: string, updateHash = true) {
+async function openPromptDetail(idOrSlug: string, updateHash = true) {
   // Look up in cache first (fast path)
-  let p = findPromptById(id);
+  let p = findPromptById(idOrSlug);
 
-  // If not in cache, fetch directly from Firestore
+  // If not in cache, fetch directly from Firestore (supports both doc ID and slug)
   if (!p) {
     try {
-      const docSnap = await getDoc(doc(db, 'prompts', id));
+      const docSnap = await getDoc(doc(db, 'prompts', idOrSlug));
       if (docSnap.exists()) {
         p = { id: docSnap.id, ...docSnap.data() } as PromptItem;
+      } else {
+        const slugQuery = query(
+          collection(db, 'prompts'),
+          where('slug', '==', idOrSlug.toLowerCase().trim()),
+          limit(1)
+        );
+        const slugSnap = await getDocs(slugQuery);
+        if (!slugSnap.empty) {
+          const firstDoc = slugSnap.docs[0];
+          p = { id: firstDoc.id, ...firstDoc.data() } as PromptItem;
+        }
       }
     } catch (err) {
       console.warn('Could not fetch prompt from Firestore:', err);
@@ -3853,10 +3882,11 @@ async function openPromptDetail(id: string, updateHash = true) {
     .then(() => { if (p) p.views = (p.views || 0) + 1; })
     .catch(() => {});
 
-  const promptUrl = `https://promptsone.com/prompt/${p.id}`;
+  const promptSlug = p.slug || p.id;
+  const promptUrl = `https://promptsone.com/prompt/${promptSlug}`;
 
-  sessionStorage.setItem('promptsone_last_path', `/prompt/${p.id}`);
-  localStorage.setItem('promptsone_last_path', `/prompt/${p.id}`);
+  sessionStorage.setItem('promptsone_last_path', `/prompt/${promptSlug}`);
+  localStorage.setItem('promptsone_last_path', `/prompt/${promptSlug}`);
 
   navigateTo('details', updateHash);
 
@@ -5201,6 +5231,34 @@ function attachWindowGlobalFunctions() {
       incrementCopiedTodayCounter();
       showToast('Prompt copied!');
     }
+  };
+
+  // Copy combined Main + Negative prompt with identity preservation instruction
+  w.copyFullCombinedPrompt = () => {
+    if (!currentSelectedPrompt) return;
+    const main = (currentSelectedPrompt.prompt || '').trim();
+    const rawNeg = (currentSelectedPrompt.negative || (currentSelectedPrompt as any).negativePrompt || '').trim();
+    const hasNegative = rawNeg && !['none', 'none specified', 'n/a', 'no', 'null', 'undefined'].includes(rawNeg.toLowerCase());
+
+    let combinedText = `Prompt: ${main}\n\n`;
+    if (hasNegative) {
+      combinedText += `Negative Prompt: ${rawNeg}\n\n`;
+    }
+    combinedText += `Keep the exact facial features and identity of the person from the uploaded reference image.`;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(combinedText);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = combinedText;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), { copyCount: increment(1) }).catch(() => {});
+    incrementCopiedTodayCounter();
+    showToast('Full Prompt Copied!');
   };
 
   // Copy full prompt from detail page — also increments copyCount and copiedToday

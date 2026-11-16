@@ -46,6 +46,7 @@ import {
 // =============================================================================
 interface PromptItem {
   id: string;
+  slug?: string;
   title: string;
   tool: string;
   category: string;
@@ -1249,10 +1250,17 @@ async function handleSavePrompt(e: Event) {
   const currentUid = auth.currentUser?.uid || currentAdminUser?.uid || '';
   const currentName = 'PromptsOne';
 
+  const promptSlug = title
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/[\s_-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || `prompt-${Date.now()}`;
+
   try {
     if (id) {
       await updateDoc(doc(db, 'prompts', id), {
-        title, tool, category, subcategory, status,
+        title, slug: promptSlug, tool, category, subcategory, status,
         image: primaryImage,
         images: finalImages,
         prompt: promptText, negative, tags, featured, trending,
@@ -1260,12 +1268,12 @@ async function handleSavePrompt(e: Event) {
         updatedAt: serverTimestamp()
       });
       const idx = allPrompts.findIndex(p => p.id === id);
-      if (idx !== -1) Object.assign(allPrompts[idx], { title, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending, creator: 'PromptsOne' });
+      if (idx !== -1) Object.assign(allPrompts[idx], { title, slug: promptSlug, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending, creator: 'PromptsOne' });
       showToast('Prompt updated!', 'success');
       try { logAdminAction('prompt_edit', id); } catch (_) {}
     } else {
       const docRef = await addDoc(collection(db, 'prompts'), {
-        title, tool, category, subcategory, status,
+        title, slug: promptSlug, tool, category, subcategory, status,
         image: primaryImage,
         images: finalImages,
         prompt: promptText, negative, tags, featured, trending,
@@ -1275,7 +1283,7 @@ async function handleSavePrompt(e: Event) {
         rankScore: 0,
         createdAt: serverTimestamp(), updatedAt: serverTimestamp()
       });
-      allPrompts.unshift({ id: docRef.id, title, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending,
+      allPrompts.unshift({ id: docRef.id, slug: promptSlug, title, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending,
         views: 0, likes: 0, downloads: 0, copyCount: 0, creator: currentName });
       showToast('Prompt created!', 'success');
       try { logAdminAction('prompt_create', docRef.id); } catch (_) {}

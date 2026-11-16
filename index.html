@@ -614,6 +614,40 @@
                   <div id="detail-carousel-thumbs" class="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
                     <!-- Populated dynamically by app.ts -->
                   </div>
+
+                  <!-- Quick Copy Action Buttons (Above the Fold) -->
+                  <div class="space-y-2 pt-1">
+                    <button onclick="copyFullCombinedPrompt()" class="w-full btn by px-4 py-3 rounded-2xl shadow-md flex items-center justify-center gap-2 font-bold text-sm transition transform active:scale-[0.98] cursor-pointer" title="Copy Main + Negative Prompt with facial identity instructions">
+                      <i data-lucide="copy-check" class="w-4 h-4"></i>
+                      <span>Copy Main + Negative Prompt</span>
+                    </button>
+                    <button onclick="copyCurrentDetailPrompt()" class="w-full btn bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition border border-slate-200/80 cursor-pointer" title="Copy Main Prompt Text Only">
+                      <i data-lucide="copy" class="w-3.5 h-3.5 text-slate-500"></i>
+                      <span>Copy Main Prompt Only</span>
+                    </button>
+                  </div>
+
+                  <!-- 3-Step Guide Box: How to Recreate This Look with Your Photo -->
+                  <div class="rounded-2xl p-4 bg-emerald-50/80 border border-emerald-200 shadow-sm space-y-2.5">
+                    <div class="flex items-center gap-2 text-emerald-900 font-extrabold text-xs">
+                      <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i>
+                      <span>How to Recreate This Look with Your Photo:</span>
+                    </div>
+                    <ul class="text-xs text-emerald-950 font-medium space-y-2 leading-relaxed">
+                      <li class="flex items-start gap-2">
+                        <span class="font-extrabold text-emerald-700 shrink-0">• Step 1:</span>
+                        <span>Click <strong class="text-emerald-900 font-bold">"Copy Main + Negative Prompt"</strong> above.</span>
+                      </li>
+                      <li class="flex items-start gap-2">
+                        <span class="font-extrabold text-emerald-700 shrink-0">• Step 2:</span>
+                        <span>Open <strong class="text-emerald-900 font-bold">Google Gemini</strong> or <strong class="text-emerald-900 font-bold">ChatGPT</strong> and upload your clear photo/selfie.</span>
+                      </li>
+                      <li class="flex items-start gap-2">
+                        <span class="font-extrabold text-emerald-700 shrink-0">• Step 3:</span>
+                        <span>Paste the copied prompt and hit send to generate your AI image!</span>
+                      </li>
+                    </ul>
+                  </div>
                 </div>
 
                 <!-- Right: Prompt Meta & Hero Details -->
