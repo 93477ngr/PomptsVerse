@@ -4907,7 +4907,7 @@ function copyAiAssistPrompt() {
 async function renderRelatedPromptsAsync(currentPrompt: PromptItem) {
   const container = document.getElementById('detail-related-prompts-grid');
   if (!container) return;
-  renderLoadingSkeleton(container, 3);
+  renderLoadingSkeleton(container, 6);
 
   try {
     // Fetch same-category approved prompts
@@ -4915,7 +4915,7 @@ async function renderRelatedPromptsAsync(currentPrompt: PromptItem) {
       collection(db, 'prompts'),
       where('status', '==', 'approved'),
       where('category', '==', currentPrompt.category),
-      limit(10)
+      limit(16)
     );
     const catSnap = await getDocs(catQ);
     let candidates = catSnap.docs
@@ -4923,13 +4923,13 @@ async function renderRelatedPromptsAsync(currentPrompt: PromptItem) {
       .filter(p => p.id !== currentPrompt.id);
 
     // Also fetch same-tool prompts if we need more candidates
-    if (candidates.length < 4) {
+    if (candidates.length < 6) {
       try {
         const toolQ = query(
           collection(db, 'prompts'),
           where('status', '==', 'approved'),
           where('tool', '==', currentPrompt.tool),
-          limit(6)
+          limit(12)
         );
         const toolSnap = await getDocs(toolQ);
         const toolCandidates = toolSnap.docs
@@ -4942,7 +4942,7 @@ async function renderRelatedPromptsAsync(currentPrompt: PromptItem) {
     // Extend with local cache if still thin
     const seenIds = new Set([currentPrompt.id, ...candidates.map(c => c.id)]);
     const cacheExtras = prompts.filter(p => !seenIds.has(p.id) && p.status === 'approved');
-    candidates = dedupePrompts([...candidates, ...cacheExtras]).slice(0, 20);
+    candidates = dedupePrompts([...candidates, ...cacheExtras]).slice(0, 30);
 
     // Score by multi-factor relevance
     const seasonalKeywords = getSeasonalKeywords(currentEventTheme);
@@ -4969,12 +4969,12 @@ async function renderRelatedPromptsAsync(currentPrompt: PromptItem) {
       return { ...p, _score: score };
     }).sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
 
-    const top3 = scored.slice(0, 3);
-    if (top3.length === 0) {
+    const topRelated = scored.slice(0, 12);
+    if (topRelated.length === 0) {
       renderEmptyState(container, 'No related prompts found', 'Explore other categories for inspiration');
       return;
     }
-    container.innerHTML = top3.map(p => createPromptCardHTML(p)).join('');
+    container.innerHTML = topRelated.map(p => createPromptCardHTML(p)).join('');
     if (typeof lucide !== 'undefined') lucide.createIcons();
 
   } catch (err) {
@@ -4998,12 +4998,12 @@ function renderRelatedPromptsFromCache(currentPrompt: PromptItem) {
     return { ...p, _score: score };
   }).sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
 
-  const top3 = scored.slice(0, 3);
-  if (top3.length === 0) {
+  const topRelated = scored.slice(0, 12);
+  if (topRelated.length === 0) {
     renderEmptyState(container, 'No related prompts found');
     return;
   }
-  container.innerHTML = top3.map(p => createPromptCardHTML(p)).join('');
+  container.innerHTML = topRelated.map(p => createPromptCardHTML(p)).join('');
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
@@ -5025,33 +5025,33 @@ function renderRecommendationSections(currentPrompt: PromptItem) {
     }
   };
 
-  // Trending Today — trending flag + full rank score
+  // Trending Today — trending flag + full rank score (Full Width 6 cards)
   const trending = allAvailable
     .filter(p => p.trending)
     .map(p => ({ ...p, _score: computeRankScore(p, '') }))
     .sort((a, b) => (b._score ?? 0) - (a._score ?? 0))
-    .slice(0, 3);
+    .slice(0, 6);
   const trendingItems = trending.length > 0 ? trending :
     allAvailable.map(p => ({ ...p, _score: computeRankScore(p, '') }))
-      .sort((a, b) => (b._score ?? 0) - (a._score ?? 0)).slice(0, 3);
+      .sort((a, b) => (b._score ?? 0) - (a._score ?? 0)).slice(0, 6);
   fillSection('rec-trending-today', trendingItems, 'No trending prompts yet');
 
-  // People Also Viewed — highest views
-  const byViews = [...allAvailable].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 3);
+  // People Also Viewed — highest views (Full Width 6 cards)
+  const byViews = [...allAvailable].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 6);
   fillSection('rec-people-viewed', byViews, 'No view data yet');
 
-  // Recently Added — by createdAt timestamp desc
+  // Recently Added — by createdAt timestamp desc (Full Width 6 cards)
   const byRecent = [...allAvailable]
     .sort((a, b) => ((b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)))
-    .slice(0, 3);
-  const recentItems = byRecent.length > 0 ? byRecent : [...allAvailable].slice(0, 3);
+    .slice(0, 6);
+  const recentItems = byRecent.length > 0 ? byRecent : [...allAvailable].slice(0, 6);
   fillSection('rec-recently-added', recentItems, 'No recent prompts');
 
-  // Recommended For You — full canonical ranking
+  // Recommended For You — full canonical ranking (Full Width 6 cards)
   const recommended = allAvailable
     .map(p => ({ ...p, _score: computeRankScore(p, '') }))
     .sort((a, b) => (b._score ?? 0) - (a._score ?? 0))
-    .slice(0, 3);
+    .slice(0, 6);
   fillSection('rec-recommended-for-you', recommended, 'No recommendations yet');
 
   if (typeof lucide !== 'undefined') lucide.createIcons();

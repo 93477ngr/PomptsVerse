@@ -887,68 +887,6 @@
               <!-- Populated by ads.ts -->
             </div>
 
-            <!-- RELATED PROMPTS SECTION -->
-            <div class="space-y-4 pt-2">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                  <div class="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
-                    <i data-lucide="sparkles" class="w-4 h-4"></i>
-                  </div>
-                  <div>
-                    <h3 class="text-lg font-bold text-slate-900">Related Prompts</h3>
-                    <p class="text-xs text-slate-500">Prompts with similar category, tags, and AI engine</p>
-                  </div>
-                </div>
-                <button onclick="navigateTo('search')" class="text-xs font-bold text-blue-600 hover:underline">Explore All</button>
-              </div>
-
-              <div id="detail-related-prompts-grid" class="columns-1 sm:columns-3 gap-4">
-                <!-- Dynamically populated -->
-              </div>
-            </div>
-
-            <!-- DYNAMIC SPONSORED CARD #2 — populated from Firestore -->
-            <div id="ad-detail-sponsored-2" class="ad-container" data-ad-placement="detail-native-2">
-              <!-- Populated by ads.ts -->
-            </div>
-
-            <!-- MORE RECOMMENDATION SECTIONS -->
-            <div class="space-y-8 pt-4">
-              
-              <!-- Section 1: Trending Today -->
-              <div class="space-y-3">
-                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <i data-lucide="flame" class="w-4 h-4 text-orange-500"></i> Trending Today
-                </h3>
-                <div id="rec-trending-today" class="grid grid-cols-1 sm:grid-cols-3 gap-4"></div>
-              </div>
-
-              <!-- Section 2: People Also Viewed -->
-              <div class="space-y-3">
-                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <i data-lucide="users" class="w-4 h-4 text-indigo-500"></i> People Also Viewed
-                </h3>
-                <div id="rec-people-viewed" class="grid grid-cols-1 sm:grid-cols-3 gap-4"></div>
-              </div>
-
-              <!-- Section 3: Recently Added -->
-              <div class="space-y-3">
-                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <i data-lucide="clock" class="w-4 h-4 text-emerald-500"></i> Recently Added
-                </h3>
-                <div id="rec-recently-added" class="grid grid-cols-1 sm:grid-cols-3 gap-4"></div>
-              </div>
-
-              <!-- Section 4: Recommended For You -->
-              <div class="space-y-3">
-                <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <i data-lucide="thumbs-up" class="w-4 h-4 text-blue-500"></i> Recommended For You
-                </h3>
-                <div id="rec-recommended-for-you" class="grid grid-cols-1 sm:grid-cols-3 gap-4"></div>
-              </div>
-
-            </div>
-
           </div>
 
           <!-- RIGHT 4-COLUMN SIDEBAR (DESKTOP) -->
@@ -1021,6 +959,74 @@
             </div>
 
           </aside>
+
+        </div>
+
+        <!-- FULL-WIDTH PROMPT INSPIRATION SECTIONS (Covers 100% of the page width) -->
+        <div class="space-y-12 pt-4">
+
+          <!-- RELATED PROMPTS SECTION (Full Width Grid) -->
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
+                  <i data-lucide="sparkles" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="text-xl font-bold text-slate-900">Related Prompts</h3>
+                  <p class="text-xs text-slate-500">Prompts with similar category, tags, and AI engine</p>
+                </div>
+              </div>
+              <button onclick="navigateTo('search')" class="text-xs font-bold text-blue-600 hover:underline">Explore All</button>
+            </div>
+
+            <!-- Full-width 6-Column Grid across 100% width -->
+            <div id="detail-related-prompts-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+
+          <!-- DYNAMIC SPONSORED CARD #2 — populated from Firestore -->
+          <div id="ad-detail-sponsored-2" class="ad-container" data-ad-placement="detail-native-2">
+            <!-- Populated by ads.ts -->
+          </div>
+
+          <!-- MORE RECOMMENDATION SECTIONS (Full Width Grids) -->
+          <div class="space-y-10">
+            <!-- Section 1: Trending Today -->
+            <div class="space-y-4">
+              <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="flame" class="w-5 h-5 text-orange-500"></i> Trending Today
+              </h3>
+              <div id="rec-trending-today" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5"></div>
+            </div>
+
+            <!-- Section 2: People Also Viewed -->
+            <div class="space-y-4">
+              <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="users" class="w-5 h-5 text-indigo-500"></i> People Also Viewed
+              </h3>
+              <div id="rec-people-viewed" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5"></div>
+            </div>
+
+            <!-- Section 3: Recently Added -->
+            <div class="space-y-4">
+              <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="clock" class="w-5 h-5 text-emerald-500"></i> Recently Added
+              </h3>
+              <div id="rec-recently-added" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5"></div>
+            </div>
+
+            <!-- Section 4: Recommended For You -->
+            <div class="space-y-4">
+              <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="thumbs-up" class="w-5 h-5 text-blue-500"></i> Recommended For You
+              </h3>
+              <div id="rec-recommended-for-you" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5"></div>
+            </div>
+          </div>
+
+        </div>
 
         </div>
 
