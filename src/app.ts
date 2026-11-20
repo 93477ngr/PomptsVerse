@@ -1585,7 +1585,7 @@ function renderGalleryFromCache() {
     .sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
 
   if (scored.length === 0) {
-    if (isInitialLoading && prompts.length === 0) {
+    if (prompts.length === 0) {
       renderLoadingSkeleton(grid, 12);
       return;
     }
@@ -2353,6 +2353,9 @@ function navigateTo(viewName: string, updateUrl = true) {
     loadBlogs();
   } else if (viewName === 'docs' || ['about', 'privacy', 'terms', 'cookies'].includes(viewName)) {
     loadDocs();
+  } else if (viewName === 'search') {
+    populateFormCategoryOptions();
+    triggerSearchFilter();
   }
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3668,7 +3671,7 @@ function triggerSearchFilter() {
   const grid = document.getElementById('search-results-grid');
   const countEl = document.getElementById('search-results-count');
 
-  if (isInitialLoading && prompts.length === 0) {
+  if (prompts.length === 0) {
     if (countEl) countEl.innerText = 'Loading AI prompts...';
     if (grid) renderLoadingSkeleton(grid, 12);
     return;
@@ -3701,7 +3704,11 @@ function triggerSearchFilter() {
     .sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
 
   if (countEl) {
-    countEl.innerText = `Showing ${scored.length} result${scored.length !== 1 ? 's' : ''}${queryStr ? ` for "${queryStr}"` : ''}`;
+    if (!queryStr && catVal === 'all' && toolVal === 'all') {
+      countEl.innerText = `Showing all ${scored.length} AI prompts`;
+    } else {
+      countEl.innerText = `Showing ${scored.length} result${scored.length !== 1 ? 's' : ''}${queryStr ? ` for "${queryStr}"` : ''}`;
+    }
   }
 
   if (scored.length === 0) {
@@ -3998,18 +4005,8 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
 
   set('detail-full-prompt', p.prompt);
   set('detail-char-count', `${p.prompt.length} chars`);
-  set('hero-detail-prompt', p.prompt);
-  set('hero-prompt-char-count', `${p.prompt.length} chars`);
 
-  // Reset prompt clamp states to collapsed (2 lines) and "See more" on load
-  const heroPromptEl = document.getElementById('hero-detail-prompt');
-  if (heroPromptEl) heroPromptEl.classList.add('line-clamp-2');
-  const heroToggleText = document.getElementById('hero-prompt-toggle-text');
-  if (heroToggleText) heroToggleText.textContent = 'See more';
-  const heroToggleIcon = document.getElementById('hero-prompt-toggle-icon');
-  if (heroToggleIcon) heroToggleIcon.setAttribute('data-lucide', 'chevron-down');
-  isHeroPromptExpanded = false;
-
+  // Reset single prompt clamp state to collapsed (2 lines) and "See more" on load
   const detailFullPromptEl = document.getElementById('detail-full-prompt');
   if (detailFullPromptEl) detailFullPromptEl.classList.add('line-clamp-2');
   const detailToggleText = document.getElementById('detail-prompt-toggle-text');
@@ -5303,23 +5300,9 @@ function attachWindowGlobalFunctions() {
     }
   };
 
-  // Toggle 2-line prompt expansion in Hero Card
+  // Toggle 2-line prompt expansion (single prompt container)
   w.toggleHeroPromptExpand = () => {
-    const el = document.getElementById('hero-detail-prompt');
-    const textEl = document.getElementById('hero-prompt-toggle-text');
-    const iconEl = document.getElementById('hero-prompt-toggle-icon');
-    if (!el || !textEl) return;
-    isHeroPromptExpanded = !isHeroPromptExpanded;
-    if (isHeroPromptExpanded) {
-      el.classList.remove('line-clamp-2');
-      textEl.textContent = 'Show less';
-      if (iconEl) iconEl.setAttribute('data-lucide', 'chevron-up');
-    } else {
-      el.classList.add('line-clamp-2');
-      textEl.textContent = 'See more';
-      if (iconEl) iconEl.setAttribute('data-lucide', 'chevron-down');
-    }
-    if ((window as any).lucide) (window as any).lucide.createIcons();
+    if (w.toggleDetailPromptExpand) w.toggleDetailPromptExpand();
   };
 
   // Toggle 2-line prompt expansion in Complete Prompt Container
@@ -5366,8 +5349,17 @@ function attachWindowGlobalFunctions() {
     let toolDisplayName = currentSelectedPrompt.tool || 'AI Tool';
 
     if (isChatGPT || isGemini) {
-      // ONLY the Main Prompt along with facial identity instruction (NO Negative Prompt!)
-      textToCopy = `${mainPrompt}\n\nKeep the exact facial features and identity of the person from the uploaded reference image.`;
+      // Combined Main Prompt + Negative Prompt (if available) + Facial Identity preservation instruction
+      const rawNeg = (currentSelectedPrompt.negative || (currentSelectedPrompt as any).negativePrompt || '').trim();
+      const hasNegative = rawNeg && !['none', 'none specified', 'n/a', 'no', 'null', 'undefined'].includes(rawNeg.toLowerCase());
+
+      let combinedText = `Prompt: ${mainPrompt}\n\n`;
+      if (hasNegative) {
+        combinedText += `Negative Prompt: ${rawNeg}\n\n`;
+      }
+      combinedText += `Keep the exact facial features and identity of the person from the uploaded reference image.`;
+
+      textToCopy = combinedText;
 
       if (isChatGPT) {
         toolDisplayName = 'ChatGPT';
