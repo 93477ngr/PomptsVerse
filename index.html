@@ -617,9 +617,9 @@
 
                   <!-- Quick Copy Action Buttons (Above the Fold) -->
                   <div class="space-y-2 pt-1">
-                    <button onclick="copyFullCombinedPrompt()" class="w-full btn by px-4 py-3 rounded-2xl shadow-md flex items-center justify-center gap-2 font-bold text-sm transition transform active:scale-[0.98] cursor-pointer" title="Copy Main + Negative Prompt with facial identity instructions">
+                    <button onclick="copyFullCombinedPrompt()" class="w-full btn by px-4 py-3 rounded-2xl shadow-md flex items-center justify-center gap-2 font-bold text-sm transition transform active:scale-[0.98] cursor-pointer" title="Copy Full Prompt + Negative with facial identity instructions">
                       <i data-lucide="copy-check" class="w-4 h-4"></i>
-                      <span>Copy Main + Negative Prompt</span>
+                      <span>Copy Full Prompt + Negative</span>
                     </button>
                     <button onclick="copyCurrentDetailPrompt()" class="w-full btn bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs py-2.5 rounded-xl flex items-center justify-center gap-1.5 transition border border-slate-200/80 cursor-pointer" title="Copy Main Prompt Text Only">
                       <i data-lucide="copy" class="w-3.5 h-3.5 text-slate-500"></i>
@@ -636,7 +636,7 @@
                     <ul class="text-xs text-emerald-950 font-medium space-y-2 leading-relaxed">
                       <li class="flex items-start gap-2">
                         <span class="font-extrabold text-emerald-700 shrink-0">• Step 1:</span>
-                        <span>Click <strong class="text-emerald-900 font-bold">"Copy Main + Negative Prompt"</strong> above.</span>
+                        <span>Click <strong class="text-emerald-900 font-bold">"Copy Full Prompt + Negative"</strong> above.</span>
                       </li>
                       <li class="flex items-start gap-2">
                         <span class="font-extrabold text-emerald-700 shrink-0">• Step 2:</span>
@@ -705,6 +705,26 @@
                     <div id="detail-tags-container" class="flex flex-wrap gap-1.5 pt-1">
                       <!-- Tag pills rendered by JS -->
                     </div>
+
+                    <!-- Prompt 2-Line Preview with See More Toggle -->
+                    <div class="rounded-2xl bg-slate-900 text-slate-100 p-4 border border-slate-800 shadow-inner space-y-2 relative">
+                      <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                          <i data-lucide="terminal" class="w-3.5 h-3.5 text-emerald-400"></i> AI Prompt Preview
+                        </span>
+                        <span id="hero-prompt-char-count" class="text-[10px] font-mono text-slate-400">0 chars</span>
+                      </div>
+                      <p id="hero-detail-prompt" class="font-mono text-xs sm:text-[13px] leading-relaxed text-slate-200 line-clamp-2 select-all whitespace-pre-wrap transition-all duration-300"></p>
+                      <div class="flex items-center justify-between pt-1 border-t border-slate-800/80">
+                        <button id="hero-prompt-toggle-btn" onclick="toggleHeroPromptExpand()" class="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center gap-1 py-0.5 transition cursor-pointer">
+                          <span id="hero-prompt-toggle-text">See more</span>
+                          <i id="hero-prompt-toggle-icon" data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="copyCurrentDetailPrompt()" class="text-[11px] font-bold text-slate-400 hover:text-white flex items-center gap-1 transition cursor-pointer" title="Copy Main Prompt">
+                          <i data-lucide="copy" class="w-3 h-3"></i> Copy
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
                   <!-- Main Hero Action Buttons -->
@@ -729,13 +749,13 @@
                     </button>
                     <!-- AI Generator Deep-Link Buttons -->
                     <div class="col-span-2 sm:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                      <button id="detail-generate-chatgpt-btn" onclick="generateInAITool('chatgpt')" class="btn bg-[#10a37f] hover:bg-[#0e8e6e] text-white py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 shadow-sm transition font-extrabold text-xs cursor-pointer active:scale-95" title="Generate in ChatGPT (Copies Main Prompt + facial identity instructions)">
+                      <button id="detail-generate-chatgpt-btn" onclick="generateInAITool('chatgpt')" class="btn bg-[#10a37f] hover:bg-[#0e8e6e] text-white py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 shadow-sm transition font-extrabold text-xs cursor-pointer active:scale-95" title="Try in ChatGPT (Copies Main Prompt + facial identity instructions)">
                         <svg class="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24"><path d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zm-1.44-9.97a4.484 4.484 0 0 1 2.34-1.974V12.02a.786.786 0 0 0 .388.677l5.839 3.37-2.02 1.168a.088.088 0 0 1-.073.008l-4.842-2.796A4.504 4.504 0 0 1 2.16 8.334zm16.597 3.855l-5.833-3.368 2.019-1.169a.088.088 0 0 1 .073-.008l4.842 2.796a4.484 4.484 0 0 1-.676 8.105v-5.679a.79.79 0 0 0-.425-.677zm2.463-3.197l-.142-.086-4.783-2.758a.771.771 0 0 0-.78 0l-5.843 3.369V7.185a.08.08 0 0 1 .033-.062L14.26 4.05a4.5 4.5 0 0 1 6.14 1.646 4.474 4.474 0 0 1 .82 3.295zM9.54 13.087l2.46-1.42 2.46 1.42v2.84l-2.46 1.42-2.46-1.42v-2.84z"/></svg>
-                        <span>Generate in ChatGPT</span>
+                        <span>Try in ChatGPT</span>
                       </button>
-                      <button id="detail-generate-gemini-btn" onclick="generateInAITool('gemini')" class="btn bg-[#1a73e8] hover:bg-[#1557b0] text-white py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 shadow-sm transition font-extrabold text-xs cursor-pointer active:scale-95" title="Generate in Gemini (Copies Main Prompt + facial identity instructions)">
+                      <button id="detail-generate-gemini-btn" onclick="generateInAITool('gemini')" class="btn bg-[#1a73e8] hover:bg-[#1557b0] text-white py-2.5 px-3 rounded-xl flex items-center justify-center gap-2 shadow-sm transition font-extrabold text-xs cursor-pointer active:scale-95" title="Try in Gemini (Copies Main Prompt + facial identity instructions)">
                         <svg class="w-4 h-4 fill-current shrink-0" viewBox="0 0 24 24"><path d="M12 0C12 6.627 6.627 12 0 12c6.627 0 12 5.373 12 12 0-6.627 5.373-12 12-12-6.627 0-12-5.373-12-12z"/></svg>
-                        <span>Generate in Gemini</span>
+                        <span>Try in Gemini</span>
                       </button>
                     </div>
 
@@ -752,7 +772,7 @@
 
             <!-- COMPLETE PROMPT CODE CONTAINER -->
             <div class="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-card space-y-4">
-              <div class="flex items-center justify-between">
+              <div class="flex items-center justify-between flex-wrap gap-2">
                 <div class="flex items-center gap-2">
                   <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
                     <i data-lucide="terminal" class="w-4 h-4"></i>
@@ -763,17 +783,35 @@
                   </div>
                 </div>
 
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
                   <span id="detail-char-count" class="text-xs font-mono text-slate-400 hidden sm:inline">0 chars</span>
-                  <button onclick="copyCurrentDetailPrompt()" class="px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-600 font-bold text-xs rounded-xl flex items-center gap-1.5 transition">
-                    <i data-lucide="copy" class="w-3.5 h-3.5"></i> One-Click Copy
+                  <button onclick="copyFullCombinedPrompt()" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs rounded-xl flex items-center gap-1.5 transition border border-emerald-200 cursor-pointer" title="Copy Full Prompt + Negative">
+                    <i data-lucide="copy-check" class="w-3.5 h-3.5"></i> Copy Full Prompt + Negative
                   </button>
                 </div>
               </div>
 
-              <!-- Prompt Box -->
-              <div id="detail-full-prompt" class="p-5 rounded-2xl bg-slate-950 text-slate-100 font-mono text-xs sm:text-sm leading-relaxed border border-slate-800 shadow-inner select-all relative overflow-x-auto whitespace-pre-wrap">
-                <!-- Full Prompt Text -->
+              <!-- Prompt Box with 2-line clamp + See More -->
+              <div class="space-y-2">
+                <div id="detail-full-prompt" class="p-5 rounded-2xl bg-slate-950 text-slate-100 font-mono text-xs sm:text-sm leading-relaxed border border-slate-800 shadow-inner select-all relative overflow-x-auto whitespace-pre-wrap line-clamp-2 transition-all duration-300">
+                  <!-- Full Prompt Text -->
+                </div>
+                <div class="flex items-center justify-between pt-1 flex-wrap gap-2">
+                  <button id="detail-prompt-toggle-btn" onclick="toggleDetailPromptExpand()" class="text-xs font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 py-1 px-3 rounded-lg bg-emerald-50 hover:bg-emerald-100 transition cursor-pointer">
+                    <span id="detail-prompt-toggle-text">See more</span>
+                    <i id="detail-prompt-toggle-icon" data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <div class="flex items-center gap-2">
+                    <button onclick="generateInAITool('chatgpt')" class="text-xs font-bold text-[#10a37f] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 px-2.5 py-1 rounded-lg flex items-center gap-1 transition cursor-pointer" title="Try in ChatGPT">
+                      <svg class="w-3 h-3 fill-current shrink-0" viewBox="0 0 24 24"><path d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 4.981 4.18a5.985 5.985 0 0 0-3.998 2.9 6.046 6.046 0 0 0 .743 7.097 5.98 5.98 0 0 0 .51 4.911 6.051 6.051 0 0 0 6.515 2.9A5.985 5.985 0 0 0 13.26 24a6.056 6.056 0 0 0 5.772-4.206 5.99 5.99 0 0 0 3.997-2.9 6.056 6.056 0 0 0-.747-7.073zM13.26 22.43a4.476 4.476 0 0 1-2.876-1.04l.141-.081 4.779-2.758a.795.795 0 0 0 .392-.681v-6.737l2.02 1.168a.071.071 0 0 1 .038.052v5.583a4.504 4.504 0 0 1-4.494 4.494zM3.6 18.304a4.47 4.47 0 0 1-.535-3.014l.142.085 4.783 2.759a.771.771 0 0 0 .78 0l5.843-3.369v2.332a.08.08 0 0 1-.033.062L9.74 19.95a4.5 4.5 0 0 1-6.14-1.646zm-1.44-9.97a4.484 4.484 0 0 1 2.34-1.974V12.02a.786.786 0 0 0 .388.677l5.839 3.37-2.02 1.168a.088.088 0 0 1-.073.008l-4.842-2.796A4.504 4.504 0 0 1 2.16 8.334zm16.597 3.855l-5.833-3.368 2.019-1.169a.088.088 0 0 1 .073-.008l4.842 2.796a4.484 4.484 0 0 1-.676 8.105v-5.679a.79.79 0 0 0-.425-.677zm2.463-3.197l-.142-.086-4.783-2.758a.771.771 0 0 0-.78 0l-5.843 3.369V7.185a.08.08 0 0 1 .033-.062L14.26 4.05a4.5 4.5 0 0 1 6.14 1.646 4.474 4.474 0 0 1 .82 3.295zM9.54 13.087l2.46-1.42 2.46 1.42v2.84l-2.46 1.42-2.46-1.42v-2.84z"/></svg>
+                      Try in ChatGPT
+                    </button>
+                    <button onclick="generateInAITool('gemini')" class="text-xs font-bold text-[#1a73e8] bg-blue-50 hover:bg-blue-100 border border-blue-200/80 px-2.5 py-1 rounded-lg flex items-center gap-1 transition cursor-pointer" title="Try in Gemini">
+                      <svg class="w-3 h-3 fill-current shrink-0" viewBox="0 0 24 24"><path d="M12 0C12 6.627 6.627 12 0 12c6.627 0 12 5.373 12 12 0-6.627 5.373-12 12-12-6.627 0-12-5.373-12-12z"/></svg>
+                      Try in Gemini
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 

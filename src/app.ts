@@ -171,6 +171,8 @@ let currentSubcategoryFilter: string | null = null;
 let bookmarks: string[] = [];
 let userLikes: string[] = [];
 let currentSelectedPrompt: PromptItem | null = null;
+let isHeroPromptExpanded = false;
+let isDetailPromptExpanded = false;
 let activeView = 'home';
 let currentUser: User | null = null;
 let currentUserRole: 'admin' | 'user' = 'user';
@@ -3996,6 +3998,26 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
 
   set('detail-full-prompt', p.prompt);
   set('detail-char-count', `${p.prompt.length} chars`);
+  set('hero-detail-prompt', p.prompt);
+  set('hero-prompt-char-count', `${p.prompt.length} chars`);
+
+  // Reset prompt clamp states to collapsed (2 lines) and "See more" on load
+  const heroPromptEl = document.getElementById('hero-detail-prompt');
+  if (heroPromptEl) heroPromptEl.classList.add('line-clamp-2');
+  const heroToggleText = document.getElementById('hero-prompt-toggle-text');
+  if (heroToggleText) heroToggleText.textContent = 'See more';
+  const heroToggleIcon = document.getElementById('hero-prompt-toggle-icon');
+  if (heroToggleIcon) heroToggleIcon.setAttribute('data-lucide', 'chevron-down');
+  isHeroPromptExpanded = false;
+
+  const detailFullPromptEl = document.getElementById('detail-full-prompt');
+  if (detailFullPromptEl) detailFullPromptEl.classList.add('line-clamp-2');
+  const detailToggleText = document.getElementById('detail-prompt-toggle-text');
+  if (detailToggleText) detailToggleText.textContent = 'See more';
+  const detailToggleIcon = document.getElementById('detail-prompt-toggle-icon');
+  if (detailToggleIcon) detailToggleIcon.setAttribute('data-lucide', 'chevron-down');
+  isDetailPromptExpanded = false;
+
   set('detail-negative-text', p.negative || 'blurry, distorted facial features, low resolution, bad anatomy, cropped limbs, text watermark, draft quality, overexposed noise');
 
   // Output samples — render all available image variations with full uncropped fit
@@ -5268,7 +5290,7 @@ function attachWindowGlobalFunctions() {
     }
     updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), { copyCount: increment(1) }).catch(() => {});
     incrementCopiedTodayCounter();
-    showToast('Full Prompt Copied!');
+    showToast('Full Prompt + Negative Copied!');
   };
 
   // Copy full prompt from detail page — also increments copyCount and copiedToday
@@ -5279,6 +5301,44 @@ function attachWindowGlobalFunctions() {
       incrementCopiedTodayCounter();
       showToast('Prompt copied to clipboard!');
     }
+  };
+
+  // Toggle 2-line prompt expansion in Hero Card
+  w.toggleHeroPromptExpand = () => {
+    const el = document.getElementById('hero-detail-prompt');
+    const textEl = document.getElementById('hero-prompt-toggle-text');
+    const iconEl = document.getElementById('hero-prompt-toggle-icon');
+    if (!el || !textEl) return;
+    isHeroPromptExpanded = !isHeroPromptExpanded;
+    if (isHeroPromptExpanded) {
+      el.classList.remove('line-clamp-2');
+      textEl.textContent = 'Show less';
+      if (iconEl) iconEl.setAttribute('data-lucide', 'chevron-up');
+    } else {
+      el.classList.add('line-clamp-2');
+      textEl.textContent = 'See more';
+      if (iconEl) iconEl.setAttribute('data-lucide', 'chevron-down');
+    }
+    if ((window as any).lucide) (window as any).lucide.createIcons();
+  };
+
+  // Toggle 2-line prompt expansion in Complete Prompt Container
+  w.toggleDetailPromptExpand = () => {
+    const el = document.getElementById('detail-full-prompt');
+    const textEl = document.getElementById('detail-prompt-toggle-text');
+    const iconEl = document.getElementById('detail-prompt-toggle-icon');
+    if (!el || !textEl) return;
+    isDetailPromptExpanded = !isDetailPromptExpanded;
+    if (isDetailPromptExpanded) {
+      el.classList.remove('line-clamp-2');
+      textEl.textContent = 'Show less';
+      if (iconEl) iconEl.setAttribute('data-lucide', 'chevron-up');
+    } else {
+      el.classList.add('line-clamp-2');
+      textEl.textContent = 'See more';
+      if (iconEl) iconEl.setAttribute('data-lucide', 'chevron-down');
+    }
+    if ((window as any).lucide) (window as any).lucide.createIcons();
   };
 
   w.shareCurrentDetailPrompt = () => {
@@ -5355,6 +5415,9 @@ function attachWindowGlobalFunctions() {
     localStorage.setItem('promptsone_last_path', returnPath);
     window.open(url, '_blank');
   };
+
+  w.tryChatGPT = () => w.generateInAITool('chatgpt');
+  w.tryGemini = () => w.generateInAITool('gemini');
 }
 
 // Attach immediately on module load so inline onclick handlers work before DOMContentLoaded
