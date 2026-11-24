@@ -2,13 +2,19 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://promptsone.com/</loc>
-    <lastmod>2026-11-08</lastmod>
+    <lastmod>2026-11-20</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/search</loc>
+    <lastmod>2026-11-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/trending</loc>
-    <lastmod>2026-11-08</lastmod>
+    <lastmod>2026-11-20</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
@@ -62,32 +68,44 @@
   </url>
   <url>
     <loc>https://promptsone.com/boys-prompts</loc>
-    <lastmod>2026-11-08</lastmod>
+    <lastmod>2026-11-20</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://promptsone.com/anime</loc>
-    <lastmod>2026-11-08</lastmod>
+    <lastmod>2026-11-20</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://promptsone.com/couple-prompts</loc>
-    <lastmod>2026-11-08</lastmod>
+    <lastmod>2026-11-20</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://promptsone.com/festivals</loc>
-    <lastmod>2026-11-08</lastmod>
+    <lastmod>2026-11-20</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
     <loc>https://promptsone.com/girls-prompts</loc>
-    <lastmod>2026-11-08</lastmod>
+    <lastmod>2026-11-20</lastmod>
     <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/chatgpt</loc>
+    <lastmod>2026-11-20</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/gemini</loc>
+    <lastmod>2026-11-20</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
@@ -121,6 +139,12 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/blue-elegance-anime</loc>
+    <lastmod>2026-11-20</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/solo-close-up-still</loc>
     <lastmod>2026-11-16</lastmod>
     <changefreq>weekly</changefreq>
@@ -141,6 +165,12 @@
   <url>
     <loc>https://promptsone.com/prompt/golden-hour-street-style-couple-photography</loc>
     <lastmod>2026-11-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/festive-glow-anime</loc>
+    <lastmod>2026-11-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -170,6 +200,12 @@
   </url>
   <url>
     <loc>https://promptsone.com/prompt/golden-portrait</loc>
+    <lastmod>2026-11-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/golden-romance-anime</loc>
     <lastmod>2026-11-16</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
@@ -205,8 +241,20 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/burgundy-aura-anime</loc>
+    <lastmod>2026-11-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/winter-reunion-anime</loc>
     <lastmod>2026-11-13</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/trainjourney-anime</loc>
+    <lastmod>2026-11-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -241,6 +289,12 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/moonlit-romance-anime</loc>
+    <lastmod>2026-11-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/golden-glow-diwali</loc>
     <lastmod>2026-11-13</lastmod>
     <changefreq>weekly</changefreq>
@@ -255,6 +309,12 @@
   <url>
     <loc>https://promptsone.com/prompt/romantic-indian-couple-watercolor-pencil-sketch</loc>
     <lastmod>2026-11-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/walk-together-anime</loc>
+    <lastmod>2026-11-20</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -303,6 +363,24 @@
   <url>
     <loc>https://promptsone.com/prompt/eternal-embrace-couple</loc>
     <lastmod>2026-11-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/sunset-love-anime</loc>
+    <lastmod>2026-11-20</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/forever-glance-anime</loc>
+    <lastmod>2026-11-22</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/romantic-embrace-anime</loc>
+    <lastmod>2026-11-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -403,6 +481,12 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/playful-comfort-anime</loc>
+    <lastmod>2026-11-22</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/sunset-romance</loc>
     <lastmod>2026-11-16</lastmod>
     <changefreq>weekly</changefreq>
@@ -457,6 +541,12 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/forever-together-anime</loc>
+    <lastmod>2026-11-22</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/travel-diary-solo</loc>
     <lastmod>2026-11-16</lastmod>
     <changefreq>weekly</changefreq>
@@ -487,6 +577,12 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/daisy-dreams-anime</loc>
+    <lastmod>2026-11-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/golden-memories</loc>
     <lastmod>2026-11-16</lastmod>
     <changefreq>weekly</changefreq>
@@ -499,8 +595,20 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/silent-comfort-anime</loc>
+    <lastmod>2026-11-20</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/solo-photo-4</loc>
     <lastmod>2026-11-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/moonlight-moments-anime</loc>
+    <lastmod>2026-11-19</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -541,6 +649,12 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/urban-charm-anime</loc>
+    <lastmod>2026-11-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/golden-grace-anime</loc>
     <lastmod>2026-11-16</lastmod>
     <changefreq>weekly</changefreq>
@@ -559,8 +673,8 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://promptsone.com/prompt/golden-lovestreet-walk-anime</loc>
-    <lastmod>2026-11-14</lastmod>
+    <loc>https://promptsone.com/prompt/golden-love-anime</loc>
+    <lastmod>2026-11-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -597,6 +711,12 @@
   <url>
     <loc>https://promptsone.com/prompt/romantic-cottagecore</loc>
     <lastmod>2026-11-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/silent-tears-anime</loc>
+    <lastmod>2026-11-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -697,6 +817,18 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/purple-eclipse-anime</loc>
+    <lastmod>2026-11-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/sunrise-serenity-anime</loc>
+    <lastmod>2026-11-22</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/couple-promt</loc>
     <lastmod>2026-11-08</lastmod>
     <changefreq>weekly</changefreq>
@@ -711,6 +843,12 @@
   <url>
     <loc>https://promptsone.com/prompt/solo-still-2</loc>
     <lastmod>2026-11-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/divine-togetherness-anime</loc>
+    <lastmod>2026-11-23</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -823,8 +961,20 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/mirror-romance-anime</loc>
+    <lastmod>2026-11-22</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/photography-still</loc>
     <lastmod>2026-11-15</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/midnight-aura-anime</loc>
+    <lastmod>2026-11-17</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -847,6 +997,18 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/rainy-romance-anime</loc>
+    <lastmod>2026-11-17</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/mangalsutra-moment-anime</loc>
+    <lastmod>2026-11-22</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/jasmine-romance-couple</loc>
     <lastmod>2026-11-16</lastmod>
     <changefreq>weekly</changefreq>
@@ -855,6 +1017,18 @@
   <url>
     <loc>https://promptsone.com/prompt/lovelly-wallpepar</loc>
     <lastmod>2026-11-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/tender-love-anime</loc>
+    <lastmod>2026-11-19</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/sunset-souls-anime</loc>
+    <lastmod>2026-11-18</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>
@@ -885,6 +1059,12 @@
   <url>
     <loc>https://promptsone.com/prompt/couples-wallpepar</loc>
     <lastmod>2026-11-16</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/sunny-walk-anime</loc>
+    <lastmod>2026-11-20</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
   </url>

@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Free AI Prompts &amp; Reference Images for ChatGPT, Gemini &amp; More – PromptsOne</title>
+  <title>Free AI Prompts &amp; Image Ideas | PromptsOne</title>
   
-  <meta name="description" content="Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini &amp; more." />
-  <meta name="keywords" content="prompts, ai prompts, promptsone, free ai prompts, reference images, midjourney prompts, chatgpt prompts, flux prompts, prompt engineering, generative ai, gemini prompts, claude prompts, sora prompts" />
+  <meta name="description" content="Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create." />
+  <meta name="keywords" content="prompts, ai prompts, promptsone, free ai prompts, reference images, midjourney prompts, chatgpt prompts, flux prompts, prompt engineering, generative ai, gemini prompts, claude prompts, couple prompts, anime prompts" />
   <meta name="author" content="PromptsOne" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <link id="canonical-url" rel="canonical" href="https://promptsone.com/" />
@@ -14,8 +14,8 @@
   <!-- Open Graph / Facebook / WhatsApp -->
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://promptsone.com/" />
-  <meta property="og:title" content="Free AI Prompts &amp; Reference Images for ChatGPT, Gemini &amp; More – PromptsOne" />
-  <meta property="og:description" content="Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini &amp; more." />
+  <meta property="og:title" content="Free AI Prompts &amp; Image Ideas | PromptsOne" />
+  <meta property="og:description" content="Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create." />
   <meta property="og:image" content="https://promptsone.com/logo.png" />
   <meta property="og:image:secure_url" content="https://promptsone.com/logo.png" />
   <meta property="og:image:type" content="image/png" />
@@ -28,8 +28,8 @@
   <!-- Twitter / X -->
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:url" content="https://promptsone.com/" />
-  <meta name="twitter:title" content="Free AI Prompts &amp; Reference Images for ChatGPT, Gemini &amp; More – PromptsOne" />
-  <meta name="twitter:description" content="Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini &amp; more." />
+  <meta name="twitter:title" content="Free AI Prompts &amp; Image Ideas | PromptsOne" />
+  <meta name="twitter:description" content="Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create." />
   <meta name="twitter:image" content="https://promptsone.com/logo.png" />
   
   <!-- Schema.org Structured Data (JSON-LD) -->
@@ -38,11 +38,33 @@
     "@context": "https://schema.org",
     "@graph": [
       {
+        "@type": "Organization",
+        "@id": "https://promptsone.com/#organization",
+        "name": "PromptsOne",
+        "url": "https://promptsone.com/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://promptsone.com/logo.png",
+          "width": 800,
+          "height": 800
+        },
+        "description": "Free AI Prompt Discovery, AI Image Prompts, Reference Images, Prompt Collections and AI Creativity Platform.",
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "contactType": "Customer Support",
+          "email": "support@promptsone.com",
+          "availableLanguage": "English"
+        }
+      },
+      {
         "@type": "WebSite",
         "@id": "https://promptsone.com/#website",
         "url": "https://promptsone.com/",
         "name": "PromptsOne",
-        "description": "Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini & more.",
+        "publisher": {
+          "@id": "https://promptsone.com/#organization"
+        },
+        "description": "Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create.",
         "potentialAction": {
           "@type": "SearchAction",
           "target": {
@@ -59,7 +81,7 @@
         "url": "https://promptsone.com/",
         "applicationCategory": "DesignApplication",
         "operatingSystem": "All",
-        "description": "Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini & more.",
+        "description": "Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create.",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -215,7 +237,7 @@
     <div class="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
       
       <!-- Brand Logo -->
-      <div class="flex items-center gap-3 cursor-pointer group" onclick="navigateTo('home')">
+      <a href="/" class="flex items-center gap-3 cursor-pointer group" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('home');}">
         <div id="site-logo-container" class="w-10 h-10 flex items-center justify-center transition duration-300 group-hover:scale-105">
           <img id="site-logo-img" src="/logo.png" class="w-10 h-10 object-contain rounded-xl shadow-xs" alt="PromptsOne Logo" width="40" height="40" fetchpriority="high" />
         </div>
@@ -226,35 +248,35 @@
           </div>
           <p id="site-brand-tagline" class="text-[11px] text-[#5a7260] hidden sm:block -mt-1 font-semibold">Google for AI Prompts</p>
         </div>
-      </div>
+      </a>
 
       <!-- Navigation Links with Magnetic Underline -->
       <nav class="hidden lg:flex items-center gap-1 text-sm font-medium">
-        <button onclick="navigateTo('home')" id="nav-home" class="nav-btn px-3.5 py-2 rounded-lg bg-blue-50 text-blue-600 font-semibold flex items-center gap-2 transition">
+        <a href="/" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('home');}" id="nav-home" class="nav-btn px-3.5 py-2 rounded-lg bg-blue-50 text-blue-600 font-semibold flex items-center gap-2 transition">
           <i data-lucide="home" class="w-4 h-4"></i> Home
-        </button>
-        <button onclick="navigateTo('search')" id="nav-search" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
+        </a>
+        <a href="/search" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('search');}" id="nav-search" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
           <i data-lucide="search" class="w-4 h-4"></i> Search
-        </button>
+        </a>
         <button onclick="scrollToSection('categories-section')" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
           <i data-lucide="layout-grid" class="w-4 h-4"></i> Categories
         </button>
-        <button onclick="navigateToTrending()" id="nav-trending" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition relative">
+        <a href="/trending" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateToTrending();}" id="nav-trending" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition relative">
           <i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i> Trending
           <span class="absolute -top-1 -right-1 flex h-2.5 w-2.5">
             <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
             <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>
           </span>
-        </button>
-        <button onclick="navigateTo('collections')" id="nav-collections" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
+        </a>
+        <a href="/collections" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('collections');}" id="nav-collections" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
           <i data-lucide="layers" class="w-4 h-4"></i> Collections
-        </button>
-        <button onclick="navigateTo('blog')" id="nav-blog" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
+        </a>
+        <a href="/blog" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('blog');}" id="nav-blog" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
           <i data-lucide="book-open" class="w-4 h-4"></i> Blog
-        </button>
-        <button onclick="navigateTo('contact')" id="nav-contact" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
+        </a>
+        <a href="/contact" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('contact');}" id="nav-contact" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
           <i data-lucide="mail" class="w-4 h-4"></i> Contact
-        </button>
+        </a>
       </nav>
 
       <!-- Right Actions & Controls -->
@@ -317,10 +339,10 @@
       <section id="categories-section" class="py-5 border-b border-slate-200/80 bg-white">
         <div class="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
           <div class="flex items-center justify-between mb-2.5">
-            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Popular Categories</h3>
-            <button onclick="navigateTo('search')" class="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Popular Categories</span>
+            <a href="/search" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('search');}" class="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1">
               View All Categories <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
-            </button>
+            </a>
           </div>
 
           <!-- Horizontal Scroll Container -->
@@ -346,7 +368,7 @@
             
             <!-- Left: Title & Subtitle -->
             <div class="shrink-0">
-              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Prompt Inspiration Gallery</h1>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Free AI Prompts &amp; Image Inspiration Gallery</h1>
               <p class="text-xs text-slate-500 mt-0.5 font-medium">Explore, copy, and create with community-shared AI prompts</p>
             </div>
 
@@ -475,7 +497,7 @@
         
         <!-- Search Page Header -->
         <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-card space-y-4">
-          <h1 class="text-2xl font-bold text-slate-900">Advanced Prompt Search Engine</h1>
+          <h2 class="text-2xl font-bold text-slate-900">Advanced Prompt Search Engine</h2>
           
           <div class="flex flex-col md:flex-row items-center gap-3">
             <div class="relative flex-grow w-full">
@@ -530,7 +552,7 @@
     <div id="view-collections" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
       <div class="space-y-6">
         <div>
-          <h1 class="text-2xl font-bold text-slate-900">Curated Prompt Collections</h1>
+          <h2 class="text-2xl font-bold text-slate-900">Curated Prompt Collections</h2>
           <p class="text-sm text-slate-500">Hand-crafted prompt bundles for designers, marketers, and developers</p>
         </div>
 
@@ -557,17 +579,17 @@
 
         <!-- Top Breadcrumbs & Back Bar -->
         <div class="flex items-center justify-between py-2 border-b border-[#dde8df] text-xs text-[#5a7260] font-medium">
-          <div class="flex items-center gap-2 overflow-x-auto">
-            <button onclick="navigateTo('home')" class="hover:text-[#2d8a45] transition flex items-center gap-1 font-bold">
+          <nav aria-label="Breadcrumb" class="flex items-center gap-2 overflow-x-auto">
+            <a href="/" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('home');}" class="hover:text-[#2d8a45] transition flex items-center gap-1 font-bold">
               <i data-lucide="home" class="w-3.5 h-3.5 text-[#2d8a45]"></i> Home
-            </button>
+            </a>
             <i data-lucide="chevron-right" class="w-3 h-3 text-[#9ab09e]"></i>
-            <button onclick="navigateTo('search')" class="hover:text-[#2d8a45] transition font-semibold">Prompts</button>
+            <a href="/search" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('search');}" class="hover:text-[#2d8a45] transition font-semibold">Prompts</a>
             <i data-lucide="chevron-right" class="w-3 h-3 text-[#9ab09e]"></i>
-            <span id="detail-breadcrumb-category" class="font-semibold text-[#1a2e1e]">Category</span>
+            <a id="detail-breadcrumb-category" href="/search" class="hover:text-[#2d8a45] hover:underline transition font-semibold text-[#1a2e1e]">Category</a>
             <i data-lucide="chevron-right" class="w-3 h-3 text-[#9ab09e]"></i>
-            <span id="detail-breadcrumb-title" class="font-semibold text-[#1a2e1e] truncate max-w-[200px]">Prompt Title</span>
-          </div>
+            <span id="detail-breadcrumb-title" aria-current="page" class="font-semibold text-[#1a2e1e] truncate max-w-[200px]">Prompt Title</span>
+          </nav>
 
           <button onclick="goBackFromPrompt()" class="btn by flex items-center gap-1.5 shadow-sm transition px-4 py-2" title="Go Back">
             <i data-lucide="arrow-left" class="w-4 h-4"></i> Back
@@ -667,7 +689,7 @@
                     </div>
 
                     <!-- Title -->
-                    <h1 id="detail-title" class="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight">Prompt Title</h1>
+                    <h2 id="detail-title" class="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight">Prompt Title</h2>
 
                     <!-- Creator & Date Bar -->
                     <div class="flex items-center justify-between pt-2 pb-3 border-b border-slate-100">
@@ -758,7 +780,7 @@
                     <i data-lucide="terminal" class="w-4 h-4"></i>
                   </div>
                   <div>
-                    <h3 class="text-base font-bold text-slate-900">Complete AI Prompt</h3>
+                    <h2 class="text-base font-bold text-slate-900">Complete AI Prompt</h2>
                     <p class="text-xs text-slate-500">Ready-to-use prompt with identity preservation instruction</p>
                   </div>
                 </div>
@@ -810,7 +832,7 @@
                 <div class="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
                   <i data-lucide="minus-circle" class="w-4 h-4"></i>
                 </div>
-                <h3 class="text-sm font-bold text-slate-900">Negative Prompt (What to Exclude)</h3>
+                <h2 class="text-sm font-bold text-slate-900">Negative Prompt (What to Exclude)</h2>
               </div>
               <div id="detail-negative-text" class="p-4 rounded-2xl bg-rose-50/50 border border-rose-100 text-xs font-mono text-rose-900 leading-relaxed">
                 blurry, low quality, distorted anatomy, extra limbs, watermark, text logo
@@ -826,7 +848,7 @@
                   <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
                     <i data-lucide="lightbulb" class="w-4 h-4"></i>
                   </div>
-                  <h3 class="text-base font-bold text-slate-900">Prompt Engineering Tips</h3>
+                  <h2 class="text-base font-bold text-slate-900">Prompt Engineering Tips</h2>
                 </div>
                 <ul id="detail-tips-list" class="space-y-2.5 text-xs text-slate-600 leading-relaxed font-medium">
                   <!-- Populated by JS -->
@@ -839,7 +861,7 @@
                   <div class="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
                     <i data-lucide="sliders" class="w-4 h-4"></i>
                   </div>
-                  <h3 class="text-base font-bold text-slate-900">Recommended AI Settings</h3>
+                  <h2 class="text-base font-bold text-slate-900">Recommended AI Settings</h2>
                 </div>
                 <div class="grid grid-cols-2 gap-3 text-xs">
                   <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
@@ -871,7 +893,7 @@
                     <i data-lucide="image" class="w-4 h-4"></i>
                   </div>
                   <div>
-                    <h3 class="text-base font-bold text-slate-900">Output Examples</h3>
+                    <h2 class="text-base font-bold text-slate-900">Output Examples</h2>
                     <p class="text-xs text-slate-500">Real variations produced using this exact prompt</p>
                   </div>
                 </div>
@@ -895,9 +917,9 @@
             <!-- Widget 1: Trending Categories -->
             <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-card space-y-3">
               <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <i data-lucide="layout-grid" class="w-4 h-4 text-blue-600"></i> Trending Categories
-                </h3>
+                </h2>
                 <span class="text-xs font-semibold text-blue-600 cursor-pointer" onclick="scrollToSection('categories-section')">View All</span>
               </div>
               <div id="sidebar-trending-categories" class="space-y-1.5">
@@ -908,9 +930,9 @@
             <!-- Widget 2: Popular AI Tools -->
             <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-card space-y-3">
               <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <i data-lucide="cpu" class="w-4 h-4 text-indigo-600"></i> Popular AI Tools
-                </h3>
+                </h2>
               </div>
               <div id="sidebar-popular-tools" class="space-y-1.5">
                 <!-- Populated via JS -->
@@ -920,9 +942,9 @@
             <!-- Widget 3: Top Prompt Creators -->
             <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-card space-y-3">
               <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <i data-lucide="award" class="w-4 h-4 text-amber-500"></i> Top Prompt Creators
-                </h3>
+                </h2>
               </div>
               <div id="sidebar-top-creators" class="space-y-2.5">
                 <!-- Populated via JS -->
@@ -932,9 +954,9 @@
             <!-- Widget 4: Festival & Event Collections -->
             <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-card space-y-3">
               <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <i data-lucide="sparkles" class="w-4 h-4 text-rose-500"></i> Festival Collections
-                </h3>
+                </h2>
               </div>
               <div id="sidebar-festival-collections" class="space-y-2">
                 <!-- Populated via JS -->
@@ -944,9 +966,9 @@
             <!-- Widget 5: Business & Marketing Collections -->
             <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-card space-y-3">
               <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h3 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <i data-lucide="briefcase" class="w-4 h-4 text-emerald-600"></i> Business Collections
-                </h3>
+                </h2>
               </div>
               <div id="sidebar-business-collections" class="space-y-2">
                 <!-- Populated via JS -->
@@ -973,7 +995,7 @@
                   <i data-lucide="sparkles" class="w-5 h-5"></i>
                 </div>
                 <div>
-                  <h3 class="text-xl font-bold text-slate-900">Related Prompts</h3>
+                  <h2 class="text-xl font-bold text-slate-900">Related Prompts</h2>
                   <p class="text-xs text-slate-500">Prompts with similar category, tags, and AI engine</p>
                 </div>
               </div>
@@ -995,33 +1017,33 @@
           <div class="space-y-10">
             <!-- Section 1: Trending Today -->
             <div class="space-y-4">
-              <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="flame" class="w-5 h-5 text-orange-500"></i> Trending Today
-              </h3>
+              </h2>
               <div id="rec-trending-today" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5"></div>
             </div>
 
             <!-- Section 2: People Also Viewed -->
             <div class="space-y-4">
-              <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="users" class="w-5 h-5 text-indigo-500"></i> People Also Viewed
-              </h3>
+              </h2>
               <div id="rec-people-viewed" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5"></div>
             </div>
 
             <!-- Section 3: Recently Added -->
             <div class="space-y-4">
-              <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="clock" class="w-5 h-5 text-emerald-500"></i> Recently Added
-              </h3>
+              </h2>
               <div id="rec-recently-added" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5"></div>
             </div>
 
             <!-- Section 4: Recommended For You -->
             <div class="space-y-4">
-              <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="thumbs-up" class="w-5 h-5 text-blue-500"></i> Recommended For You
-              </h3>
+              </h2>
               <div id="rec-recommended-for-you" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5"></div>
             </div>
           </div>
@@ -1038,7 +1060,7 @@
       <div class="space-y-6">
         <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <h1 class="text-2xl font-bold text-slate-900">Creator Workspace</h1>
+            <h2 class="text-2xl font-bold text-slate-900">Creator Workspace</h2>
             <p class="text-xs text-slate-500">Submit and manage your custom engineered AI prompts</p>
           </div>
           <button onclick="openUserSubmitModal()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md transition flex items-center gap-1.5">
@@ -1076,7 +1098,7 @@
     <div id="view-blog" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
       <div class="space-y-6">
         <div class="text-center max-w-xl mx-auto space-y-2">
-          <h1 class="text-3xl font-extrabold text-slate-900">PromptsOne AI Blog</h1>
+          <h2 class="text-3xl font-extrabold text-slate-900">PromptsOne AI Blog</h2>
           <p class="text-slate-500 text-xs font-semibold">Guides, tutorials, and deep-dives into prompt engineering.</p>
         </div>
         <div id="blog-posts-grid" class="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -1117,7 +1139,7 @@
         <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200/60">
           Knowledge Base & FAQ
         </span>
-        <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Help Center & FAQ</h1>
+        <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Help Center & FAQ</h2>
         <p class="text-slate-500 text-xs sm:text-sm font-medium leading-relaxed">
           Everything you need to know about discovering, copying, and mastering engineered prompts on PromptsOne.
         </p>
@@ -1178,7 +1200,7 @@
         <!-- Left Side: Interactive Contact Info & Maps -->
         <div class="lg:col-span-5 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-8 sm:p-10 flex flex-col justify-between space-y-8">
           <div class="space-y-4">
-            <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Get in Touch</h1>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-white">Get in Touch</h2>
             <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
               Have questions, custom prompt requests, or partnership ideas? Contact our team directly.
             </p>
@@ -1311,7 +1333,7 @@
           <span class="text-xs font-bold uppercase tracking-widest text-rose-500 bg-rose-50 px-3 py-1 rounded-full border border-rose-200/60">
             HTTP 404 — Page Not Found
           </span>
-          <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Lost in the Prompt Universe?</h1>
+          <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Lost in the Prompt Universe?</h2>
           <p class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
             The page or prompt you are looking for doesn't exist, has been moved, or the link is incorrect.
           </p>
@@ -1352,12 +1374,12 @@
         <div class="space-y-3">
           <h4 class="text-xs font-extrabold uppercase text-white tracking-widest">Explore</h4>
           <ul class="space-y-2 text-xs">
-            <li><button onclick="navigateTo('home')" class="hover:text-white transition">Home</button></li>
-            <li><button onclick="navigateTo('search')" class="hover:text-white transition">Search Prompts</button></li>
-            <li><button onclick="scrollToSection('categories-section')" class="hover:text-white transition">All Categories</button></li>
-            <li><button onclick="navigateTo('collections')" class="hover:text-white transition">Collections</button></li>
-            <li><button onclick="navigateTo('blog')" class="hover:text-white transition">Blog</button></li>
-            <li><button onclick="navigateTo('dashboard')" class="hover:text-white transition">Creator Workspace</button></li>
+            <li><a href="/" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('home');}" class="hover:text-white transition">Home</a></li>
+            <li><a href="/search" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('search');}" class="hover:text-white transition">Search Prompts</a></li>
+            <li><a href="/categories" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); scrollToSection('categories-section');}" class="hover:text-white transition">All Categories</a></li>
+            <li><a href="/collections" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('collections');}" class="hover:text-white transition">Collections</a></li>
+            <li><a href="/blog" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('blog');}" class="hover:text-white transition">Blog</a></li>
+            <li><a href="/dashboard" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('dashboard');}" class="hover:text-white transition">Creator Workspace</a></li>
           </ul>
         </div>
 
@@ -1365,11 +1387,11 @@
         <div class="space-y-3">
           <h4 class="text-xs font-extrabold uppercase text-white tracking-widest">Resources & Legal</h4>
           <ul class="space-y-2 text-xs">
-            <li><button onclick="navigateTo('contact')" class="hover:text-white transition">Contact & Support Desk</button></li>
-            <li><button onclick="navigateTo('docs')" class="hover:text-white transition">Help Center & FAQ</button></li>
-            <li><button onclick="navigateTo('about')" class="hover:text-white transition">About Us</button></li>
-            <li><button onclick="navigateTo('privacy')" class="hover:text-white transition">Privacy Policy</button></li>
-            <li><button onclick="navigateTo('terms')" class="hover:text-white transition">Terms of Service</button></li>
+            <li><a href="/contact" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('contact');}" class="hover:text-white transition">Contact & Support Desk</a></li>
+            <li><a href="/docs" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('docs');}" class="hover:text-white transition">Help Center & FAQ</a></li>
+            <li><a href="/about" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('about');}" class="hover:text-white transition">About Us</a></li>
+            <li><a href="/privacy" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('privacy');}" class="hover:text-white transition">Privacy Policy</a></li>
+            <li><a href="/terms" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('terms');}" class="hover:text-white transition">Terms of Service</a></li>
           </ul>
         </div>
 
@@ -1417,9 +1439,9 @@
       <div class="max-w-[1536px] mx-auto mt-10 pt-6 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-[10px] text-slate-500 font-bold uppercase tracking-wider">
         <p id="footer-copyright">&copy; 2026 PromptsOne. All rights reserved.</p>
         <div class="flex gap-4">
-          <button onclick="navigateTo('privacy')" class="hover:text-slate-400 transition">Privacy</button>
-          <button onclick="navigateTo('terms')" class="hover:text-slate-400 transition">Terms</button>
-          <button onclick="navigateTo('contact')" class="hover:text-slate-400 transition">Support</button>
+          <a href="/privacy" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('privacy');}" class="hover:text-slate-400 transition">Privacy</a>
+          <a href="/terms" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('terms');}" class="hover:text-slate-400 transition">Terms</a>
+          <a href="/contact" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('contact');}" class="hover:text-slate-400 transition">Support</a>
         </div>
       </div>
     </footer>

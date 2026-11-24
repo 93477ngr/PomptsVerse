@@ -31,6 +31,7 @@ export async function generateSitemap() {
   // Real canonical public static pages
   const staticPages = [
     { path: '/', priority: '1.0', changefreq: 'daily', lastmod: homeLastmod },
+    { path: '/search', priority: '0.9', changefreq: 'daily', lastmod: homeLastmod },
     { path: '/trending', priority: '0.9', changefreq: 'daily', lastmod: homeLastmod },
     { path: '/blog', priority: '0.8', changefreq: 'daily', lastmod: '2026-11-05' },
     { path: '/collections', priority: '0.8', changefreq: 'weekly', lastmod: '2026-10-29' },
@@ -61,6 +62,29 @@ export async function generateSitemap() {
     console.log(`Included ${categoryEntries.length} active categories in sitemap`);
   } catch (err) {
     console.warn('Notice querying categories for sitemap:', err.message);
+  }
+
+  // Fetch Active AI Tools
+  const toolEntries = [];
+  try {
+    const toolSnap = await getDocs(collection(db, 'aiTools'));
+    toolSnap.forEach(d => {
+      const t = d.data();
+      if (t.isActive !== false && t.status !== 'inactive') {
+        const slug = t.slug ? t.slug.toLowerCase().trim() : t.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        if (slug) {
+          toolEntries.push({
+            path: `/${slug}`,
+            priority: '0.8',
+            changefreq: 'weekly',
+            lastmod: homeLastmod
+          });
+        }
+      }
+    });
+    console.log(`Included ${toolEntries.length} active AI tools in sitemap`);
+  } catch (err) {
+    console.warn('Notice querying aiTools for sitemap:', err.message);
   }
 
   // Fetch Published Blogs from CMS
@@ -123,7 +147,15 @@ export async function generateSitemap() {
   }
 
   // Combine entries (Clean, deduplicated, canonical)
-  const allUrls = [...staticPages, ...categoryEntries, ...blogEntries, ...promptEntries];
+  const rawUrls = [...staticPages, ...categoryEntries, ...toolEntries, ...blogEntries, ...promptEntries];
+  const seenPaths = new Set();
+  const allUrls = [];
+  for (const u of rawUrls) {
+    if (!seenPaths.has(u.path)) {
+      seenPaths.add(u.path);
+      allUrls.push(u);
+    }
+  }
 
   // Generate valid XML
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

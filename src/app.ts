@@ -2028,6 +2028,18 @@ function handleAppRouting(isInitial = false) {
     }
   }
 
+  if (pathname === '/search') {
+    const urlParams = new URLSearchParams(window.location.search);
+    const searchQ = urlParams.get('q');
+    if (searchQ) {
+      const mainInput = document.getElementById('main-search-page-input') as HTMLInputElement | null;
+      if (mainInput) mainInput.value = searchQ;
+    }
+    navigateTo('search', false);
+    triggerSearchFilter();
+    return;
+  }
+
   // Match static paths
   const pathToView: Record<string, string> = {
     '/': 'home',
@@ -2304,16 +2316,28 @@ function navigateTo(viewName: string, updateUrl = true) {
 
   // Set proper SEO title for pages
   const titles: Record<string, string> = {
-    home: 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne',
-    search: 'Search Premium AI Prompts | PromptsOne',
+    home: 'Free AI Prompts & Image Ideas | PromptsOne',
+    search: 'Search Free AI Prompts | PromptsOne',
     collections: 'Curated Prompt Collections | PromptsOne',
     blog: 'Blog & Prompting Guides | PromptsOne',
-    docs: 'Help Center & Documentation | PromptsOne',
+    docs: 'Help Center & FAQ | PromptsOne',
     about: 'About Us | PromptsOne',
     privacy: 'Privacy Policy | PromptsOne',
     terms: 'Terms of Service | PromptsOne',
     cookies: 'Cookie Policy | PromptsOne',
     contact: 'Contact & Support Desk | PromptsOne'
+  };
+  const descriptions: Record<string, string> = {
+    home: 'Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create.',
+    search: 'Search free AI prompts by keyword, tool, and style for ChatGPT, Gemini, Midjourney, and Flux on PromptsOne.',
+    collections: 'Discover curated AI prompt collections and themes for digital artists, designers, and creators on PromptsOne.',
+    blog: 'Read expert tutorials, guides, and insights on AI prompt engineering and creative image generation on PromptsOne.',
+    docs: 'Find answers, guides, and FAQs about using and sharing AI prompts on PromptsOne.',
+    about: 'Learn about PromptsOne, the free AI prompt discovery, sharing, and creative engineering platform.',
+    privacy: 'Read the PromptsOne Privacy Policy to understand how we protect and manage your personal data.',
+    terms: 'Review the Terms of Service for using the PromptsOne platform and community services.',
+    cookies: 'Learn how PromptsOne uses cookies and session tracking to provide platform functionality.',
+    contact: 'Get in touch with the PromptsOne support and prompt engineering team for help and inquiries.'
   };
   if (titles[viewName]) {
     document.title = titles[viewName];
@@ -2333,6 +2357,18 @@ function navigateTo(viewName: string, updateUrl = true) {
   const ogTitle = document.querySelector("meta[property='og:title']");
   if (ogTitle && titles[viewName]) {
     ogTitle.setAttribute('content', titles[viewName]);
+  }
+  const twitterTitle = document.querySelector("meta[name='twitter:title']");
+  if (twitterTitle && titles[viewName]) {
+    twitterTitle.setAttribute('content', titles[viewName]);
+  }
+  if (descriptions[viewName]) {
+    const metaDesc = document.querySelector("meta[name='description']");
+    if (metaDesc) metaDesc.setAttribute('content', descriptions[viewName]);
+    const ogDesc = document.querySelector("meta[property='og:description']");
+    if (ogDesc) ogDesc.setAttribute('content', descriptions[viewName]);
+    const twitterDesc = document.querySelector("meta[name='twitter:description']");
+    if (twitterDesc) twitterDesc.setAttribute('content', descriptions[viewName]);
   }
 
   // Google Analytics 4 SPA Navigation Tracking
@@ -3364,11 +3400,21 @@ function selectCategoryFilter(categoryName: string | null, updateUrl = true) {
     currentSubcategoryFilter = null;
     if (updateUrl) {
       window.history.pushState({ category: null }, '', '/');
-      document.title = 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne';
+      document.title = 'Free AI Prompts & Image Ideas | PromptsOne';
       const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
       if (canonicalEl) canonicalEl.href = 'https://promptsone.com/';
+      const ogUrl = document.querySelector("meta[property='og:url']");
+      if (ogUrl) ogUrl.setAttribute('content', 'https://promptsone.com/');
+      const ogTitle = document.querySelector("meta[property='og:title']");
+      if (ogTitle) ogTitle.setAttribute('content', 'Free AI Prompts & Image Ideas | PromptsOne');
+      const metaDesc = document.querySelector("meta[name='description']");
+      if (metaDesc) metaDesc.setAttribute('content', 'Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create.');
+      const ogDesc = document.querySelector("meta[property='og:description']");
+      if (ogDesc) ogDesc.setAttribute('content', 'Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create.');
       sessionStorage.removeItem('promptsone_last_path');
       localStorage.removeItem('promptsone_last_path');
+      const catLd = document.getElementById('category-dynamic-ld');
+      if (catLd) catLd.remove();
     }
   } else {
     currentCategoryFilter = categoryName;
@@ -3376,13 +3422,57 @@ function selectCategoryFilter(categoryName: string | null, updateUrl = true) {
     const cat = categories.find(c => c.name.toLowerCase() === categoryName.toLowerCase());
     const catSlug = (cat && cat.slug && cat.slug !== cat.id) ? cat.slug : categoryName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const targetUrl = `/${catSlug}`;
+    const catTitle = `${categoryName} AI Prompts & Image Ideas | PromptsOne`;
+    const catDesc = `Discover and copy free ${categoryName} AI prompts for ChatGPT, Gemini, Midjourney and Flux on PromptsOne. High-quality image prompts and ideas.`;
     if (updateUrl) {
       window.history.pushState({ category: categoryName }, '', targetUrl);
-      document.title = `${categoryName} AI Prompts & Reference Images – PromptsOne`;
+      document.title = catTitle;
       const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
       if (canonicalEl) canonicalEl.href = `https://promptsone.com${targetUrl}`;
+      const ogUrl = document.querySelector("meta[property='og:url']");
+      if (ogUrl) ogUrl.setAttribute('content', `https://promptsone.com${targetUrl}`);
+      const ogTitle = document.querySelector("meta[property='og:title']");
+      if (ogTitle) ogTitle.setAttribute('content', catTitle);
+      const metaDesc = document.querySelector("meta[name='description']");
+      if (metaDesc) metaDesc.setAttribute('content', catDesc);
+      const ogDesc = document.querySelector("meta[property='og:description']");
+      if (ogDesc) ogDesc.setAttribute('content', catDesc);
       sessionStorage.setItem('promptsone_last_path', targetUrl);
       localStorage.setItem('promptsone_last_path', targetUrl);
+
+      let catLd = document.getElementById('category-dynamic-ld') as HTMLScriptElement | null;
+      if (!catLd) {
+        catLd = document.createElement('script');
+        catLd.id = 'category-dynamic-ld';
+        catLd.type = 'application/ld+json';
+        document.head.appendChild(catLd);
+      }
+      catLd.textContent = JSON.stringify({
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "CollectionPage",
+            "@id": `https://promptsone.com${targetUrl}#collection`,
+            "name": `${categoryName} AI Prompts & Image Ideas`,
+            "url": `https://promptsone.com${targetUrl}`,
+            "description": catDesc,
+            "publisher": {
+              "@type": "Organization",
+              "name": "PromptsOne",
+              "url": "https://promptsone.com/",
+              "logo": "https://promptsone.com/logo.png"
+            }
+          },
+          {
+            "@type": "BreadcrumbList",
+            "@id": `https://promptsone.com${targetUrl}#breadcrumb`,
+            "itemListElement": [
+              { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://promptsone.com/" },
+              { "@type": "ListItem", "position": 2, "name": `${categoryName} Prompts`, "item": `https://promptsone.com${targetUrl}` }
+            ]
+          }
+        ]
+      });
     }
   }
 
@@ -3517,7 +3607,7 @@ function createPromptCardHTML(p: PromptItem): string {
     <div class="bg-white rounded-2xl border border-[#dde8df] shadow-card hover:shadow-card-hover hover:-translate-y-1 transition duration-300 overflow-hidden group flex flex-col justify-between cursor-pointer" onclick="openPromptDetail('${p.id}')">
       <div>
         <div class="relative w-full aspect-[4/3] sm:h-64 overflow-hidden bg-[#eef3f0] border-b border-[#dde8df] group/img">
-          <img src="${imgUrl}" alt="${p.title}" 
+          <img src="${imgUrl}" alt="${p.title} – Free ${p.tool || 'AI'} Prompt Reference Image" 
                class="w-full h-full object-cover object-center block group-hover/img:scale-105 transition-transform duration-500" 
                loading="lazy" 
                onerror="if(this.src!=='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80') this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';" />
@@ -3539,7 +3629,11 @@ function createPromptCardHTML(p: PromptItem): string {
           ` : ''}
         </div>
         <div class="p-3.5 space-y-2.5">
-          <h3 class="font-bold text-xs text-[#1a2e1e] line-clamp-1 group-hover:text-[#2d8a45] transition tracking-tight">${p.title}</h3>
+          <h3 class="font-bold text-xs text-[#1a2e1e] line-clamp-1 group-hover:text-[#2d8a45] transition tracking-tight">
+            <a href="/prompt/${p.slug || p.id}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); openPromptDetail('${p.id}');}" class="hover:underline">
+              ${p.title}
+            </a>
+          </h3>
           
           <!-- Engineered Prompt Preview Box -->
           <div class="relative rounded-xl bg-[#f4f7f5] border border-[#dde8df] p-2.5 group-hover:border-[#2d8a45]/40 group-hover:bg-[#e8f5ec]/30 transition-all">
@@ -3737,9 +3831,13 @@ function filterByTool(toolName: string, updateUrl = true) {
   if (toolName === 'all') {
     if (updateUrl) {
       window.history.pushState({ tool: 'all' }, '', '/');
-      document.title = 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne';
+      document.title = 'Free AI Prompts & Image Ideas | PromptsOne';
       const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
       if (canonicalEl) canonicalEl.href = 'https://promptsone.com/';
+      const ogUrl = document.querySelector("meta[property='og:url']");
+      if (ogUrl) ogUrl.setAttribute('content', 'https://promptsone.com/');
+      const ogTitle = document.querySelector("meta[property='og:title']");
+      if (ogTitle) ogTitle.setAttribute('content', 'Free AI Prompts & Image Ideas | PromptsOne');
       sessionStorage.removeItem('promptsone_last_path');
       localStorage.removeItem('promptsone_last_path');
     }
@@ -3748,11 +3846,21 @@ function filterByTool(toolName: string, updateUrl = true) {
                     DEFAULT_AI_TOOLS.find(t => t.name.toLowerCase() === toolName.toLowerCase());
     const toolSlug = (toolObj && toolObj.slug) ? toolObj.slug : toolName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const targetUrl = `/${toolSlug}`;
+    const toolTitle = `${toolName} AI Prompts & Image Ideas | PromptsOne`;
+    const toolDesc = `Explore and copy free ${toolName} AI prompts and image ideas on PromptsOne. High-quality engineered prompts for creative AI generation.`;
     if (updateUrl) {
       window.history.pushState({ tool: toolName }, '', targetUrl);
-      document.title = `${toolName} AI Prompts & Reference Images – PromptsOne`;
+      document.title = toolTitle;
       const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
       if (canonicalEl) canonicalEl.href = `https://promptsone.com${targetUrl}`;
+      const ogUrl = document.querySelector("meta[property='og:url']");
+      if (ogUrl) ogUrl.setAttribute('content', `https://promptsone.com${targetUrl}`);
+      const ogTitle = document.querySelector("meta[property='og:title']");
+      if (ogTitle) ogTitle.setAttribute('content', toolTitle);
+      const metaDesc = document.querySelector("meta[name='description']");
+      if (metaDesc) metaDesc.setAttribute('content', toolDesc);
+      const ogDesc = document.querySelector("meta[property='og:description']");
+      if (ogDesc) ogDesc.setAttribute('content', toolDesc);
       sessionStorage.setItem('promptsone_last_path', targetUrl);
       localStorage.setItem('promptsone_last_path', targetUrl);
     }
@@ -3900,20 +4008,45 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
   navigateTo('details', updateHash);
 
   // Dynamic SEO metadata for current prompt (Clean Canonical URL)
-  document.title = `${p.title} — PromptsOne AI`;
+  const pageTitle = `${p.title} – Free AI Prompt | PromptsOne`;
+  document.title = pageTitle;
   const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
   if (canonicalEl) canonicalEl.href = promptUrl;
   const ogTitle = document.querySelector("meta[property='og:title']");
-  if (ogTitle) ogTitle.setAttribute('content', `${p.title} — PromptsOne`);
+  if (ogTitle) ogTitle.setAttribute('content', pageTitle);
   const ogUrl = document.querySelector("meta[property='og:url']");
   if (ogUrl) ogUrl.setAttribute('content', promptUrl);
+
+  const toolName = p.tool || 'AI';
+  const cleanSnippet = (p.prompt || '').replace(/\s+/g, ' ').replace(/"/g, "'").trim();
+  let metaDescription = `Free ${toolName} prompt for ${p.title}. ${cleanSnippet}`;
+  if (metaDescription.length > 155) {
+    metaDescription = metaDescription.slice(0, 152) + '...';
+  }
+
   const ogDesc = document.querySelector("meta[property='og:description']");
-  const cleanSnippet = (p.prompt || '').slice(0, 150).replace(/"/g, "'");
-  if (ogDesc) ogDesc.setAttribute('content', cleanSnippet);
+  if (ogDesc) ogDesc.setAttribute('content', metaDescription);
   const metaDesc = document.querySelector("meta[name='description']");
-  if (metaDesc) metaDesc.setAttribute('content', `${p.title}: ${cleanSnippet}`);
+  if (metaDesc) metaDesc.setAttribute('content', metaDescription);
   const ogImg = document.querySelector("meta[property='og:image']");
   if (ogImg && p.image) ogImg.setAttribute('content', p.image);
+
+  let twCard = document.querySelector("meta[name='twitter:card']");
+  if (twCard) twCard.setAttribute('content', 'summary_large_image');
+  let twTitle = document.querySelector("meta[name='twitter:title']");
+  if (twTitle) twTitle.setAttribute('content', pageTitle);
+  let twDesc = document.querySelector("meta[name='twitter:description']");
+  if (twDesc) twDesc.setAttribute('content', metaDescription);
+  let twImg = document.querySelector("meta[name='twitter:image']");
+  if (twImg && p.image) twImg.setAttribute('content', p.image);
+
+  const catSlug = (p.category || 'search').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const catCanonicalUrl = catSlug ? `https://promptsone.com/${catSlug}` : 'https://promptsone.com/search';
+
+  const rawCreator = (p.creator || '').toLowerCase().trim();
+  const promptCreator = (rawCreator.includes('localride') || rawCreator.includes('krishna') || rawCreator.includes('promtsone') || rawCreator.includes('promt') || rawCreator.includes('gangareddy') || !p.creator) 
+    ? 'PromptsOne' 
+    : p.creator;
 
   // Dynamic Prompt Schema.org Structured Data (CreativeWork + BreadcrumbList)
   let promptLd = document.getElementById('prompt-dynamic-ld') as HTMLScriptElement | null;
@@ -3928,21 +4061,35 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
     "@graph": [
       {
         "@type": "CreativeWork",
+        "@id": `${promptUrl}#creativework`,
         "name": p.title,
-        "description": cleanSnippet,
+        "headline": `${p.title} – Free AI Prompt`,
+        "description": metaDescription,
         "image": p.image,
+        "datePublished": p.createdAt?.seconds ? new Date(p.createdAt.seconds * 1000).toISOString() : new Date().toISOString(),
+        "dateModified": p.updatedAt?.seconds ? new Date(p.updatedAt.seconds * 1000).toISOString() : (p.createdAt?.seconds ? new Date(p.createdAt.seconds * 1000).toISOString() : new Date().toISOString()),
         "author": {
           "@type": "Person",
-          "name": p.creator || "PromptsOne Creator"
+          "name": promptCreator
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "PromptsOne",
+          "url": "https://promptsone.com/",
+          "logo": {
+            "@type": "ImageObject",
+            "url": "https://promptsone.com/logo.png"
+          }
         },
         "keywords": [p.tool, p.category, ...(p.tags || [])].filter(Boolean).join(', '),
         "url": promptUrl
       },
       {
         "@type": "BreadcrumbList",
+        "@id": `${promptUrl}#breadcrumb`,
         "itemListElement": [
           { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://promptsone.com/" },
-          { "@type": "ListItem", "position": 2, "name": p.category || "Prompts", "item": `https://promptsone.com/search` },
+          { "@type": "ListItem", "position": 2, "name": p.category || "Prompts", "item": catCanonicalUrl },
           { "@type": "ListItem", "position": 3, "name": p.title, "item": promptUrl }
         ]
       }
@@ -3962,14 +4109,18 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
   const setHTML = (id: string, val: string) => { const el = document.getElementById(id); if (el) el.innerHTML = val; };
 
   set('detail-breadcrumb-category', p.category);
+  const breadcrumbCat = document.getElementById('detail-breadcrumb-category') as HTMLAnchorElement | null;
+  if (breadcrumbCat) {
+    breadcrumbCat.href = `/${catSlug}`;
+  }
+  const detailImg = document.getElementById('detail-image') as HTMLImageElement | null;
+  if (detailImg) {
+    detailImg.alt = `${p.title} – Free ${p.tool || 'AI'} Prompt Reference Image`;
+  }
   set('detail-breadcrumb-title', p.title);
   set('detail-tool-text', p.tool);
   set('detail-category-badge', p.category);
   set('detail-title', p.title);
-  const rawCreator = (p.creator || '').toLowerCase().trim();
-  const promptCreator = (rawCreator.includes('localride') || rawCreator.includes('krishna') || rawCreator.includes('promtsone') || rawCreator.includes('promt') || rawCreator.includes('gangareddy') || !p.creator) 
-    ? 'PromptsOne' 
-    : p.creator;
   set('detail-creator-name', promptCreator);
   set('detail-creator-avatar', (promptCreator || 'P').charAt(0).toUpperCase());
 

@@ -12,20 +12,20 @@ let currentRouteState: RouteState | null = null;
 let routeCallback: RouteCallback | null = null;
 
 const SITE_NAME = 'PromptsOne';
-const BASE_TITLE = 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne';
+const BASE_TITLE = 'Free AI Prompts & Image Ideas | PromptsOne';
 
 const ROUTE_TITLES: Record<string, string> = {
-  home: 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne',
-  search: 'Search AI Prompts — PromptsOne',
-  collections: 'Curated AI Prompt Collections — PromptsOne',
-  blog: 'AI Prompt Engineering Blog — PromptsOne',
-  about: 'About Us — PromptsOne',
-  privacy: 'Privacy Policy — PromptsOne',
-  terms: 'Terms of Service — PromptsOne',
-  cookies: 'Cookie Policy — PromptsOne',
-  contact: 'Contact Us — PromptsOne',
-  docs: 'Help Center & Documentation — PromptsOne',
-  dashboard: 'Creator Workspace — PromptsOne',
+  home: 'Free AI Prompts & Image Ideas | PromptsOne',
+  search: 'Search Free AI Prompts | PromptsOne',
+  collections: 'Curated Prompt Collections | PromptsOne',
+  blog: 'Blog & Prompting Guides | PromptsOne',
+  about: 'About Us | PromptsOne',
+  privacy: 'Privacy Policy | PromptsOne',
+  terms: 'Terms of Service | PromptsOne',
+  cookies: 'Cookie Policy | PromptsOne',
+  contact: 'Contact & Support Desk | PromptsOne',
+  docs: 'Help Center & FAQ | PromptsOne',
+  dashboard: 'Creator Workspace | PromptsOne',
   notFound: '404 Page Not Found — PromptsOne'
 };
 
@@ -125,10 +125,10 @@ export function parsePath(pathname: string, search = '', hash = ''): RouteState 
 }
 
 export function updateHeadMetadata(view: string, customTitle?: string, customDesc?: string, customImage?: string): void {
-  const origin = window.location.origin;
+  const canonicalOrigin = 'https://promptsone.com';
   const canonicalEl = document.getElementById('canonical-url') as HTMLLinkElement;
   if (canonicalEl) {
-    canonicalEl.href = `${origin}${window.location.pathname}`;
+    canonicalEl.href = `${canonicalOrigin}${window.location.pathname}`;
   }
 
   const title = customTitle || ROUTE_TITLES[view] || BASE_TITLE;
@@ -146,8 +146,8 @@ export function updateHeadMetadata(view: string, customTitle?: string, customDes
 
   setMeta('og:title', title);
   setMeta('twitter:title', title);
-  setMeta('og:url', `${origin}${window.location.pathname}`);
-  setMeta('twitter:url', `${origin}${window.location.pathname}`);
+  setMeta('og:url', `${canonicalOrigin}${window.location.pathname}`);
+  setMeta('twitter:url', `${canonicalOrigin}${window.location.pathname}`);
 
   if (customDesc) {
     setMeta('description', customDesc);
