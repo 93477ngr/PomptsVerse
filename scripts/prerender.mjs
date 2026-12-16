@@ -435,9 +435,12 @@ export async function prerender() {
       html = html.replace(/<meta name="robots" content=".*?" \/>/i, `<meta name="robots" content="${escapeHtml(robotsContent)}" />`);
     }
 
+    const cleanRel = path.replace(/^\/+|\/+$/g, '');
     const outPath = (is404 || path === '/404')
       ? join(process.cwd(), 'dist', '404.html')
-      : join(process.cwd(), 'dist', path.replace(/^\//, ''), 'index.html');
+      : (!cleanRel
+          ? join(process.cwd(), 'dist', 'index.html')
+          : join(process.cwd(), 'dist', `${cleanRel}.html`));
     ensureDir(outPath);
     writeFileSync(outPath, html, 'utf8');
     prerenderCount++;
