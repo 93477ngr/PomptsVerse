@@ -59,6 +59,8 @@ interface PromptItem {
   likes: number;
   downloads: number;
   copyCount?: number;
+  chatgptClicks?: number;
+  geminiClicks?: number;
   creator: string;
   creatorId?: string;
   featured: boolean;
@@ -591,6 +593,9 @@ function renderOverview() {
   const totalViews = allPrompts.reduce((s, p) => s + (p.views || 0), 0);
   const totalLikes = allPrompts.reduce((s, p) => s + (p.likes || 0), 0);
   const totalCopies = allPrompts.reduce((s, p) => s + (p.copyCount || 0), 0);
+  const totalDownloads = allPrompts.reduce((s, p) => s + (p.downloads || 0), 0);
+  const totalChatGPT = allPrompts.reduce((s, p) => s + (p.chatgptClicks || 0), 0);
+  const totalGemini = allPrompts.reduce((s, p) => s + (p.geminiClicks || 0), 0);
 
   const recent = [...allPrompts]
     .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))
@@ -601,13 +606,16 @@ function renderOverview() {
   setContent('admin-content', `
     <div class="space-y-6">
       <!-- Stats Grid -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 gap-4">
         ${[
           { label: 'Total Prompts', value: total, icon: 'file-text', color: 'blue', bg: 'bg-blue-50', text: 'text-blue-600' },
           { label: 'Pending Review', value: pending, icon: 'clock', color: 'amber', bg: 'bg-amber-50', text: 'text-amber-600', clickable: true },
           { label: 'Total Views', value: formatN(totalViews), icon: 'eye', color: 'indigo', bg: 'bg-indigo-50', text: 'text-indigo-600' },
           { label: 'Total Likes', value: formatN(totalLikes), icon: 'heart', color: 'rose', bg: 'bg-rose-50', text: 'text-rose-600' },
           { label: 'Total Copies', value: formatN(totalCopies), icon: 'copy', color: 'emerald', bg: 'bg-emerald-50', text: 'text-emerald-600' },
+          { label: 'Total Downloads', value: formatN(totalDownloads), icon: 'download', color: 'purple', bg: 'bg-purple-50', text: 'text-purple-600' },
+          { label: 'Try ChatGPT Clicks', value: formatN(totalChatGPT), icon: 'bot', color: 'teal', bg: 'bg-teal-50', text: 'text-teal-600' },
+          { label: 'Try Gemini Clicks', value: formatN(totalGemini), icon: 'sparkles', color: 'sky', bg: 'bg-sky-50', text: 'text-sky-600' },
         ].map(s => `
           <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm stat-card ${s.clickable ? 'cursor-pointer' : ''}" ${s.clickable ? 'onclick="adminNav(\'prompts\')"' : ''}>
             <div class="flex items-center gap-3 mb-2">
@@ -774,6 +782,10 @@ function renderPrompts() {
               <option value="oldest">Oldest First</option>
               <option value="views">Most Views</option>
               <option value="likes">Most Likes</option>
+              <option value="copies">Most Copies</option>
+              <option value="downloads">Most Downloads</option>
+              <option value="chatgpt">Most Try ChatGPT</option>
+              <option value="gemini">Most Try Gemini</option>
             </select>
           </div>
           <div class="flex items-center gap-2 shrink-0">
@@ -868,6 +880,10 @@ function filterPrompts(keepPage = false) {
   else if (sort === 'oldest') filteredPrompts.sort((a, b) => (a.createdAt?.seconds || 0) - (b.createdAt?.seconds || 0));
   else if (sort === 'views') filteredPrompts.sort((a, b) => (b.views || 0) - (a.views || 0));
   else if (sort === 'likes') filteredPrompts.sort((a, b) => (b.likes || 0) - (a.likes || 0));
+  else if (sort === 'copies') filteredPrompts.sort((a, b) => (b.copyCount || 0) - (a.copyCount || 0));
+  else if (sort === 'downloads') filteredPrompts.sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
+  else if (sort === 'chatgpt') filteredPrompts.sort((a, b) => (b.chatgptClicks || 0) - (a.chatgptClicks || 0));
+  else if (sort === 'gemini') filteredPrompts.sort((a, b) => (b.geminiClicks || 0) - (a.geminiClicks || 0));
 
   if (!keepPage) {
     promptsPage = 0;
@@ -929,10 +945,13 @@ function renderPromptsTable() {
       <td class="p-3 hidden md:table-cell text-slate-600 font-medium">${p.category}</td>
       <td class="p-3">${statusBadge(p.status || 'pending')}</td>
       <td class="p-3 hidden lg:table-cell">
-        <div class="text-[10px] text-slate-500 space-y-0.5">
-          <div class="flex items-center gap-1"><i data-lucide="eye" class="w-3 h-3 text-blue-400"></i>${formatN(p.views || 0)}</div>
-          <div class="flex items-center gap-1"><i data-lucide="heart" class="w-3 h-3 text-rose-400"></i>${formatN(p.likes || 0)}</div>
-          <div class="flex items-center gap-1"><i data-lucide="copy" class="w-3 h-3 text-emerald-400"></i>${formatN(p.copyCount || 0)}</div>
+        <div class="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px] text-slate-500">
+          <div class="flex items-center gap-1" title="Views"><i data-lucide="eye" class="w-3 h-3 text-blue-400"></i>${formatN(p.views || 0)}</div>
+          <div class="flex items-center gap-1" title="Likes"><i data-lucide="heart" class="w-3 h-3 text-rose-400"></i>${formatN(p.likes || 0)}</div>
+          <div class="flex items-center gap-1" title="Copies"><i data-lucide="copy" class="w-3 h-3 text-emerald-500"></i>${formatN(p.copyCount || 0)}</div>
+          <div class="flex items-center gap-1" title="Downloads"><i data-lucide="download" class="w-3 h-3 text-purple-500"></i>${formatN(p.downloads || 0)}</div>
+          <div class="flex items-center gap-1 font-bold text-teal-700" title="Try in ChatGPT clicks"><i data-lucide="bot" class="w-3 h-3 text-teal-500"></i>GPT: ${formatN(p.chatgptClicks || 0)}</div>
+          <div class="flex items-center gap-1 font-bold text-sky-700" title="Try in Gemini clicks"><i data-lucide="sparkles" class="w-3 h-3 text-sky-500"></i>Gem: ${formatN(p.geminiClicks || 0)}</div>
         </div>
       </td>
       <td class="p-3 hidden md:table-cell">
@@ -1250,12 +1269,19 @@ async function handleSavePrompt(e: Event) {
   const currentUid = auth.currentUser?.uid || currentAdminUser?.uid || '';
   const currentName = 'PromptsOne';
 
-  const promptSlug = title
+  const baseSlug = title
     .toLowerCase()
     .trim()
     .replace(/[^\w\s-]/g, '')
     .replace(/[\s_-]+/g, '-')
     .replace(/^-+|-+$/g, '') || `prompt-${Date.now()}`;
+
+  // Ensure slug uniqueness against existing prompts to prevent canonical duplicates
+  let promptSlug = baseSlug;
+  let slugSuffix = 2;
+  while (allPrompts.some(p => p.id !== id && (p.slug || '').toLowerCase() === promptSlug)) {
+    promptSlug = `${baseSlug}-${slugSuffix++}`;
+  }
 
   try {
     if (id) {
@@ -1277,14 +1303,14 @@ async function handleSavePrompt(e: Event) {
         image: primaryImage,
         images: finalImages,
         prompt: promptText, negative, tags, featured, trending,
-        views: 0, likes: 0, downloads: 0, copyCount: 0, seasonalTags: [],
+        views: 0, likes: 0, downloads: 0, copyCount: 0, chatgptClicks: 0, geminiClicks: 0, seasonalTags: [],
         creator: currentName,
         creatorId: currentUid,
         rankScore: 0,
         createdAt: serverTimestamp(), updatedAt: serverTimestamp()
       });
       allPrompts.unshift({ id: docRef.id, slug: promptSlug, title, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending,
-        views: 0, likes: 0, downloads: 0, copyCount: 0, creator: currentName });
+        views: 0, likes: 0, downloads: 0, copyCount: 0, chatgptClicks: 0, geminiClicks: 0, creator: currentName });
       showToast('Prompt created!', 'success');
       try { logAdminAction('prompt_create', docRef.id); } catch (_) {}
     }
@@ -2837,6 +2863,8 @@ function renderAnalytics() {
   const totalLikes = allPrompts.reduce((s, p) => s + (p.likes || 0), 0);
   const totalCopies = allPrompts.reduce((s, p) => s + (p.copyCount || 0), 0);
   const totalDownloads = allPrompts.reduce((s, p) => s + (p.downloads || 0), 0);
+  const totalChatGPT = allPrompts.reduce((s, p) => s + (p.chatgptClicks || 0), 0);
+  const totalGemini = allPrompts.reduce((s, p) => s + (p.geminiClicks || 0), 0);
 
   const toolCounts: Record<string, number> = {};
   const catCounts: Record<string, number> = {};
@@ -2847,20 +2875,25 @@ function renderAnalytics() {
   const maxTool = Math.max(1, ...Object.values(toolCounts));
   const maxCat = Math.max(1, ...Object.values(catCounts));
   const topByViews = [...allPrompts].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 10);
+  const topByAIRedirects = [...allPrompts]
+    .sort((a, b) => ((b.chatgptClicks || 0) + (b.geminiClicks || 0)) - ((a.chatgptClicks || 0) + (a.geminiClicks || 0)))
+    .slice(0, 10);
 
   setContent('admin-content', `
     <div class="space-y-6">
       <!-- Summary Cards -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         ${[
-          { label: 'Total Views', value: formatN(totalViews), icon: 'eye', color: 'blue' },
-          { label: 'Total Likes', value: formatN(totalLikes), icon: 'heart', color: 'rose' },
-          { label: 'Total Copies', value: formatN(totalCopies), icon: 'copy', color: 'emerald' },
-          { label: 'Total Downloads', value: formatN(totalDownloads), icon: 'download', color: 'purple' },
+          { label: 'Total Views', value: formatN(totalViews), icon: 'eye', textClass: 'text-blue-500' },
+          { label: 'Total Likes', value: formatN(totalLikes), icon: 'heart', textClass: 'text-rose-500' },
+          { label: 'Total Copies', value: formatN(totalCopies), icon: 'copy', textClass: 'text-emerald-500' },
+          { label: 'Total Downloads', value: formatN(totalDownloads), icon: 'download', textClass: 'text-purple-500' },
+          { label: 'Try in ChatGPT', value: formatN(totalChatGPT), icon: 'bot', textClass: 'text-teal-600' },
+          { label: 'Try in Gemini', value: formatN(totalGemini), icon: 'sparkles', textClass: 'text-sky-600' },
         ].map(s => `
           <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
             <div class="flex items-center gap-2 mb-2">
-              <i data-lucide="${s.icon}" class="w-4 h-4 text-${s.color}-500"></i>
+              <i data-lucide="${s.icon}" class="w-4 h-4 ${s.textClass}"></i>
               <span class="text-xs font-semibold text-slate-500">${s.label}</span>
             </div>
             <div class="text-2xl font-extrabold text-slate-900">${s.value}</div>
@@ -2906,28 +2939,55 @@ function renderAnalytics() {
         </div>
       </div>
 
-      <!-- Top 10 Prompts by Views -->
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm">
-        <div class="p-4 border-b border-slate-100">
-          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <i data-lucide="trophy" class="w-4 h-4 text-amber-500"></i> Top 10 Prompts by Views
-          </h3>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Top 10 Prompts by Views -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm">
+          <div class="p-4 border-b border-slate-100">
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="trophy" class="w-4 h-4 text-amber-500"></i> Top 10 Prompts by Views
+            </h3>
+          </div>
+          <div class="divide-y divide-slate-100">
+            ${topByViews.map((p, i) => `
+              <div class="flex items-center gap-3 p-3 hover:bg-slate-50 transition">
+                <span class="w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-[10px] font-extrabold flex items-center justify-center shrink-0">${i+1}</span>
+                <img src="${p.image || ''}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-slate-100" />
+                <div class="flex-1 min-w-0">
+                  <p class="text-xs font-bold text-slate-900 truncate">${p.title}</p>
+                  <p class="text-[10px] text-slate-400">${p.tool} · ${p.category}</p>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-sm font-extrabold text-blue-600">${formatN(p.views || 0)}</div>
+                  <div class="text-[10px] text-slate-400">${formatN(p.likes || 0)} likes · ${formatN(p.copyCount || 0)} copies</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
         </div>
-        <div class="divide-y divide-slate-100">
-          ${topByViews.map((p, i) => `
-            <div class="flex items-center gap-3 p-3 hover:bg-slate-50 transition">
-              <span class="w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-[10px] font-extrabold flex items-center justify-center shrink-0">${i+1}</span>
-              <img src="${p.image || ''}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-slate-100" />
-              <div class="flex-1 min-w-0">
-                <p class="text-xs font-bold text-slate-900 truncate">${p.title}</p>
-                <p class="text-[10px] text-slate-400">${p.tool} · ${p.category}</p>
+
+        <!-- Top 10 Prompts by ChatGPT & Gemini Try Clicks -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm">
+          <div class="p-4 border-b border-slate-100">
+            <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="external-link" class="w-4 h-4 text-teal-600"></i> Top Prompts by Try ChatGPT &amp; Gemini
+            </h3>
+          </div>
+          <div class="divide-y divide-slate-100">
+            ${topByAIRedirects.map((p, i) => `
+              <div class="flex items-center gap-3 p-3 hover:bg-slate-50 transition">
+                <span class="w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-[10px] font-extrabold flex items-center justify-center shrink-0">${i+1}</span>
+                <img src="${p.image || ''}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-slate-100" />
+                <div class="flex-1 min-w-0">
+                  <p class="text-xs font-bold text-slate-900 truncate">${p.title}</p>
+                  <p class="text-[10px] text-slate-400">${formatN(p.copyCount || 0)} copies · ${formatN(p.downloads || 0)} downloads</p>
+                </div>
+                <div class="text-right shrink-0 space-y-0.5">
+                  <div class="text-[11px] font-extrabold text-teal-700">GPT: ${formatN(p.chatgptClicks || 0)}</div>
+                  <div class="text-[11px] font-extrabold text-sky-600">Gem: ${formatN(p.geminiClicks || 0)}</div>
+                </div>
               </div>
-              <div class="text-right shrink-0">
-                <div class="text-sm font-extrabold text-blue-600">${formatN(p.views || 0)}</div>
-                <div class="text-[10px] text-slate-400">${formatN(p.likes || 0)} likes</div>
-              </div>
-            </div>
-          `).join('')}
+            `).join('')}
+          </div>
         </div>
       </div>
     </div>
@@ -3266,7 +3326,7 @@ function renderReports() {
 function exportCSV() {
   const statusFilter = ($('export-status') as HTMLSelectElement)?.value || 'all';
   const data = statusFilter === 'all' ? allPrompts : allPrompts.filter(p => p.status === statusFilter);
-  const headers = ['id','title','tool','category','status','views','likes','downloads','copyCount','featured','trending','creator','createdAt'];
+  const headers = ['id','title','tool','category','status','views','likes','downloads','copyCount','chatgptClicks','geminiClicks','featured','trending','creator','createdAt'];
   const rows = data.map(p => headers.map(h => {
     const v = (p as any)[h];
     if (h === 'createdAt') return p.createdAt?.seconds ? new Date(p.createdAt.seconds * 1000).toISOString() : '';

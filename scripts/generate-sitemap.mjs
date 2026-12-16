@@ -28,19 +28,22 @@ export async function generateSitemap() {
     console.warn('Using baseline lastmod for homepage:', e.message);
   }
 
-  // Real canonical public static pages
+  // Real canonical public static pages (strictly excluding /search, /dashboard, /admin, /404)
   const staticPages = [
     { path: '/', priority: '1.0', changefreq: 'daily', lastmod: homeLastmod },
-    { path: '/search', priority: '0.9', changefreq: 'daily', lastmod: homeLastmod },
+    { path: '/categories', priority: '0.9', changefreq: 'daily', lastmod: homeLastmod },
     { path: '/trending', priority: '0.9', changefreq: 'daily', lastmod: homeLastmod },
-    { path: '/blog', priority: '0.8', changefreq: 'daily', lastmod: '2026-11-05' },
+    { path: '/featured', priority: '0.8', changefreq: 'daily', lastmod: homeLastmod },
+    { path: '/latest', priority: '0.8', changefreq: 'daily', lastmod: homeLastmod },
+    { path: '/blog', priority: '0.8', changefreq: 'daily', lastmod: '2026-11-30' },
     { path: '/collections', priority: '0.8', changefreq: 'weekly', lastmod: '2026-10-29' },
-    { path: '/about', priority: '0.7', changefreq: 'monthly', lastmod: '2026-10-28' },
-    { path: '/contact', priority: '0.7', changefreq: 'monthly', lastmod: '2026-10-28' },
-    { path: '/docs', priority: '0.6', changefreq: 'monthly', lastmod: '2026-10-28' },
-    { path: '/privacy', priority: '0.5', changefreq: 'monthly', lastmod: '2026-10-28' },
-    { path: '/terms', priority: '0.5', changefreq: 'monthly', lastmod: '2026-10-28' },
-    { path: '/cookies', priority: '0.5', changefreq: 'monthly', lastmod: '2026-10-28' }
+    { path: '/about', priority: '0.7', changefreq: 'monthly', lastmod: '2026-11-30' },
+    { path: '/contact', priority: '0.7', changefreq: 'monthly', lastmod: '2026-11-30' },
+    { path: '/docs', priority: '0.6', changefreq: 'monthly', lastmod: '2026-11-30' },
+    { path: '/privacy', priority: '0.5', changefreq: 'monthly', lastmod: '2026-11-30' },
+    { path: '/terms', priority: '0.5', changefreq: 'monthly', lastmod: '2026-11-30' },
+    { path: '/disclaimer', priority: '0.5', changefreq: 'monthly', lastmod: '2026-12-07' },
+    { path: '/cookies', priority: '0.5', changefreq: 'monthly', lastmod: '2026-11-30' }
   ];
 
   // Fetch Active Categories
@@ -95,9 +98,11 @@ export async function generateSitemap() {
 
     blogSnap.forEach(docSnap => {
       const b = docSnap.data();
-      // Only include published blogs, excluding drafts, deleted, or unreleased
-      if (b.status === 'published') {
-        const slug = b.slug ? b.slug.trim() : docSnap.id;
+      // Only include genuinely published blogs (skip drafts, deleted, malformed slugs, or future scheduled posts)
+      const isFutureScheduled = b.status === 'scheduled' && b.publishDate?.seconds && (b.publishDate.seconds * 1000 > now.getTime());
+      if (b.status === 'published' && !isFutureScheduled) {
+        const slug = (b.slug ? b.slug.trim() : docSnap.id).replace(/^\/+|\/+$/g, '');
+        if (!slug || /\s/.test(slug)) return;
         
         let genuineDate = '2026-11-05';
         if (b.publishDate?.seconds) {
@@ -124,7 +129,7 @@ export async function generateSitemap() {
   // Fetch Approved Prompts for deep indexation
   const promptEntries = [];
   try {
-    const promptSnap = await getDocs(query(collection(db, 'prompts'), where('status', '==', 'approved'), limit(500)));
+    const promptSnap = await getDocs(query(collection(db, 'prompts'), where('status', '==', 'approved'), limit(2000)));
     promptSnap.forEach(docSnap => {
       const p = docSnap.data();
       const slug = p.slug || docSnap.id;
@@ -146,14 +151,20 @@ export async function generateSitemap() {
     console.warn('Notice querying prompts for sitemap:', err.message);
   }
 
-  // Combine entries (Clean, deduplicated, canonical)
+  // Combine entries (Clean, deduplicated, trailing-slash normalized, strictly excluding noindex/redirect routes)
+  const excludedPaths = new Set([
+    '/search', '/dashboard', '/admin', '/admin.html', '/404', '/blog-detail',
+    '/couple-vibes', '/couples', '/couple', '/boys', '/boysprompts', '/girls', '/girlsprompts', '/treding'
+  ]);
   const rawUrls = [...staticPages, ...categoryEntries, ...toolEntries, ...blogEntries, ...promptEntries];
   const seenPaths = new Set();
   const allUrls = [];
   for (const u of rawUrls) {
-    if (!seenPaths.has(u.path)) {
-      seenPaths.add(u.path);
-      allUrls.push(u);
+    const cleanPath = u.path === '/' ? '/' : u.path.replace(/\/+$/, '').trim();
+    if (!cleanPath || excludedPaths.has(cleanPath)) continue;
+    if (!seenPaths.has(cleanPath)) {
+      seenPaths.add(cleanPath);
+      allUrls.push({ ...u, path: cleanPath });
     }
   }
 

@@ -126,9 +126,10 @@ export function parsePath(pathname: string, search = '', hash = ''): RouteState 
 
 export function updateHeadMetadata(view: string, customTitle?: string, customDesc?: string, customImage?: string): void {
   const canonicalOrigin = 'https://promptsone.com';
+  const cleanPathname = window.location.pathname.replace(/\/+$/, '') || '/';
   const canonicalEl = document.getElementById('canonical-url') as HTMLLinkElement;
   if (canonicalEl) {
-    canonicalEl.href = `${canonicalOrigin}${window.location.pathname}`;
+    canonicalEl.href = `${canonicalOrigin}${cleanPathname}`;
   }
 
   const title = customTitle || ROUTE_TITLES[view] || BASE_TITLE;
@@ -146,8 +147,8 @@ export function updateHeadMetadata(view: string, customTitle?: string, customDes
 
   setMeta('og:title', title);
   setMeta('twitter:title', title);
-  setMeta('og:url', `${canonicalOrigin}${window.location.pathname}`);
-  setMeta('twitter:url', `${canonicalOrigin}${window.location.pathname}`);
+  setMeta('og:url', `${canonicalOrigin}${cleanPathname}`);
+  setMeta('twitter:url', `${canonicalOrigin}${cleanPathname}`);
 
   if (customDesc) {
     setMeta('description', customDesc);

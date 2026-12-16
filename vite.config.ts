@@ -23,6 +23,21 @@ export default defineConfig(() => {
           admin: path.resolve(__dirname, 'admin.html'),
           googleVerify: path.resolve(__dirname, 'google93e1f106c7169015.html'),
         },
+        output: {
+          chunkFileNames: (chunkInfo) => {
+            const cleanName = chunkInfo.name.replace(/\bads?\b/gi, 'monetization');
+            return `assets/${cleanName}-[hash].js`;
+          },
+          entryFileNames: 'assets/[name]-[hash].js',
+          assetFileNames: (assetInfo) => {
+            let name = assetInfo.name || 'asset';
+            if (name.endsWith('.css')) {
+              return 'assets/styles-[hash][extname]';
+            }
+            name = name.replace(/\bads?\b/gi, 'styles');
+            return `assets/${name}-[hash][extname]`;
+          },
+        },
       },
     },
     server: {

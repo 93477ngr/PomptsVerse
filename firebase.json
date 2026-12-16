@@ -1,10 +1,75 @@
 {
   "hosting": {
+    "site": "promptsverse-ai",
     "public": "dist",
+    "cleanUrls": true,
+    "trailingSlash": false,
     "ignore": [
       "firebase.json",
       "**/.*",
       "**/node_modules/**"
+    ],
+    "redirects": [
+      {
+        "source": "/couple-vibes",
+        "destination": "/couple-prompts",
+        "type": 301
+      },
+      {
+        "source": "/couple-vibes/**",
+        "destination": "/couple-prompts",
+        "type": 301
+      },
+      {
+        "source": "/couples",
+        "destination": "/couple-prompts",
+        "type": 301
+      },
+      {
+        "source": "/couple",
+        "destination": "/couple-prompts",
+        "type": 301
+      },
+      {
+        "source": "/boys",
+        "destination": "/boys-prompts",
+        "type": 301
+      },
+      {
+        "source": "/boysprompts",
+        "destination": "/boys-prompts",
+        "type": 301
+      },
+      {
+        "source": "/girls",
+        "destination": "/girls-prompts",
+        "type": 301
+      },
+      {
+        "source": "/girlsprompts",
+        "destination": "/girls-prompts",
+        "type": 301
+      },
+      {
+        "source": "/treding",
+        "destination": "/trending",
+        "type": 301
+      },
+      {
+        "source": "/treding/**",
+        "destination": "/trending",
+        "type": 301
+      },
+      {
+        "source": "/prompt/golden-shadow",
+        "destination": "/prompt/boys-attitude-solo",
+        "type": 301
+      },
+      {
+        "source": "/prompt/rainy-romance",
+        "destination": "/prompt/rainy-romance-couple",
+        "type": 301
+      }
     ],
     "rewrites": [
       {
@@ -47,6 +112,18 @@
         "headers": [
           { "key": "Cache-Control", "value": "public, max-age=3600" },
           { "key": "Content-Type", "value": "text/plain; charset=utf-8" }
+        ]
+      },
+      {
+        "source": "/assets/**",
+        "headers": [
+          { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+        ]
+      },
+      {
+        "source": "**/*.@(html|htm)",
+        "headers": [
+          { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
         ]
       }
     ]

@@ -6,10 +6,12 @@
   <title>Free AI Prompts &amp; Image Ideas | PromptsOne</title>
   
   <meta name="description" content="Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create." />
-  <meta name="keywords" content="prompts, ai prompts, promptsone, free ai prompts, reference images, midjourney prompts, chatgpt prompts, flux prompts, prompt engineering, generative ai, gemini prompts, claude prompts, couple prompts, anime prompts" />
   <meta name="author" content="PromptsOne" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
   <link id="canonical-url" rel="canonical" href="https://promptsone.com/" />
+  
+  <!-- Core custom stylesheet (High priority in document head) -->
+  <link rel="stylesheet" href="/src/index.css">
   
   <!-- Open Graph / Facebook / WhatsApp -->
   <meta property="og:type" content="website" />
@@ -52,7 +54,7 @@
         "contactPoint": {
           "@type": "ContactPoint",
           "contactType": "Customer Support",
-          "email": "support@promptsone.com",
+          "email": "promptsone@gmail.com",
           "availableLanguage": "English"
         }
       },
@@ -116,19 +118,73 @@
   <link rel="preconnect" href="https://pagead2.googlesyndication.com" crossorigin>
   
   <!-- Google AdSense Site Verification -->
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2127506888756508"
-     crossorigin="anonymous"></script>
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4705590535132485" crossorigin="anonymous"></script>
   
-  <!-- Google Fonts -->
+  <!-- Google Fonts (Non-render-blocking) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  </noscript>
   
-  <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Critical View & FOUC Prevention Stylesheet (Evaluated immediately by parser before paint) -->
+  <style>
+    .hidden, [hidden] { display: none !important; }
+    .view-panel.hidden, .view-panel[hidden] { display: none !important; }
+    html[data-boot-view] #view-home { display: none !important; }
+    html[data-boot-view="details"] #view-details,
+    html[data-boot-view="blog-detail"] #view-blog-detail,
+    html[data-boot-view="blog"] #view-blog,
+    html[data-boot-view="categories"] #view-categories,
+    html[data-boot-view="collections"] #view-collections,
+    html[data-boot-view="search"] #view-search,
+    html[data-boot-view="about"] #view-about,
+    html[data-boot-view="privacy"] #view-privacy,
+    html[data-boot-view="terms"] #view-terms,
+    html[data-boot-view="cookies"] #view-cookies,
+    html[data-boot-view="disclaimer"] #view-disclaimer,
+    html[data-boot-view="contact"] #view-contact,
+    html[data-boot-view="docs"] #view-docs,
+    html[data-boot-view="dashboard"] #view-dashboard { display: block !important; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f4f7f5;
+      color: #1a2e1e;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    button { font-family: inherit; }
+  </style>
+  <script>
+    (function() {
+      try {
+        var p = (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
+        var h = window.location.hash || '';
+        var v = '';
+        if (p.indexOf('/prompt/') === 0 || p.indexOf('/prompts/') === 0 || h.indexOf('#prompt/') === 0) v = 'details';
+        else if (p.indexOf('/blog/') === 0 || h.indexOf('#blog/') === 0) v = 'blog-detail';
+        else if (p === '/blog' || h === '#blog') v = 'blog';
+        else if (p === '/categories') v = 'categories';
+        else if (p === '/collections' || h === '#collections') v = 'collections';
+        else if (p === '/search' || h === '#search') v = 'search';
+        else if (p === '/about' || h === '#about') v = 'about';
+        else if (p === '/privacy' || h === '#privacy') v = 'privacy';
+        else if (p === '/terms' || h === '#terms') v = 'terms';
+        else if (p === '/cookies' || h === '#cookies') v = 'cookies';
+        else if (p === '/disclaimer') v = 'disclaimer';
+        else if (p === '/contact' || h === '#contact') v = 'contact';
+        else if (p === '/docs' || h === '#docs') v = 'docs';
+        else if (p === '/dashboard' || h === '#dashboard') v = 'dashboard';
+        if (v) document.documentElement.setAttribute('data-boot-view', v);
+      } catch (e) {}
+    })();
+  </script>
+  <!-- Lucide Icons (Deferred) -->
+  <script src="https://unpkg.com/lucide@latest" defer></script>
   <script>
     document.addEventListener('DOMContentLoaded', function() {
       if (window.lucide && typeof window.lucide.createIcons === 'function') {
@@ -141,91 +197,6 @@
       }
     });
   </script>
-
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Plus Jakarta Sans', 'sans-serif'],
-          },
-          colors: {
-            brand: {
-              50: '#e8f5ec',
-              100: '#d1ecda',
-              500: '#2d8a45',
-              600: '#237338',
-              700: '#1a5c2a',
-              900: '#1a2e1e',
-            },
-            themeGreen: {
-              DEFAULT: '#2d8a45',
-              dark: '#1a5c2a',
-              pale: '#e8f5ec',
-            },
-            themeYellow: {
-              DEFAULT: '#f5c518',
-              light: '#fff9e6',
-              soft: '#fff9e6',
-              hover: '#e5b800',
-            },
-            themeText: {
-              primary: '#1a2e1e',
-              secondary: '#5a7260',
-              muted: '#9ab09e',
-            },
-            themeBorder: '#dde8df',
-            blue: {
-              50: '#e8f5ec',
-              100: '#d1ecda',
-              200: '#a3dab5',
-              300: '#75c890',
-              400: '#47b66b',
-              500: '#2d8a45',
-              600: '#2d8a45',
-              700: '#1a5c2a',
-              800: '#144620',
-              900: '#1a2e1e',
-              950: '#0d1810',
-            },
-            amber: {
-              50: '#fff9e6',
-              100: '#fff3cc',
-              200: '#ffe799',
-              300: '#ffdb66',
-              400: '#f7cf33',
-              500: '#f5c518',
-              600: '#e5b800',
-              700: '#b89400',
-              800: '#8a6f00',
-              900: '#5c4a00',
-            },
-            slate: {
-              50: '#f4f7f5',
-              100: '#eef3f0',
-              200: '#dde8df',
-              300: '#c5d7c8',
-              400: '#9ab09e',
-              500: '#7a967f',
-              600: '#5a7260',
-              700: '#3a4e3f',
-              800: '#26382b',
-              900: '#1a2e1e',
-              950: '#0f1c12',
-            }
-          },
-          boxShadow: {
-            'glass': '0 8px 32px 0 rgba(45, 138, 69, 0.08)',
-            'card': '0 4px 20px -2px rgba(26, 46, 30, 0.05)',
-            'card-hover': '0 12px 30px -4px rgba(45, 138, 69, 0.16)',
-            'floating': '0 20px 40px -15px rgba(26, 46, 30, 0.08)',
-          }
-        }
-      }
-    }
-  </script>
-  <!-- Core custom stylesheet -->
-  <link rel="stylesheet" href="/src/index.css">
 </head>
 <body class="bg-[#f4f7f5] text-[#1a2e1e] antialiased font-sans min-h-screen flex flex-col selection:bg-[#e8f5ec] selection:text-[#2d8a45] relative overflow-x-hidden">
 
@@ -239,14 +210,17 @@
       <!-- Brand Logo -->
       <a href="/" class="flex items-center gap-3 cursor-pointer group" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('home');}">
         <div id="site-logo-container" class="w-10 h-10 flex items-center justify-center transition duration-300 group-hover:scale-105">
-          <img id="site-logo-img" src="/logo.png" class="w-10 h-10 object-contain rounded-xl shadow-xs" alt="PromptsOne Logo" width="40" height="40" fetchpriority="high" />
+          <picture>
+            <source srcset="/logo.webp" type="image/webp">
+            <img id="site-logo-img" src="/logo.png" class="w-10 h-10 object-contain rounded-xl shadow-xs" alt="PromptsOne Logo" width="40" height="40" fetchpriority="high" />
+          </picture>
         </div>
         <div>
           <div class="flex items-center gap-1.5">
             <span id="site-brand-name" class="font-extrabold text-lg text-[#1a5c2a] tracking-tight group-hover:text-[#2d8a45] transition">PromptsOne</span>
             <span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-[#fff9e6] text-[#1a5c2a] border border-[#f5c518]/40">AI</span>
           </div>
-          <p id="site-brand-tagline" class="text-[11px] text-[#5a7260] hidden sm:block -mt-1 font-semibold">Google for AI Prompts</p>
+          <p id="site-brand-tagline" class="text-[11px] text-[#5a7260] hidden sm:block -mt-1 font-semibold">Free AI Prompt Library</p>
         </div>
       </a>
 
@@ -258,9 +232,9 @@
         <a href="/search" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('search');}" id="nav-search" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
           <i data-lucide="search" class="w-4 h-4"></i> Search
         </a>
-        <button onclick="scrollToSection('categories-section')" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
-          <i data-lucide="layout-grid" class="w-4 h-4"></i> Categories
-        </button>
+        <a href="/categories" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateToCategories();}" id="nav-categories" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition">
+          <i data-lucide="layout-grid" class="w-4 h-4"></i> All Categories
+        </a>
         <a href="/trending" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateToTrending();}" id="nav-trending" class="nav-btn px-3.5 py-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 flex items-center gap-2 transition relative">
           <i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i> Trending
           <span class="absolute -top-1 -right-1 flex h-2.5 w-2.5">
@@ -301,7 +275,7 @@
     </div>
 
     <!-- Mobile Navigation Drawer -->
-    <div id="mobile-menu" class="hidden lg:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-4 space-y-2">
+    <div id="mobile-menu" class="hidden lg:hidden border-t border-slate-200 bg-white px-4 pt-3 pb-4 space-y-2" hidden aria-hidden="true">
       <button onclick="navigateTo('home'); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
         <i data-lucide="home" class="w-4 h-4"></i> Home
       </button>
@@ -311,9 +285,9 @@
       <button onclick="navigateToTrending(); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
         <i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i> Trending Prompts
       </button>
-      <button onclick="scrollToSection('categories-section'); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
+      <a href="/categories" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateToCategories(); toggleMobileMenu();}" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
         <i data-lucide="layout-grid" class="w-4 h-4"></i> All Categories
-      </button>
+      </a>
       <button onclick="navigateTo('collections'); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
         <i data-lucide="layers" class="w-4 h-4"></i> Collections
       </button>
@@ -340,7 +314,7 @@
         <div class="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
           <div class="flex items-center justify-between mb-2.5">
             <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Popular Categories</span>
-            <a href="/search" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('search');}" class="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1">
+            <a href="/categories" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateToCategories();}" class="text-xs font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1">
               View All Categories <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
             </a>
           </div>
@@ -369,7 +343,7 @@
             <!-- Left: Title & Subtitle -->
             <div class="shrink-0">
               <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Free AI Prompts &amp; Image Inspiration Gallery</h1>
-              <p class="text-xs text-slate-500 mt-0.5 font-medium">Explore, copy, and create with community-shared AI prompts</p>
+              <p class="text-xs text-slate-500 mt-0.5 font-medium">Free AI prompts &amp; image inspiration gallery — explore, copy, and create with community-shared prompts</p>
             </div>
 
             <!-- Middle / Right: Integrated Full Search Bar & Filters -->
@@ -381,6 +355,7 @@
                 <input 
                   type="text" 
                   id="hero-search-input" 
+                  aria-label="Search prompts by keyword, tool, style"
                   placeholder="Search prompts by keyword, tool, style..." 
                   class="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white focus:bg-white text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 shadow-sm transition"
                   oninput="handleLiveSearchInput(this.value)"
@@ -391,6 +366,7 @@
                   onclick="executeSearch()" 
                   class="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center transition"
                   title="Search"
+                  aria-label="Submit prompt search"
                 >
                   <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
                 </button>
@@ -401,9 +377,10 @@
               </div>
 
               <!-- Tool Filter Select -->
-              <select id="tool-filter-select" onchange="filterByTool(this.value)" class="text-xs font-semibold bg-slate-50 hover:bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-700 focus:outline-none focus:border-blue-500 shadow-sm transition">
+              <select id="tool-filter-select" aria-label="Filter prompts by AI Tool" onchange="filterByTool(this.value)" class="text-xs font-semibold bg-slate-50 hover:bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-700 focus:outline-none focus:border-blue-500 shadow-sm transition">
                 <option value="all">All AI Tools</option>
                 <option value="ChatGPT">ChatGPT</option>
+                <option value="Gemini">Gemini</option>
                 <option value="Midjourney">Midjourney</option>
                 <option value="Flux">Flux</option>
                 <option value="Ideogram">Ideogram</option>
@@ -412,7 +389,7 @@
               </select>
 
               <!-- Sort Filter Select -->
-              <select id="sort-select" onchange="filterBySort(this.value)" class="text-xs font-semibold bg-slate-50 hover:bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-700 focus:outline-none focus:border-blue-500 shadow-sm transition">
+              <select id="sort-select" aria-label="Sort prompts gallery" onchange="filterBySort(this.value)" class="text-xs font-semibold bg-slate-50 hover:bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-slate-700 focus:outline-none focus:border-blue-500 shadow-sm transition">
                 <option value="popular">Most Popular</option>
                 <option value="newest">Newest First</option>
                 <option value="likes">Most Liked</option>
@@ -489,10 +466,126 @@
         </div>
       </div>
     </section>
+
+    <!-- HOMEPAGE SEO GUIDE & KNOWLEDGE BASE SECTION -->
+    <section class="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 mt-12 mb-16 space-y-12">
+      <!-- Overview & Purpose -->
+      <div class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/90 shadow-card space-y-6">
+        <div class="space-y-3">
+          <span class="inline-block px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200/60 uppercase tracking-wider">
+            AI Prompt Discovery &amp; Inspiration
+          </span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight leading-tight">
+            How PromptsOne Works: Free AI Prompts &amp; Image Inspiration Gallery
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-4xl">
+            PromptsOne is an open-access AI prompt library and image inspiration gallery engineered for creators, digital artists, marketers, and AI enthusiasts. Whether you are creating cinematic portraits with <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" class="text-emerald-700 font-bold hover:underline">ChatGPT (DALL-E 3)</a>, generating photorealistic aesthetics with <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" class="text-emerald-700 font-bold hover:underline">Google Gemini</a>, or exploring ultra-detailed concepts on <a href="https://www.midjourney.com/" target="_blank" rel="noopener noreferrer" class="text-emerald-700 font-bold hover:underline">Midjourney</a> and Flux, our collection gives you copy-ready text prompts paired with full-resolution reference images.
+          </p>
+        </div>
+
+        <!-- 3 Feature Pillars -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+          <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+            <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
+              <i data-lucide="user-check" class="w-5 h-5"></i>
+            </div>
+            <h3 class="font-bold text-sm text-slate-900">100% Facial Identity Preservation</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Every portrait prompt includes our tested instruction clause: <em>"Keep the exact facial features and identity of the person from the uploaded reference image"</em> so you can transform your personal selfies into stylized AI art without losing likeness.
+            </p>
+          </div>
+
+          <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+            <div class="w-9 h-9 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
+              <i data-lucide="copy" class="w-5 h-5"></i>
+            </div>
+            <h3 class="font-bold text-sm text-slate-900">One-Click Prompt &amp; Negative Copy</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Copy complete prompt recipes with built-in negative parameters to eliminate common AI distortions, unnatural limbs, text watermarks, and blurry lighting across all major generation engines.
+            </p>
+          </div>
+
+          <div class="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+            <div class="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold">
+              <i data-lucide="layout-grid" class="w-5 h-5"></i>
+            </div>
+            <h3 class="font-bold text-sm text-slate-900">Curated Creative Collections</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">
+              Browse organized prompt categories including <a href="/couple-prompts" class="text-emerald-700 font-bold hover:underline">Couple Prompts</a>, <a href="/anime" class="text-emerald-700 font-bold hover:underline">Anime</a>, <a href="/boys-prompts" class="text-emerald-700 font-bold hover:underline">Boys Prompts</a>, <a href="/girls-prompts" class="text-emerald-700 font-bold hover:underline">Girls Prompts</a>, <a href="/festivals" class="text-emerald-700 font-bold hover:underline">Festivals</a>, <a href="/chatgpt" class="text-emerald-700 font-bold hover:underline">ChatGPT Prompts</a>, and <a href="/gemini" class="text-emerald-700 font-bold hover:underline">Gemini Prompts</a>.
+            </p>
+          </div>
+        </div>
+
+        <!-- Social Media Sharing Bar -->
+        <div class="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-2 text-xs font-bold text-slate-700">
+            <i data-lucide="share-2" class="w-4 h-4 text-emerald-600"></i>
+            <span>Share PromptsOne with fellow creators:</span>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <a href="https://api.whatsapp.com/send?text=Check%20out%20PromptsOne%20for%20free%20AI%20prompts%20and%20image%20ideas%3A%20https%3A%2F%2Fpromptsone.com%2F" target="_blank" rel="noopener noreferrer" class="btn px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold hover:bg-emerald-100 flex items-center gap-1.5 transition">
+              <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> WhatsApp
+            </a>
+            <a href="https://twitter.com/intent/tweet?text=Discover%20free%20AI%20prompts%20and%20reference%20images%20on%20PromptsOne&url=https%3A%2F%2Fpromptsone.com%2F" target="_blank" rel="noopener noreferrer" class="btn px-3 py-1.5 rounded-lg bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold hover:bg-slate-100 flex items-center gap-1.5 transition">
+              <i data-lucide="twitter" class="w-3.5 h-3.5"></i> X (Twitter)
+            </a>
+            <a href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fpromptsone.com%2F" target="_blank" rel="noopener noreferrer" class="btn px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 text-xs font-bold hover:bg-blue-100 flex items-center gap-1.5 transition">
+              <i data-lucide="facebook" class="w-3.5 h-3.5"></i> Facebook
+            </a>
+            <a href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fpromptsone.com%2F" target="_blank" rel="noopener noreferrer" class="btn px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold hover:bg-indigo-100 flex items-center gap-1.5 transition">
+              <i data-lucide="linkedin" class="w-3.5 h-3.5"></i> LinkedIn
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Homepage Knowledge Base FAQ -->
+      <div class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/90 shadow-card space-y-6">
+        <div class="space-y-2">
+          <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+            Frequently Asked Questions About Free AI Prompts
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-500 font-medium">
+            Common questions on copying prompts, reference images, and generating viral AI portraits.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm">
+          <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <h3 class="font-bold text-slate-900 text-sm">Are all AI prompts on PromptsOne completely free?</h3>
+            <p class="text-slate-600 leading-relaxed">
+              Yes. PromptsOne is 100% free to access, copy, and use. We have no subscription fees, no locked paywalls, and no credits required. You can copy any prompt or negative prompt and use it for personal or commercial projects.
+            </p>
+          </div>
+
+          <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <h3 class="font-bold text-slate-900 text-sm">How do I generate an image using my own face with these prompts?</h3>
+            <p class="text-slate-600 leading-relaxed">
+              Open ChatGPT (with GPT-4o) or Google Gemini. Upload a clear, well-lit photo of yourself, click "Copy Full Prompt + Negative" on any prompt card on PromptsOne, and paste the prompt into the chat. The included instructions tell the AI to retain your exact facial identity while applying the new art style.
+            </p>
+          </div>
+
+          <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <h3 class="font-bold text-slate-900 text-sm">Which AI image generation tools are supported?</h3>
+            <p class="text-slate-600 leading-relaxed">
+              Our prompt recipes are tailored for ChatGPT (DALL-E 3), Google Gemini / Imagen 3, Midjourney v6, and Flux.1. We provide parameter recommendations like aspect ratios, guidance scales, and stylize values for each tool.
+            </p>
+          </div>
+
+          <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <h3 class="font-bold text-slate-900 text-sm">Where can I read tutorials and prompt engineering guides?</h3>
+            <p class="text-slate-600 leading-relaxed">
+              Visit our <a href="/blog" class="text-emerald-700 font-bold hover:underline">PromptsOne AI Blog</a> to read in-depth articles on prompt engineering, viral video scripts, Instagram Reels workflows, and AI art generation strategies.
+            </p>
+          </div>
+        </div>
+        <div id="home-seo-directory"></div>
+      </div>
+    </section>
     </div>
 
     <!-- SEARCH PAGE VIEW -->
-    <div id="view-search" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
+    <div id="view-search" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8" hidden aria-hidden="true">
       <div class="space-y-6">
         
         <!-- Search Page Header -->
@@ -505,6 +598,7 @@
               <input 
                 type="text" 
                 id="main-search-page-input"
+                aria-label="Search prompts by keywords, tags, or AI tool"
                 placeholder="Search by keywords, tags, or AI tool..."
                 class="w-full bg-slate-50 border border-slate-200 rounded-xl pl-11 pr-4 py-3 text-slate-900 focus:outline-none focus:border-blue-500 font-medium"
                 oninput="triggerSearchFilter()"
@@ -512,13 +606,14 @@
             </div>
 
             <div class="flex items-center gap-2 w-full md:w-auto">
-              <select id="search-category-select" onchange="triggerSearchFilter()" class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 focus:outline-none">
+              <select id="search-category-select" aria-label="Filter search results by category" onchange="triggerSearchFilter()" class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 focus:outline-none">
                 <option value="all">All Categories</option>
               </select>
 
-              <select id="search-tool-select" onchange="triggerSearchFilter()" class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 focus:outline-none">
+              <select id="search-tool-select" aria-label="Filter search results by AI tool" onchange="triggerSearchFilter()" class="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-semibold text-slate-700 focus:outline-none">
                 <option value="all">All AI Tools</option>
                 <option value="ChatGPT">ChatGPT</option>
+                <option value="Gemini">Gemini</option>
                 <option value="Midjourney">Midjourney</option>
                 <option value="Flux">Flux</option>
                 <option value="Ideogram">Ideogram</option>
@@ -531,7 +626,7 @@
 
         <!-- Search Results Count & Active Filters -->
         <div class="flex items-center justify-between text-sm">
-          <p id="search-results-count" class="font-bold text-slate-700">Loading AI prompts...</p>
+          <p id="search-results-count" class="font-bold text-slate-700"></p>
           <button onclick="resetSearchFilters()" class="text-xs text-blue-600 font-semibold hover:underline">Clear Filters</button>
         </div>
 
@@ -549,7 +644,7 @@
     </div>
 
     <!-- COLLECTIONS VIEW -->
-    <div id="view-collections" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
+    <div id="view-collections" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8" hidden aria-hidden="true">
       <div class="space-y-6">
         <div>
           <h2 class="text-2xl font-bold text-slate-900">Curated Prompt Collections</h2>
@@ -562,11 +657,18 @@
       </div>
     </div>
 
+    <!-- CATEGORIES DIRECTORY VIEW -->
+    <div id="view-categories" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8" hidden aria-hidden="true">
+      <div id="categories-directory-content" class="space-y-8">
+        <!-- Populated by JS and prerender.mjs -->
+      </div>
+    </div>
+
 
 
 
     <!-- DEDICATED PROMPT DETAILS PAGE VIEW -->
-    <div id="view-details" class="view-panel hidden py-6 bg-[#f8fafc]">
+    <div id="view-details" class="view-panel hidden py-6 bg-[#f8fafc]" hidden aria-hidden="true">
       <div class="max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         
         <!-- FLOATING DESKTOP QUICK BACK BUTTON -->
@@ -588,7 +690,7 @@
             <i data-lucide="chevron-right" class="w-3 h-3 text-[#9ab09e]"></i>
             <a id="detail-breadcrumb-category" href="/search" class="hover:text-[#2d8a45] hover:underline transition font-semibold text-[#1a2e1e]">Category</a>
             <i data-lucide="chevron-right" class="w-3 h-3 text-[#9ab09e]"></i>
-            <span id="detail-breadcrumb-title" aria-current="page" class="font-semibold text-[#1a2e1e] truncate max-w-[200px]">Prompt Title</span>
+            <span id="detail-breadcrumb-title" aria-current="page" class="font-semibold text-[#1a2e1e] truncate max-w-[200px]"></span>
           </nav>
 
           <button onclick="goBackFromPrompt()" class="btn by flex items-center gap-1.5 shadow-sm transition px-4 py-2" title="Go Back">
@@ -609,7 +711,7 @@
                 <!-- Left: Large High Quality Preview Image (Clean Fit, Multi-Image Slider) -->
                 <div class="md:col-span-5 space-y-3">
                   <div class="relative rounded-2xl overflow-hidden bg-[#f4f7f5] group shadow-sm min-h-[320px] sm:h-[460px] md:h-[500px] border border-[#dde8df] flex items-center justify-center">
-                    <img id="detail-image" src="" alt="Prompt Preview" class="w-full h-full object-cover object-center transition-transform duration-300 opacity-0" onload="this.classList.remove('opacity-0')" onerror="this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80'; this.classList.remove('opacity-0');" />
+                    <img id="detail-image" src="" alt="Prompt Preview" width="600" height="600" class="w-full h-full object-cover object-center transition-transform duration-300 opacity-0" onload="this.classList.remove('opacity-0')" onerror="this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80'; this.classList.remove('opacity-0');" />
                     
                     <!-- Carousel Navigation Arrows (visible when multiple images present) -->
                     <button id="carousel-prev-btn" onclick="prevDetailImage(event)" class="hidden absolute left-3 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/60 hover:bg-black/90 text-white flex items-center justify-center transition backdrop-blur-md shadow-md" title="Previous Image">
@@ -669,6 +771,10 @@
                         <span>Paste the copied prompt and hit send to generate your AI image!</span>
                       </li>
                     </ul>
+                    <p class="text-[11px] text-emerald-800/90 pt-2 border-t border-emerald-200/60 flex items-center gap-1.5">
+                      <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
+                      <span>Use only photos you own or have permission to use.</span>
+                    </p>
                   </div>
                 </div>
 
@@ -684,42 +790,42 @@
                         Category
                       </span>
                       <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60 flex items-center gap-1">
-                        <i data-lucide="check-circle-2" class="w-3 h-3 text-emerald-600"></i> Verified Prompt
+                        <i data-lucide="check-circle-2" class="w-3 h-3 text-emerald-600"></i> Free AI Prompt
                       </span>
                     </div>
 
                     <!-- Title -->
-                    <h2 id="detail-title" class="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight">Prompt Title</h2>
+                    <h2 id="detail-title" class="text-2xl sm:text-3xl font-extrabold text-slate-900 leading-tight">AI Prompt Details &amp; Reference Image</h2>
 
                     <!-- Creator & Date Bar -->
                     <div class="flex items-center justify-between pt-2 pb-3 border-b border-slate-100">
                       <div class="flex items-center gap-3">
                         <div id="detail-creator-avatar" class="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-extrabold flex items-center justify-center text-sm shadow-sm">
-                          C
+                          P
                         </div>
                         <div>
                           <div class="flex items-center gap-1.5">
-                            <span id="detail-creator-name" class="font-bold text-sm text-slate-900">Creator Name</span>
+                            <span id="detail-creator-name" class="font-bold text-sm text-slate-900"></span>
                             <i data-lucide="badge-check" class="w-4 h-4 text-blue-500"></i>
                           </div>
-                          <p class="text-[11px] text-slate-400 font-medium">Prompt Engineer • Published <span id="detail-date">Jul 2026</span></p>
+                          <p class="text-[11px] text-slate-400 font-medium">Published <span id="detail-date"></span></p>
                         </div>
                       </div>
                     </div>
 
-                    <!-- Views / Likes / Downloads Stats Bar -->
-                    <div class="grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-100 text-center">
+                    <!-- Views / Likes / Downloads Stats Bar (Hidden until live data loads) -->
+                    <div id="detail-stats-bar" class="hidden grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-100 text-center">
                       <div>
                         <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Total Views</span>
-                        <span id="detail-views" class="text-sm font-extrabold text-slate-800 flex items-center justify-center gap-1 mt-0.5"><i data-lucide="eye" class="w-3.5 h-3.5 text-blue-500"></i> 18.5k</span>
+                        <span id="detail-views" class="text-sm font-extrabold text-slate-800 flex items-center justify-center gap-1 mt-0.5"></span>
                       </div>
                       <div class="border-x border-slate-200/80">
                         <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Total Likes</span>
-                        <span id="detail-likes" class="text-sm font-extrabold text-slate-800 flex items-center justify-center gap-1 mt-0.5"><i data-lucide="heart" class="w-3.5 h-3.5 text-rose-500"></i> 3.2k</span>
+                        <span id="detail-likes" class="text-sm font-extrabold text-slate-800 flex items-center justify-center gap-1 mt-0.5"></span>
                       </div>
                       <div>
                         <span class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Downloads</span>
-                        <span id="detail-downloads" class="text-sm font-extrabold text-slate-800 flex items-center justify-center gap-1 mt-0.5"><i data-lucide="download" class="w-3.5 h-3.5 text-emerald-500"></i> 1.4k</span>
+                        <span id="detail-downloads" class="text-sm font-extrabold text-slate-800 flex items-center justify-center gap-1 mt-0.5"></span>
                       </div>
                     </div>
 
@@ -786,7 +892,7 @@
                 </div>
 
                 <div class="flex items-center gap-2">
-                  <span id="detail-char-count" class="text-xs font-mono text-slate-400">0 chars</span>
+                  <span id="detail-char-count" class="text-xs font-mono text-slate-400"></span>
                 </div>
               </div>
 
@@ -822,7 +928,7 @@
             </div>
 
             <!-- AD SLOT: After prompt content -->
-            <div id="ad-detail-after-prompt" class="ad-container" style="min-height:90px;" data-ad-placement="detail-after-prompt">
+            <div id="ad-detail-after-prompt" class="ad-container my-8 pt-2" style="min-height:90px;" data-ad-placement="detail-after-prompt">
               <!-- Populated by ads.ts -->
             </div>
 
@@ -836,6 +942,22 @@
               </div>
               <div id="detail-negative-text" class="p-4 rounded-2xl bg-rose-50/50 border border-rose-100 text-xs font-mono text-rose-900 leading-relaxed">
                 blurry, low quality, distorted anatomy, extra limbs, watermark, text logo
+              </div>
+            </div>
+
+            <!-- CRAWLABLE PROMPT DESCRIPTION & USAGE GUIDE -->
+            <div id="detail-guide-container" class="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-card space-y-4">
+              <div class="flex items-center gap-2">
+                <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+                  <i data-lucide="book-open" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <h2 class="text-base font-bold text-slate-900">Prompt Overview &amp; Generation Guide</h2>
+                  <p class="text-xs text-slate-500">Instructions, style details, and tips to recreate this exact aesthetic</p>
+                </div>
+              </div>
+              <div id="detail-guide-content" class="text-xs sm:text-sm text-slate-600 leading-relaxed space-y-3">
+                <!-- Populated by JS & pre-rendered -->
               </div>
             </div>
 
@@ -865,19 +987,19 @@
                 </div>
                 <div class="grid grid-cols-2 gap-3 text-xs">
                   <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                    <span class="text-[10px] text-slate-400 font-bold uppercase block">Aspect Ratio</span>
+                    <span id="detail-setting-label-ar" class="text-[10px] text-slate-400 font-bold uppercase block">Aspect Ratio</span>
                     <span id="detail-setting-ar" class="font-bold text-slate-800">16:9 (--ar 16:9)</span>
                   </div>
                   <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                    <span class="text-[10px] text-slate-400 font-bold uppercase block">CFG Scale / Guidance</span>
+                    <span id="detail-setting-label-cfg" class="text-[10px] text-slate-400 font-bold uppercase block">CFG Scale / Guidance</span>
                     <span id="detail-setting-cfg" class="font-bold text-slate-800">7.5</span>
                   </div>
                   <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                    <span class="text-[10px] text-slate-400 font-bold uppercase block">Stylize Value</span>
+                    <span id="detail-setting-label-stylize" class="text-[10px] text-slate-400 font-bold uppercase block">Stylize Value</span>
                     <span id="detail-setting-stylize" class="font-bold text-slate-800">250</span>
                   </div>
                   <div class="p-3 bg-slate-50 rounded-xl border border-slate-100">
-                    <span class="text-[10px] text-slate-400 font-bold uppercase block">Model Version</span>
+                    <span id="detail-setting-label-model" class="text-[10px] text-slate-400 font-bold uppercase block">Model Version</span>
                     <span id="detail-setting-model" class="font-bold text-slate-800">Latest (v6.1 / Pro)</span>
                   </div>
                 </div>
@@ -920,7 +1042,7 @@
                 <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <i data-lucide="layout-grid" class="w-4 h-4 text-blue-600"></i> Trending Categories
                 </h2>
-                <span class="text-xs font-semibold text-blue-600 cursor-pointer" onclick="scrollToSection('categories-section')">View All</span>
+                <span role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')scrollToSection('categories-section')" class="text-xs font-semibold text-blue-600 cursor-pointer hover:underline" onclick="scrollToSection('categories-section')">View All</span>
               </div>
               <div id="sidebar-trending-categories" class="space-y-1.5">
                 <!-- Populated via JS -->
@@ -1002,8 +1124,8 @@
               <button onclick="navigateTo('search')" class="text-xs font-bold text-blue-600 hover:underline">Explore All</button>
             </div>
 
-            <!-- Full-width 6-Column Grid across 100% width -->
-            <div id="detail-related-prompts-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5">
+            <!-- Full-width Responsive Grid across 100% width -->
+            <div id="detail-related-prompts-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
               <!-- Dynamically populated -->
             </div>
           </div>
@@ -1020,7 +1142,7 @@
               <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="flame" class="w-5 h-5 text-orange-500"></i> Trending Today
               </h2>
-              <div id="rec-trending-today" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5"></div>
+              <div id="rec-trending-today" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"></div>
             </div>
 
             <!-- Section 2: People Also Viewed -->
@@ -1028,7 +1150,7 @@
               <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="users" class="w-5 h-5 text-indigo-500"></i> People Also Viewed
               </h2>
-              <div id="rec-people-viewed" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5"></div>
+              <div id="rec-people-viewed" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"></div>
             </div>
 
             <!-- Section 3: Recently Added -->
@@ -1036,7 +1158,7 @@
               <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="clock" class="w-5 h-5 text-emerald-500"></i> Recently Added
               </h2>
-              <div id="rec-recently-added" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5"></div>
+              <div id="rec-recently-added" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"></div>
             </div>
 
             <!-- Section 4: Recommended For You -->
@@ -1044,7 +1166,7 @@
               <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="thumbs-up" class="w-5 h-5 text-blue-500"></i> Recommended For You
               </h2>
-              <div id="rec-recommended-for-you" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5"></div>
+              <div id="rec-recommended-for-you" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"></div>
             </div>
           </div>
 
@@ -1056,7 +1178,7 @@
     </div>
 
     <!-- USER DASHBOARD VIEW -->
-    <div id="view-dashboard" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
+    <div id="view-dashboard" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8" hidden aria-hidden="true">
       <div class="space-y-6">
         <div class="bg-white rounded-3xl p-6 border border-slate-200 shadow-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
@@ -1086,7 +1208,7 @@
                 </tr>
               </thead>
               <tbody id="user-prompts-tbody">
-                <tr><td colspan="6" class="p-8 text-center text-slate-400">Loading submissions...</td></tr>
+                <tr><td colspan="6" class="p-8 text-center text-slate-400">No submissions found.</td></tr>
               </tbody>
             </table>
           </div>
@@ -1095,7 +1217,7 @@
     </div>
 
     <!-- BLOG LISTING VIEW -->
-    <div id="view-blog" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
+    <div id="view-blog" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8" hidden aria-hidden="true">
       <div class="space-y-6">
         <div class="text-center max-w-xl mx-auto space-y-2">
           <h2 class="text-3xl font-extrabold text-slate-900">PromptsOne AI Blog</h2>
@@ -1108,9 +1230,9 @@
     </div>
 
     <!-- BLOG DETAIL VIEW -->
-    <div id="view-blog-detail" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
-      <button onclick="navigateTo('blog')" class="flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 mb-6">
-        <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to Blog
+    <div id="view-blog-detail" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8" hidden aria-hidden="true">
+      <button onclick="navigateTo('blog')" class="btn by flex items-center gap-2 text-xs font-bold mb-6 cursor-pointer">
+        <i data-lucide="arrow-left" class="w-4 h-4"></i> Back to All Articles
       </button>
       
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -1122,10 +1244,10 @@
         <!-- Right Side: Sidebar Widgets (Related Blogs, Latest Prompts Widget) -->
         <aside class="lg:col-span-4 space-y-6">
           <div class="bg-white rounded-3xl p-5 border border-slate-200 shadow-card space-y-4">
-            <h4 class="text-sm font-bold text-slate-900 border-b pb-2 flex items-center gap-1.5"><i data-lucide="book-open" class="w-4.5 h-4.5 text-blue-500"></i> Related Articles</h4>
+            <h3 class="text-sm font-bold text-slate-900 border-b pb-2 flex items-center gap-1.5"><i data-lucide="book-open" class="w-4.5 h-4.5 text-emerald-600"></i> Related Articles</h3>
             <div id="blog-related-posts-container" class="space-y-3">
               <!-- Dynamically populated -->
-              <div class="text-xs text-slate-400 text-center py-4">No related articles found.</div>
+              <div class="text-xs text-slate-400 text-center py-4">No related articles yet.</div>
             </div>
           </div>
         </aside>
@@ -1133,7 +1255,7 @@
     </div>
 
     <!-- DOCUMENTATION / HELP CENTER VIEW -->
-    <div id="view-docs" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+    <div id="view-docs" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8" hidden aria-hidden="true">
       <!-- Hero Header with Live Search -->
       <div class="text-center max-w-2xl mx-auto space-y-4">
         <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200/60">
@@ -1149,6 +1271,7 @@
           <input
             type="text"
             id="faq-search-input"
+            aria-label="Search help questions, topics, parameters, licensing"
             oninput="searchFaqs(this.value)"
             placeholder="Search questions, topics, parameters, licensing..."
             class="w-full pl-11 pr-10 py-3.5 bg-white border border-slate-200 rounded-2xl text-xs sm:text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
@@ -1194,7 +1317,7 @@
     </div>
 
     <!-- CONTACT US VIEW -->
-    <div id="view-contact" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
+    <div id="view-contact" class="view-panel hidden py-8 max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8" hidden aria-hidden="true">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 bg-white rounded-3xl border border-slate-200 shadow-card overflow-hidden">
         
         <!-- Left Side: Interactive Contact Info & Maps -->
@@ -1207,48 +1330,19 @@
           </div>
 
           <div class="space-y-4 text-xs sm:text-sm">
-            <div class="flex items-start gap-3">
-              <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-blue-400 shrink-0">
-                <i data-lucide="phone" class="w-4 h-4"></i>
-              </div>
-              <div>
-                <p class="font-bold text-white">Phone</p>
-                <p id="contact-page-phone" class="text-slate-300 mt-0.5">Loading...</p>
-              </div>
-            </div>
-
+            <!-- Email Address (Primary Contact Channel) -->
             <div class="flex items-start gap-3">
               <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-blue-400 shrink-0">
                 <i data-lucide="mail" class="w-4 h-4"></i>
               </div>
               <div>
                 <p class="font-bold text-white">Email Address</p>
-                <p id="contact-page-email" class="text-slate-300 mt-0.5">Loading...</p>
+                <a id="contact-page-email" href="mailto:promptsone@gmail.com" class="text-slate-300 hover:text-white mt-0.5 block transition">promptsone@gmail.com</a>
               </div>
             </div>
 
-            <div class="flex items-start gap-3">
-              <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-blue-400 shrink-0">
-                <i data-lucide="map-pin" class="w-4 h-4"></i>
-              </div>
-              <div>
-                <p class="font-bold text-white">Our Headquarters</p>
-                <p id="contact-page-address" class="text-slate-300 mt-0.5">Loading...</p>
-              </div>
-            </div>
-
-            <div class="flex items-start gap-3">
-              <div class="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-blue-400 shrink-0">
-                <i data-lucide="clock" class="w-4 h-4"></i>
-              </div>
-              <div>
-                <p class="font-bold text-white">Business Hours</p>
-                <p id="contact-page-hours" class="text-slate-300 mt-0.5">Loading...</p>
-              </div>
-            </div>
-
-            <!-- Social Media Channels & Connect -->
-            <div class="pt-2 border-t border-white/10 space-y-2">
+            <!-- Social Media Channels & Connect (Hidden if no social links configured) -->
+            <div id="contact-social-wrapper" class="hidden pt-2 border-t border-white/10 space-y-2">
               <p class="text-xs font-bold text-white">Connect with Us</p>
               <div id="contact-page-social-links" class="flex flex-wrap items-center gap-2">
                 <!-- Dynamically populated from configured links -->
@@ -1256,8 +1350,8 @@
             </div>
           </div>
 
-          <!-- Dynamic Embed Google Map -->
-          <div id="contact-page-map-container" class="w-full h-48 sm:h-64 rounded-2xl overflow-hidden border border-white/10 shadow-inner">
+          <!-- Dynamic Embed Google Map (Hidden by default unless valid map embed URL is configured) -->
+          <div id="contact-page-map-container" class="hidden w-full h-48 sm:h-64 rounded-2xl overflow-hidden border border-white/10 shadow-inner">
             <iframe id="contact-page-map" src="about:blank" width="100%" height="100%" style="border:0;" allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
           </div>
         </div>
@@ -1272,21 +1366,21 @@
           <form onsubmit="handleContactSubmit(event)" id="contact-form" class="space-y-4 text-xs font-semibold">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label class="block mb-1.5 text-slate-700">Full Name *</label>
-                <input type="text" id="contact-name" required class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:border-blue-500 focus:outline-none transition" placeholder="e.g. Rajesh Sharma" />
+                <label for="contact-name" class="block mb-1.5 text-slate-700">Full Name *</label>
+                <input type="text" id="contact-name" aria-label="Full Name" required class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:border-blue-500 focus:outline-none transition" placeholder="e.g. Rajesh Sharma" />
               </div>
               <div>
-                <label class="block mb-1.5 text-slate-700">Email Address *</label>
-                <input type="email" id="contact-email" required class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:border-blue-500 focus:outline-none transition" placeholder="e.g. rajesh@gmail.com" />
+                <label for="contact-email" class="block mb-1.5 text-slate-700">Email Address *</label>
+                <input type="email" id="contact-email" aria-label="Email Address" required class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:border-blue-500 focus:outline-none transition" placeholder="e.g. rajesh@gmail.com" />
               </div>
             </div>
             <div>
-              <label class="block mb-1.5 text-slate-700">Subject *</label>
-              <input type="text" id="contact-subject" required class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:border-blue-500 focus:outline-none transition" placeholder="How can we help you?" />
+              <label for="contact-subject" class="block mb-1.5 text-slate-700">Subject *</label>
+              <input type="text" id="contact-subject" aria-label="Inquiry Subject" required class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:border-blue-500 focus:outline-none transition" placeholder="How can we help you?" />
             </div>
             <div>
-              <label class="block mb-1.5 text-slate-700">Your Message *</label>
-              <textarea id="contact-message" required rows="5" class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:border-blue-500 focus:outline-none transition" placeholder="Detail your request or inquiry..."></textarea>
+              <label for="contact-message" class="block mb-1.5 text-slate-700">Your Message *</label>
+              <textarea id="contact-message" aria-label="Your Message" required rows="5" class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:border-blue-500 focus:outline-none transition" placeholder="Detail your request or inquiry..."></textarea>
             </div>
             
             <button type="submit" id="contact-submit-btn" class="w-full sm:w-auto px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-xl transition shadow-md shadow-blue-500/25 flex items-center justify-center gap-2">
@@ -1298,48 +1392,54 @@
     </div>
 
     <!-- ABOUT US VIEW -->
-    <div id="view-about" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div id="view-about" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8" hidden aria-hidden="true">
       <div id="about-content-area" class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/90 shadow-card">
         <!-- Dynamically populated by loadDocs() -->
       </div>
     </div>
 
     <!-- LEGAL POLICIES (PRIVACY/TERMS/COOKIES) -->
-    <div id="view-privacy" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div id="view-privacy" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8" hidden aria-hidden="true">
       <div id="privacy-content-area" class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/90 shadow-card">
         <!-- Dynamically populated by loadDocs() -->
       </div>
     </div>
 
-    <div id="view-terms" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div id="view-terms" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8" hidden aria-hidden="true">
       <div id="terms-content-area" class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/90 shadow-card">
         <!-- Dynamically populated by loadDocs() -->
       </div>
     </div>
 
-    <div id="view-cookies" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div id="view-cookies" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8" hidden aria-hidden="true">
       <div id="cookies-content-area" class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/90 shadow-card">
         <!-- Dynamically populated by loadDocs() -->
       </div>
     </div>
 
+    <div id="view-disclaimer" class="view-panel hidden py-8 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8" hidden aria-hidden="true">
+      <div id="disclaimer-content-area" class="bg-white rounded-3xl p-6 sm:p-10 border border-slate-200/90 shadow-card">
+        <!-- Dynamically populated by loadDocs() -->
+      </div>
+    </div>
+
     <!-- 404 NOT FOUND VIEW -->
-    <div id="view-404" class="view-panel hidden py-16 max-w-3xl mx-auto px-4 text-center">
+    <div id="view-404" class="view-panel hidden py-16 max-w-3xl mx-auto px-4 text-center" hidden aria-hidden="true">
       <div class="bg-white rounded-3xl p-8 sm:p-12 border border-slate-200/90 shadow-card space-y-6">
-        <div class="w-20 h-20 rounded-3xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto shadow-inner">
+        <div class="w-20 h-20 rounded-3xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
           <i data-lucide="compass" class="w-10 h-10"></i>
         </div>
         <div class="space-y-2">
-          <span class="text-xs font-bold uppercase tracking-widest text-rose-500 bg-rose-50 px-3 py-1 rounded-full border border-rose-200/60">
-            HTTP 404 — Page Not Found
+          <span class="text-xs font-bold uppercase tracking-widest text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200/60">
+            Discover Prompts
           </span>
-          <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Lost in the Prompt Universe?</h2>
+          <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Looking for AI Prompts?</h2>
           <p class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-            The page or prompt you are looking for doesn't exist, has been moved, or the link is incorrect.
+            The page or prompt you are looking for has been updated or moved. Discover 100+ free trending AI prompts.
           </p>
         </div>
         <div class="flex items-center justify-center gap-3 pt-2">
-          <button onclick="navigateTo('home')" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center gap-2 shadow-sm">
+          <button onclick="navigateTo('home')" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-2 shadow-sm">
             <i data-lucide="home" class="w-3.5 h-3.5"></i> Back to Homepage
           </button>
           <button onclick="navigateTo('search')" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-2">
@@ -1356,14 +1456,17 @@
       <div class="max-w-[1536px] mx-auto grid grid-cols-1 md:grid-cols-4 gap-8">
         <!-- Brand Info -->
         <div class="space-y-4">
-          <div class="flex items-center gap-3 cursor-pointer group" onclick="navigateTo('home')">
+          <div role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')navigateTo('home')" class="flex items-center gap-3 cursor-pointer group" onclick="navigateTo('home')" aria-label="PromptsOne Home">
             <div id="footer-logo-container" class="w-9 h-9 flex items-center justify-center transition duration-300 group-hover:scale-105">
-              <img id="footer-logo-img" src="/logo.png" class="w-9 h-9 object-contain rounded-xl" alt="PromptsOne Logo" width="36" height="36" loading="lazy" />
+              <picture>
+                <source srcset="/logo.webp" type="image/webp">
+                <img id="footer-logo-img" src="/logo.png" class="w-9 h-9 object-contain rounded-xl" alt="PromptsOne Logo" width="36" height="36" loading="lazy" decoding="async" />
+              </picture>
             </div>
             <span id="footer-brand-name" class="font-bold text-base text-white tracking-tight group-hover:text-blue-400 transition">PromptsOne</span>
           </div>
           <p id="footer-tagline" class="text-xs text-slate-400 leading-relaxed">
-            Discover, search, bookmark and copy premium engineered prompts for ChatGPT, Midjourney, Flux, Gemini, Claude, and more.
+            Discover, search, bookmark and copy free engineered prompts for ChatGPT, Midjourney, Flux, Gemini, Claude, and more.
           </p>
           <div id="footer-social-links-container" class="flex flex-wrap items-center gap-2 pt-1">
             <!-- Dynamic social icons rendered by app.ts -->
@@ -1372,59 +1475,44 @@
 
         <!-- Quick Links -->
         <div class="space-y-3">
-          <h4 class="text-xs font-extrabold uppercase text-white tracking-widest">Explore</h4>
+          <h3 class="text-xs font-extrabold uppercase text-white tracking-widest">Explore</h3>
           <ul class="space-y-2 text-xs">
             <li><a href="/" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('home');}" class="hover:text-white transition">Home</a></li>
-            <li><a href="/search" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('search');}" class="hover:text-white transition">Search Prompts</a></li>
-            <li><a href="/categories" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); scrollToSection('categories-section');}" class="hover:text-white transition">All Categories</a></li>
+            <li><a href="/trending" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateToTrending();}" class="hover:text-white transition">Trending Prompts</a></li>
+            <li><a href="/featured" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('home'); window.history.pushState({}, '', '/featured');}" class="hover:text-white transition">Featured Prompts</a></li>
+            <li><a href="/latest" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('home'); window.history.pushState({}, '', '/latest');}" class="hover:text-white transition">Latest Prompts</a></li>
+            <li><a href="/categories" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateToCategories();}" class="hover:text-white transition">All Categories</a></li>
             <li><a href="/collections" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('collections');}" class="hover:text-white transition">Collections</a></li>
             <li><a href="/blog" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('blog');}" class="hover:text-white transition">Blog</a></li>
-            <li><a href="/dashboard" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('dashboard');}" class="hover:text-white transition">Creator Workspace</a></li>
+            <li><a href="/search" rel="nofollow" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('search');}" class="hover:text-white transition">Search Prompts</a></li>
+            <li><a href="/dashboard" rel="nofollow" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('dashboard');}" class="hover:text-white transition">Creator Workspace</a></li>
           </ul>
         </div>
 
         <!-- Resources / Legal -->
         <div class="space-y-3">
-          <h4 class="text-xs font-extrabold uppercase text-white tracking-widest">Resources & Legal</h4>
+          <h3 class="text-xs font-extrabold uppercase text-white tracking-widest">Resources & Legal</h3>
           <ul class="space-y-2 text-xs">
+            <li><a href="/about" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('about');}" class="hover:text-white transition">About Us</a></li>
             <li><a href="/contact" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('contact');}" class="hover:text-white transition">Contact & Support Desk</a></li>
             <li><a href="/docs" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('docs');}" class="hover:text-white transition">Help Center & FAQ</a></li>
-            <li><a href="/about" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('about');}" class="hover:text-white transition">About Us</a></li>
             <li><a href="/privacy" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('privacy');}" class="hover:text-white transition">Privacy Policy</a></li>
-            <li><a href="/terms" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('terms');}" class="hover:text-white transition">Terms of Service</a></li>
+            <li><a href="/terms" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('terms');}" class="hover:text-white transition">Terms & Conditions</a></li>
+            <li><a href="/disclaimer" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('disclaimer');}" class="hover:text-white transition">Disclaimer</a></li>
+            <li><a href="/cookies" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('cookies');}" class="hover:text-white transition">Cookie Policy</a></li>
           </ul>
         </div>
 
         <!-- Contact Desk Info -->
         <div class="space-y-3">
-          <h4 class="text-xs font-extrabold uppercase text-white tracking-widest">Contact Details</h4>
+          <h3 class="text-xs font-extrabold uppercase text-white tracking-widest">Contact Details</h3>
           <ul class="space-y-2.5 text-xs text-slate-400">
-            <li class="flex items-start gap-2">
-              <svg class="w-4 h-4 text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
-              </svg>
-              <span id="footer-phone">+1 (800) 555-0199</span>
-            </li>
             <li class="flex items-start gap-2">
               <svg class="w-4 h-4 text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <rect width="20" height="16" x="2" y="4" rx="2"></rect>
                 <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
               </svg>
-              <span id="footer-email">support@promptsone.com</span>
-            </li>
-            <li class="flex items-start gap-2">
-              <svg class="w-4 h-4 text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
-                <circle cx="12" cy="10" r="3"></circle>
-              </svg>
-              <span id="footer-address">Global AI Hub, Silicon Valley, CA</span>
-            </li>
-            <li class="flex items-start gap-2">
-              <svg class="w-4 h-4 text-blue-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"></circle>
-                <polyline points="12 6 12 12 16 14"></polyline>
-              </svg>
-              <span id="footer-hours">Mon - Fri: 9:00 AM - 6:00 PM IST</span>
+              <a id="footer-email" href="mailto:promptsone@gmail.com" class="hover:text-white transition">promptsone@gmail.com</a>
             </li>
           </ul>
         </div>
@@ -1438,9 +1526,12 @@
       <!-- Copyright Bar -->
       <div class="max-w-[1536px] mx-auto mt-10 pt-6 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-[10px] text-slate-500 font-bold uppercase tracking-wider">
         <p id="footer-copyright">&copy; 2026 PromptsOne. All rights reserved.</p>
-        <div class="flex gap-4">
+        <div class="flex flex-wrap gap-4">
+          <a href="/about" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('about');}" class="hover:text-slate-400 transition">About</a>
           <a href="/privacy" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('privacy');}" class="hover:text-slate-400 transition">Privacy</a>
           <a href="/terms" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('terms');}" class="hover:text-slate-400 transition">Terms</a>
+          <a href="/disclaimer" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('disclaimer');}" class="hover:text-slate-400 transition">Disclaimer</a>
+          <a href="/cookies" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('cookies');}" class="hover:text-slate-400 transition">Cookies</a>
           <a href="/contact" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('contact');}" class="hover:text-slate-400 transition">Support</a>
         </div>
       </div>
@@ -1453,8 +1544,8 @@
       <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Back
     </button>
     <div class="truncate flex-1 min-w-0">
-      <p id="mobile-sticky-title" class="text-xs font-bold text-[#1a2e1e] truncate">Prompt Title</p>
-      <p id="mobile-sticky-tool" class="text-[10px] text-[#2d8a45] font-semibold">ChatGPT</p>
+      <p id="mobile-sticky-title" class="text-xs font-bold text-[#1a2e1e] truncate"></p>
+      <p id="mobile-sticky-tool" class="text-[10px] text-[#2d8a45] font-semibold"></p>
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
       <button onclick="copyCurrentDetailPrompt()" class="btn by text-xs px-3.5 py-2 shadow-sm">
@@ -1477,7 +1568,7 @@
       <div class="grid grid-cols-1 md:grid-cols-12 max-h-[90vh] overflow-y-auto">
         <!-- Image Preview Panel -->
         <div class="md:col-span-5 bg-slate-900 flex items-center justify-center p-4 relative min-h-[300px]">
-          <img id="modal-image" src="" alt="Prompt Preview" class="max-h-[500px] w-full object-contain rounded-2xl shadow-md" />
+          <img id="modal-image" src="" alt="Prompt Preview" width="600" height="450" loading="lazy" decoding="async" class="max-h-[500px] w-full object-contain rounded-2xl shadow-md" />
         </div>
 
         <!-- Prompt Meta & Details Panel -->
@@ -1487,7 +1578,7 @@
               <span id="modal-tool" class="px-2.5 py-1 rounded-md text-xs font-bold bg-blue-100 text-blue-700"></span>
               <span id="modal-category" class="px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-slate-700"></span>
             </div>
-            <h2 id="modal-title" class="text-xl font-extrabold text-slate-900 leading-snug"></h2>
+            <h2 id="modal-title" class="text-xl font-extrabold text-slate-900 leading-snug">AI Prompt Quick View</h2>
           </div>
 
           <!-- Prompt Box -->
@@ -1515,7 +1606,7 @@
               <div class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-sm" id="modal-creator-avatar">C</div>
               <div>
                 <p id="modal-creator-name" class="text-xs font-bold text-slate-900"></p>
-                <p class="text-[10px] text-slate-400">Verified Prompt Engineer</p>
+                <p class="text-[10px] text-slate-400">Prompt Creator</p>
               </div>
             </div>
 
@@ -1535,7 +1626,7 @@
   </div>
 
   <!-- ADD / EDIT PROMPT MODAL (ADMIN) -->
-  <div id="add-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="add-modal-title" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="add-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="add-modal-title" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" hidden aria-hidden="true">
     <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4">
       <div class="flex items-center justify-between border-b pb-3">
         <h3 id="add-modal-title" class="text-lg font-bold">Create New Prompt</h3>
@@ -1578,13 +1669,13 @@
           </div>
           <div class="space-y-2">
             <div class="flex items-center gap-2">
-              <input type="text" id="form-image-url" class="flex-1 px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs" placeholder="Paste image URL and click Add, or choose files" />
+              <input type="text" id="form-image-url" aria-label="Prompt image URL" class="flex-1 px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs" placeholder="Paste image URL and click Add, or choose files" />
               <button type="button" onclick="addUserImageUrl()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition shrink-0 flex items-center gap-1">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add URL
               </button>
             </div>
             <div class="flex items-center gap-2">
-              <input type="file" id="form-image-file" accept="image/*" multiple onchange="handleUserMultiImageUpload(this)" class="flex-1 text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer border rounded-xl" />
+              <input type="file" id="form-image-file" aria-label="Upload image files" accept="image/*" multiple onchange="handleUserMultiImageUpload(this)" class="flex-1 text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer border rounded-xl" />
               <button type="button" onclick="uploadUserMultiImageButton()" id="user-upload-img-btn" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition shrink-0 flex items-center gap-1 shadow-sm">
                 <i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload Files
               </button>
@@ -1600,27 +1691,27 @@
 
         <div>
           <label for="form-prompt-text" class="block mb-1 text-slate-700 font-bold">Complete Prompt Text *</label>
-          <textarea id="form-prompt-text" required rows="4" class="w-full px-3 py-2 border rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Enter the complete prompt text here..."></textarea>
+          <textarea id="form-prompt-text" aria-label="Complete prompt text" required rows="4" class="w-full px-3 py-2 border rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Enter the complete prompt text here..."></textarea>
         </div>
 
         <div>
           <label for="form-negative-prompt" class="block mb-1 text-slate-700 font-bold">Negative Prompt <span class="font-normal text-slate-400">(optional)</span></label>
-          <textarea id="form-negative-prompt" rows="2" class="w-full px-3 py-2 border rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="blurry, low quality, distorted..."></textarea>
+          <textarea id="form-negative-prompt" aria-label="Negative prompt parameters" rows="2" class="w-full px-3 py-2 border rounded-xl font-mono focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="blurry, low quality, distorted..."></textarea>
         </div>
 
         <div>
           <label for="form-tags" class="block mb-1 text-slate-700 font-bold">Tags <span class="font-normal text-slate-400">(comma-separated, optional)</span></label>
-          <input type="text" id="form-tags" class="w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="poster, cinematic, 8k, festival" />
+          <input type="text" id="form-tags" aria-label="Prompt tags comma separated" class="w-full px-3 py-2 border rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="poster, cinematic, 8k, festival" />
         </div>
 
         <div class="flex items-center gap-6 p-3 bg-slate-50 rounded-xl border border-slate-200">
           <label class="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" id="form-featured" class="w-4 h-4 rounded accent-blue-600" />
+            <input type="checkbox" id="form-featured" aria-label="Mark prompt as featured" class="w-4 h-4 rounded accent-blue-600" />
             <span class="font-bold text-slate-700">⭐ Featured</span>
             <span class="text-slate-400 font-normal">(editorial boost)</span>
           </label>
           <label class="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" id="form-trending" class="w-4 h-4 rounded accent-orange-500" />
+            <input type="checkbox" id="form-trending" aria-label="Mark prompt as trending" class="w-4 h-4 rounded accent-orange-500" />
             <span class="font-bold text-slate-700">🔥 Trending</span>
             <span class="text-slate-400 font-normal">(shown in trending section)</span>
           </label>
@@ -1637,7 +1728,7 @@
 
 
   <!-- AUTH MODAL (TABBED SIGN IN & SIGN UP) -->
-  <div id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" hidden aria-hidden="true">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 relative space-y-4">
       <button onclick="closeModal('auth-modal')" aria-label="Close sign in" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
       
@@ -1683,12 +1774,12 @@
         <!-- TAB 1: SIGN IN FORM -->
         <form id="auth-login-form" onsubmit="handleSignInSubmit(event)" class="space-y-3">
           <div>
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">Email Address</label>
-            <input type="email" id="auth-login-email" placeholder="name@example.com" required class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <label for="auth-login-email" class="block text-[11px] font-bold text-slate-600 mb-1">Email Address</label>
+            <input type="email" id="auth-login-email" aria-label="Email Address for login" placeholder="name@example.com" required class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">Password</label>
-            <input type="password" id="auth-login-password" placeholder="••••••••" required class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <label for="auth-login-password" class="block text-[11px] font-bold text-slate-600 mb-1">Password</label>
+            <input type="password" id="auth-login-password" aria-label="Password for login" placeholder="••••••••" required class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
           <button type="submit" id="auth-login-btn" class="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
             <i data-lucide="log-in" class="w-3.5 h-3.5"></i> Sign In
@@ -1704,21 +1795,21 @@
         <!-- TAB 2: SIGN UP / REGISTER FORM -->
         <form id="auth-signup-form" onsubmit="handleSignUpSubmit(event)" class="space-y-3 hidden">
           <div>
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">Full Name</label>
-            <input type="text" id="auth-signup-name" placeholder="John Doe" required class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <label for="auth-signup-name" class="block text-[11px] font-bold text-slate-600 mb-1">Full Name</label>
+            <input type="text" id="auth-signup-name" aria-label="Full Name for registration" placeholder="John Doe" required class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
           <div>
-            <label class="block text-[11px] font-bold text-slate-600 mb-1">Email Address</label>
-            <input type="email" id="auth-signup-email" placeholder="name@example.com" required class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            <label for="auth-signup-email" class="block text-[11px] font-bold text-slate-600 mb-1">Email Address</label>
+            <input type="email" id="auth-signup-email" aria-label="Email Address for registration" placeholder="name@example.com" required class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label class="block text-[11px] font-bold text-slate-600 mb-1">Password</label>
-              <input type="password" id="auth-signup-password" minlength="6" placeholder="Min 6 characters" required class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <label for="auth-signup-password" class="block text-[11px] font-bold text-slate-600 mb-1">Password</label>
+              <input type="password" id="auth-signup-password" aria-label="Create password" minlength="6" placeholder="Min 6 characters" required class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
             <div>
-              <label class="block text-[11px] font-bold text-slate-600 mb-1">Confirm Password</label>
-              <input type="password" id="auth-signup-confirm-password" minlength="6" placeholder="Repeat password" required class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <label for="auth-signup-confirm-password" class="block text-[11px] font-bold text-slate-600 mb-1">Confirm Password</label>
+              <input type="password" id="auth-signup-confirm-password" aria-label="Confirm password" minlength="6" placeholder="Repeat password" required class="w-full px-3.5 py-2.5 border rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500" />
             </div>
           </div>
           <button type="submit" id="auth-signup-btn" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">

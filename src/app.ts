@@ -47,7 +47,8 @@ import {
   renderSearchAds,
   setupAdObservers
 } from './ads';
-import { sanitizeHtml } from './utils/dom';
+import { sanitizeHtml, escapeHtml } from './utils/dom';
+import { initInAppBrowserHandler } from './utils/inAppBrowser';
 
 // Lucide type helper
 declare const lucide: { createIcons: () => void };
@@ -69,6 +70,8 @@ export interface PromptItem {
   likes: number;
   downloads: number;
   copyCount?: number;        // Track copy events separately from downloads
+  chatgptClicks?: number;    // Track Try in ChatGPT button clicks
+  geminiClicks?: number;     // Track Try in Gemini button clicks
   creator: string;
   creatorId?: string;
   featured: boolean;
@@ -529,6 +532,100 @@ function renderEmptyState(
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
+// =============================================================================
+// CENTRALIZED SEO / HEAD MANAGEMENT
+// =============================================================================
+
+export interface PageSEOMeta {
+  title: string;
+  description: string;
+  canonicalUrl: string;
+  image?: string;
+  ogType?: string;
+  keywords?: string;
+}
+
+export function updatePageSEO(meta: PageSEOMeta) {
+  if (typeof document === 'undefined') return;
+
+  // 1. Dynamic Unique <title>
+  if (meta.title) {
+    document.title = meta.title;
+  }
+
+  // 2. Strict Self-Referencing Canonical URL
+  if (meta.canonicalUrl) {
+    let canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+    if (!canonicalEl) {
+      canonicalEl = document.createElement('link');
+      canonicalEl.rel = 'canonical';
+      canonicalEl.id = 'canonical-url';
+      document.head.appendChild(canonicalEl);
+    }
+    canonicalEl.href = meta.canonicalUrl;
+  }
+
+  // 3. Unique <meta name="description">
+  if (meta.description) {
+    let descEl = document.querySelector("meta[name='description']");
+    if (!descEl) {
+      descEl = document.createElement('meta');
+      descEl.setAttribute('name', 'description');
+      document.head.appendChild(descEl);
+    }
+    descEl.setAttribute('content', meta.description);
+  }
+
+  // 4. Meta Keywords
+  if (meta.keywords) {
+    let keyEl = document.querySelector("meta[name='keywords']");
+    if (!keyEl) {
+      keyEl = document.createElement('meta');
+      keyEl.setAttribute('name', 'keywords');
+      document.head.appendChild(keyEl);
+    }
+    keyEl.setAttribute('content', meta.keywords);
+  }
+
+  // 5. Open Graph Meta Tags
+  const setProp = (prop: string, val: string) => {
+    let el = document.querySelector(`meta[property='${prop}']`);
+    if (!el) {
+      el = document.createElement('meta');
+      el.setAttribute('property', prop);
+      document.head.appendChild(el);
+    }
+    el.setAttribute('content', val);
+  };
+
+  setProp('og:title', meta.title);
+  setProp('og:description', meta.description);
+  setProp('og:url', meta.canonicalUrl);
+  setProp('og:type', meta.ogType || 'website');
+  if (meta.image) {
+    setProp('og:image', meta.image);
+  }
+
+  // 6. Twitter Card Meta Tags
+  const setMeta = (name: string, val: string) => {
+    let el = document.querySelector(`meta[name='${name}']`);
+    if (!el) {
+      el = document.createElement('meta');
+      el.setAttribute('name', name);
+      document.head.appendChild(el);
+    }
+    el.setAttribute('content', val);
+  };
+
+  setMeta('twitter:title', meta.title);
+  setMeta('twitter:description', meta.description);
+  setMeta('twitter:url', meta.canonicalUrl);
+  if (meta.image) {
+    setMeta('twitter:image', meta.image);
+    setMeta('twitter:card', 'summary_large_image');
+  }
+}
+
 // Dynamic site configuration from Firestore
 async function loadSiteConfigs() {
   try {
@@ -547,97 +644,81 @@ async function loadSiteConfigs() {
           footerBrandNameEl.textContent = data.brandName;
         }
         
-        // Update dynamic <title>
-        document.title = data.seoTitle || (data.brandName ? (data.brandName + ' — Free AI Prompts & Reference Images') : 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne');
+        const isHomePage = window.location.pathname === '/' || window.location.pathname === '' || window.location.pathname === '/index.html';
+        
+        // Only update homepage-specific title, description, and canonical if currently on the homepage!
+        // Prevents overwriting individual /prompt/:slug, /blog/:slug or category canonical URLs.
+        if (isHomePage) {
+          const homeTitle = data.seoTitle || (data.brandName ? (data.brandName + ' — Free AI Prompts & Reference Images') : 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne');
+          const homeDesc = data.metaDescription || 'Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini & more.';
+          const canonicalVal = data.canonicalUrl || 'https://promptsone.com/';
+          const cleanOgTitle = (data.ogTitle || data.seoTitle || 'PromptsOne – Discover, Create & Explore AI Prompts').replace(/PromptVerse/gi, 'PromptsOne');
+          const cleanOgDesc = (data.ogDescription || data.metaDescription || '').replace(/PromptVerse/gi, 'PromptsOne');
+          const absoluteLogo = 'https://promptsone.com/logo.png';
+          const finalOgImg = data.ogImage || (data.logoUrl && data.logoUrl.startsWith('http') ? data.logoUrl : absoluteLogo);
 
-        // Update meta tags
-        const helpers = {
-          setMeta: (name: string, val: string) => {
-            let el = document.querySelector(`meta[name='${name}']`);
-            if (!el && val) {
-              el = document.createElement('meta');
-              el.setAttribute('name', name);
-              document.head.appendChild(el);
+          updatePageSEO({
+            title: homeTitle,
+            description: homeDesc,
+            canonicalUrl: canonicalVal,
+            image: finalOgImg
+          });
+
+          const helpers = {
+            setProperty: (prop: string, val: string) => {
+              let el = document.querySelector(`meta[property='${prop}']`);
+              if (!el && val) {
+                el = document.createElement('meta');
+                el.setAttribute('property', prop);
+                document.head.appendChild(el);
+              }
+              if (el) { if (val) el.setAttribute('content', val); else el.remove(); }
             }
-            if (el) { if (val) el.setAttribute('content', val); else el.remove(); }
-          },
-          setProperty: (prop: string, val: string) => {
-            let el = document.querySelector(`meta[property='${prop}']`);
-            if (!el && val) {
-              el = document.createElement('meta');
-              el.setAttribute('property', prop);
-              document.head.appendChild(el);
-            }
-            if (el) { if (val) el.setAttribute('content', val); else el.remove(); }
+          };
+          const cleanBrand = (data.ogSiteName || data.brandName || 'PromptsOne').replace(/PromptVerse/gi, 'PromptsOne');
+          helpers.setProperty('og:site_name', cleanBrand);
+        }
+
+        // Global verification & crawler tags (safe on all routes)
+        const setGlobalMeta = (name: string, val: string) => {
+          let el = document.querySelector(`meta[name='${name}']`);
+          if (!el && val) {
+            el = document.createElement('meta');
+            el.setAttribute('name', name);
+            document.head.appendChild(el);
           }
+          if (el) { if (val) el.setAttribute('content', val); else el.remove(); }
         };
 
-        helpers.setMeta('description', data.metaDescription || 'Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini & more.');
-        helpers.setMeta('keywords', data.searchKeywords || '');
-        if (data.googleVerification) {
-          helpers.setMeta('google-site-verification', data.googleVerification);
+        if (data.googleVerification) setGlobalMeta('google-site-verification', data.googleVerification);
+        if (data.bingVerification) setGlobalMeta('msvalidate.01', data.bingVerification);
+        if (data.robotsDirective && !['404', 'search', 'dashboard'].includes(activeView)) {
+          setGlobalMeta('robots', data.robotsDirective);
         }
-        if (data.bingVerification) {
-          helpers.setMeta('msvalidate.01', data.bingVerification);
+        if (data.author) setGlobalMeta('author', data.author);
+        if (data.twitterCreator) {
+          setGlobalMeta('twitter:creator', data.twitterCreator);
+          setGlobalMeta('twitter:site', data.twitterCreator);
         }
-        if (data.robotsDirective) {
-          helpers.setMeta('robots', data.robotsDirective);
-        }
-        if (data.author) {
-          helpers.setMeta('author', data.author);
-        }
+
         if (Array.isArray(data.trendingHashtags) && data.trendingHashtags.length > 0) {
           activeTrendingHashtags = [...data.trendingHashtags];
           renderGalleryTagPills();
         }
-
-        // Canonical URL
-        const canonicalVal = data.canonicalUrl || 'https://promptsone.com/';
-        let canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-        if (!canonicalEl && canonicalVal) {
-          canonicalEl = document.createElement('link');
-          canonicalEl.rel = 'canonical';
-          document.head.appendChild(canonicalEl);
-        }
-        if (canonicalEl) {
-          canonicalEl.href = canonicalVal;
-        }
-
-        // Open Graph
-        const cleanOgTitle = (data.ogTitle || data.seoTitle || 'PromptsOne – Discover, Create & Explore AI Prompts').replace(/PromptVerse/gi, 'PromptsOne');
-        const cleanOgDesc = (data.ogDescription || data.metaDescription || '').replace(/PromptVerse/gi, 'PromptsOne');
-        const cleanBrand = (data.ogSiteName || data.brandName || 'PromptsOne').replace(/PromptVerse/gi, 'PromptsOne');
         
-        helpers.setProperty('og:title', cleanOgTitle);
-        helpers.setProperty('og:description', cleanOgDesc);
-        const absoluteLogo = 'https://promptsone.com/logo.png';
-        const finalOgImg = data.ogImage || (data.logoUrl && data.logoUrl.startsWith('http') ? data.logoUrl : absoluteLogo);
-        helpers.setProperty('og:image', finalOgImg);
-        helpers.setProperty('og:url', canonicalVal);
-        helpers.setProperty('og:site_name', cleanBrand);
-
-        // Twitter Cards
-        helpers.setMeta('twitter:card', data.twitterCard || 'summary');
-        helpers.setMeta('twitter:title', cleanOgTitle);
-        helpers.setMeta('twitter:description', cleanOgDesc);
-        helpers.setMeta('twitter:image', finalOgImg);
-        helpers.setMeta('twitter:url', canonicalVal);
-        if (data.twitterCreator) {
-          helpers.setMeta('twitter:creator', data.twitterCreator);
-          helpers.setMeta('twitter:site', data.twitterCreator);
-        }
-        
-        // JSON-LD Structured Data
-        let script = document.querySelector("script[type='application/ld+json']") as HTMLScriptElement | null;
-        if (data.structuredDataOrg) {
-          if (!script) {
-            script = document.createElement('script');
-            script.type = 'application/ld+json';
-            document.head.appendChild(script);
+        // JSON-LD Structured Data for Organization (Homepage only)
+        if (isHomePage) {
+          let script = document.querySelector("script[type='application/ld+json']") as HTMLScriptElement | null;
+          if (data.structuredDataOrg) {
+            if (!script) {
+              script = document.createElement('script');
+              script.type = 'application/ld+json';
+              document.head.appendChild(script);
+            }
+            script.textContent = data.structuredDataOrg;
+          } else if (script) {
+            script.remove();
           }
-          script.textContent = data.structuredDataOrg;
-        } else if (script) {
-          script.remove();
         }
 
         // Update Logo Image (Header & Footer) smoothly with zero flicker
@@ -667,7 +748,7 @@ async function loadSiteConfigs() {
         } else {
           const footerLogoContainer = document.getElementById('footer-logo-container');
           if (footerLogoContainer) {
-            footerLogoContainer.innerHTML = `<img id="footer-logo-img" src="${activeLogoUrl}" class="w-9 h-9 object-contain rounded-xl" alt="PromptsOne Logo" width="36" height="36" />`;
+            footerLogoContainer.innerHTML = `<img id="footer-logo-img" src="${activeLogoUrl}" class="w-9 h-9 object-contain rounded-xl" alt="PromptsOne Logo" width="36" height="36" loading="lazy" decoding="async" />`;
             footerLogoContainer.className = "w-9 h-9 flex items-center justify-center transition duration-300 group-hover:scale-105";
           }
         }
@@ -691,7 +772,6 @@ async function loadSiteConfigs() {
     onSnapshot(doc(db, 'settings', 'seo'), (snap) => {
       if (snap.exists()) {
         const seo = snap.data();
-        if (seo.seoTitle) document.title = seo.seoTitle;
         const setMetaHelper = (name: string, val: string) => {
           if (!val) return;
           let el = document.querySelector(`meta[name='${name}']`);
@@ -704,24 +784,33 @@ async function loadSiteConfigs() {
           if (!el) { el = document.createElement('meta'); el.setAttribute('property', prop); document.head.appendChild(el); }
           el.setAttribute('content', val);
         };
-        if (seo.metaDescription) setMetaHelper('description', seo.metaDescription);
+
+        const isHomePage = window.location.pathname === '/' || window.location.pathname === '' || window.location.pathname === '/index.html';
+        if (isHomePage) {
+          if (seo.seoTitle) document.title = seo.seoTitle;
+          if (seo.metaDescription) setMetaHelper('description', seo.metaDescription);
+          if (seo.ogTitle) setPropHelper('og:title', seo.ogTitle);
+          if (seo.ogDescription) setPropHelper('og:description', seo.ogDescription);
+          if (seo.ogImage) setPropHelper('og:image', seo.ogImage);
+          if (seo.canonicalUrl) {
+            let canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+            if (canonicalEl) canonicalEl.href = seo.canonicalUrl;
+          }
+          if (seo.structuredDataOrg) {
+            let s = document.querySelector("script[type='application/ld+json']") as HTMLScriptElement | null;
+            if (!s) { s = document.createElement('script'); s.type = 'application/ld+json'; document.head.appendChild(s); }
+            s.textContent = seo.structuredDataOrg;
+          }
+        }
+
+        // Global verification & crawler directives
         if (seo.searchKeywords) setMetaHelper('keywords', seo.searchKeywords);
         if (seo.googleVerification) setMetaHelper('google-site-verification', seo.googleVerification);
         if (seo.bingVerification) setMetaHelper('msvalidate.01', seo.bingVerification);
-        if (seo.robotsDirective) setMetaHelper('robots', seo.robotsDirective);
+        if (seo.robotsDirective && !['404', 'search', 'dashboard'].includes(activeView)) {
+          setMetaHelper('robots', seo.robotsDirective);
+        }
         if (seo.author) setMetaHelper('author', seo.author);
-        if (seo.ogTitle) setPropHelper('og:title', seo.ogTitle);
-        if (seo.ogDescription) setPropHelper('og:description', seo.ogDescription);
-        if (seo.ogImage) setPropHelper('og:image', seo.ogImage);
-        if (seo.canonicalUrl) {
-          let canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-          if (canonicalEl) canonicalEl.href = seo.canonicalUrl;
-        }
-        if (seo.structuredDataOrg) {
-          let s = document.querySelector("script[type='application/ld+json']") as HTMLScriptElement | null;
-          if (!s) { s = document.createElement('script'); s.type = 'application/ld+json'; document.head.appendChild(s); }
-          s.textContent = seo.structuredDataOrg;
-        }
         if (Array.isArray(seo.trendingHashtags) && seo.trendingHashtags.length > 0) {
           activeTrendingHashtags = [...seo.trendingHashtags];
           renderGalleryTagPills();
@@ -870,37 +959,38 @@ async function loadSiteConfigs() {
     });
 
     // 5. Contact Desk & Social Media Settings
+    // =============================================================================
+    // SITE CONTACT CONFIGURATION (Update your real contact email below)
+    // =============================================================================
+    const defaultSiteEmail = 'promptsone@gmail.com'; // <-- REPLACE WITH YOUR REAL CONTACT EMAIL
+
     const contactSettingsRef = doc(db, 'settings', 'contact');
     onSnapshot(contactSettingsRef, (snap) => {
       const setEl = (id: string, text: string) => { const el = document.getElementById(id); if (el) el.textContent = text; };
       const iframe = document.getElementById('contact-page-map') as HTMLIFrameElement;
+      const mapContainer = document.getElementById('contact-page-map-container');
       const submitBtn = document.getElementById('contact-submit-btn') as HTMLButtonElement;
 
-      const defaultPhone = '+1 (800) 555-0199';
-      const defaultEmail = 'support@promptsone.com';
-      const defaultAddress = 'Global AI Hub, Silicon Valley, CA';
-      const defaultHours = 'Mon - Fri: 9:00 AM - 6:00 PM IST';
+      let contactEmail = defaultSiteEmail;
+      let contactData: any = {};
 
       if (snap.exists()) {
-        const data = snap.data();
-        setEl('footer-phone', data.phone || defaultPhone);
-        setEl('footer-email', data.email || defaultEmail);
-        setEl('footer-address', data.address || defaultAddress);
-        setEl('footer-hours', data.businessHours || defaultHours);
+        contactData = snap.data();
+        if (contactData.email && contactData.email.trim()) {
+          contactEmail = contactData.email.trim();
+        }
 
-        renderFooterSocialLinks(data);
-
-        setEl('contact-page-phone', data.phone || defaultPhone);
-        setEl('contact-page-email', data.email || defaultEmail);
-        setEl('contact-page-address', data.address || defaultAddress);
-        setEl('contact-page-hours', data.businessHours || defaultHours);
-
-        if (iframe && data.googleMapsEmbed) {
-          iframe.src = data.googleMapsEmbed;
+        if (iframe && mapContainer) {
+          if (contactData.googleMapsEmbed && contactData.googleMapsEmbed !== 'about:blank' && contactData.googleMapsEmbed.startsWith('http')) {
+            iframe.src = contactData.googleMapsEmbed;
+            mapContainer.classList.remove('hidden');
+          } else {
+            mapContainer.classList.add('hidden');
+          }
         }
 
         if (submitBtn) {
-          if (data.contactFormEnabled === false) {
+          if (contactData.contactFormEnabled === false) {
             submitBtn.disabled = true;
             submitBtn.innerHTML = `<i data-lucide="lock" class="w-4 h-4"></i> Form Disabled by Admin`;
             submitBtn.className = 'w-full sm:w-auto px-6 py-3 bg-slate-400 text-white font-extrabold rounded-xl cursor-not-allowed flex items-center justify-center gap-2';
@@ -910,17 +1000,17 @@ async function loadSiteConfigs() {
             submitBtn.className = 'w-full sm:w-auto px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-xl transition shadow-md shadow-blue-500/25 flex items-center justify-center gap-2';
           }
         }
-      } else {
-        setEl('footer-phone', defaultPhone);
-        setEl('footer-email', defaultEmail);
-        setEl('footer-address', defaultAddress);
-        setEl('footer-hours', defaultHours);
-        renderFooterSocialLinks({});
-        setEl('contact-page-phone', defaultPhone);
-        setEl('contact-page-email', defaultEmail);
-        setEl('contact-page-address', defaultAddress);
-        setEl('contact-page-hours', defaultHours);
       }
+
+      setEl('footer-email', contactEmail);
+      const footerEmailEl = document.getElementById('footer-email') as HTMLAnchorElement | null;
+      if (footerEmailEl && footerEmailEl.tagName === 'A') footerEmailEl.href = `mailto:${contactEmail}`;
+
+      setEl('contact-page-email', contactEmail);
+      const contactPageEmailEl = document.getElementById('contact-page-email') as HTMLAnchorElement | null;
+      if (contactPageEmailEl && contactPageEmailEl.tagName === 'A') contactPageEmailEl.href = `mailto:${contactEmail}`;
+
+      renderFooterSocialLinks(contactData);
       if (typeof lucide !== 'undefined') lucide.createIcons();
     }, (err) => {
       handleFirestoreError(err, OperationType.GET, 'settings/contact');
@@ -1072,6 +1162,7 @@ function renderFooterSocialLinks(data: any) {
              class="p-2 bg-slate-800 ${p.color} hover:text-white rounded-xl text-slate-400 transition flex items-center justify-center shadow-xs" 
              aria-label="${p.label}" title="${p.label}">
             ${p.svg}
+            <span class="sr-only">${p.label}</span>
           </a>
         `;
       }
@@ -1080,6 +1171,15 @@ function renderFooterSocialLinks(data: any) {
 
   if (container) container.innerHTML = html;
   if (contactContainer) contactContainer.innerHTML = html;
+
+  const socialWrapper = document.getElementById('contact-social-wrapper');
+  if (socialWrapper) {
+    if (html.trim()) {
+      socialWrapper.classList.remove('hidden');
+    } else {
+      socialWrapper.classList.add('hidden');
+    }
+  }
 }
 
 const DEFAULT_AI_TOOLS = [
@@ -1126,36 +1226,40 @@ function loadAIToolsListener() {
         "hidden xl:flex absolute -bottom-10 -right-10 z-20 animate-float-slow px-2.5 py-2.5 rounded-full glass-badge shadow-md hover:scale-110 transition cursor-pointer items-center justify-center border border-orange-300/80 bg-orange-50/90"
       ];
       badgesContainer.innerHTML = toolsList.slice(0, 8).map((t, idx) => `
-        <div onclick="filterByTool('${t.name}')" class="${floatingClasses[idx] || floatingClasses[0]}" title="${t.name}">
-          ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-5 h-5 object-contain" alt="${t.name}" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 ${t.color || 'text-blue-600'}"></i>`}
+        <div role="button" tabindex="0" aria-label="Filter prompts by ${t.name}" onkeydown="if(event.key==='Enter'||event.key===' ')filterByTool('${t.name}')" onclick="filterByTool('${t.name}')" class="${floatingClasses[idx] || floatingClasses[0]}" title="${t.name}">
+          ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-5 h-5 object-contain" alt="${t.name} logo" width="20" height="20" loading="lazy" decoding="async" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 ${t.color || 'text-blue-600'}"></i>`}
         </div>
       `).join('');
     }
 
     // Render 2: Explore by AI tool grid
     if (exploreGrid) {
-      exploreGrid.innerHTML = toolsList.map(t => `
-        <div onclick="filterByTool('${t.name}')" class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-card hover:shadow-card-hover transition cursor-pointer text-center group">
+      exploreGrid.innerHTML = toolsList.map(t => {
+        const tSlug = (t.slug || t.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        return `
+        <a href="/${tSlug}" aria-label="Filter prompts by ${t.name}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); filterByTool('${t.name}');}" class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-card hover:shadow-card-hover transition cursor-pointer text-center group block">
           <div class="w-10 h-10 rounded-xl bg-slate-50 ${t.color || 'text-blue-600'} font-extrabold flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition">
-            ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-6 h-6 object-contain mx-auto" alt="${t.name}" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 mx-auto"></i>`}
+            ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-6 h-6 object-contain mx-auto" alt="${t.name} logo" width="24" height="24" loading="lazy" decoding="async" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 mx-auto"></i>`}
           </div>
           <div class="font-bold text-xs text-slate-900">${t.name}</div>
           <div class="text-[10px] text-slate-500 font-medium">${t.count || '0 Prompts'}</div>
-        </div>
-      `).join('');
+        </a>
+      `; }).join('');
     }
 
     // Render 3: Sidebar Popular AI Tools widget
     if (sidebarContainer) {
-      sidebarContainer.innerHTML = toolsList.slice(0, 5).map(t => `
-        <div onclick="filterByTool('${t.name}')" class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
+      sidebarContainer.innerHTML = toolsList.slice(0, 5).map(t => {
+        const tSlug = (t.slug || t.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        return `
+        <a href="/${tSlug}" aria-label="Filter prompts by ${t.name}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); filterByTool('${t.name}');}" class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
           <div class="flex items-center gap-2.5">
-            ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-4 h-4 object-contain" alt="${t.name}" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-4 h-4 ${t.color || 'text-blue-600'}"></i>`}
+            ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-4 h-4 object-contain" alt="${t.name} logo" width="16" height="16" loading="lazy" decoding="async" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-4 h-4 ${t.color || 'text-blue-600'}"></i>`}
             <span class="text-xs font-bold text-slate-800">${t.name}</span>
           </div>
           <span class="text-[10px] font-semibold text-slate-400">${t.count || '0 Prompts'}</span>
-        </div>
-      `).join('');
+        </a>
+      `; }).join('');
     }
 
     // Render 4: Form & Search Filter Select Dropdowns
@@ -1185,9 +1289,17 @@ function loadAIToolsListener() {
 // =============================================================================
 
 window.addEventListener('DOMContentLoaded', () => {
-  // Show loading skeletons while Firestore data fetches
-  renderLoadingSkeleton(document.getElementById('prompts-grid'), 12);
-  renderTrendingSkeletons(document.getElementById('trending-prompts-container'), 5);
+  initInAppBrowserHandler();
+
+  // Preserve pre-rendered SSR cards/links on initial paint; only show skeletons when empty
+  const initPromptsGrid = document.getElementById('prompts-grid');
+  if (initPromptsGrid && !initPromptsGrid.querySelector('a[href^="/prompt/"]')) {
+    renderLoadingSkeleton(initPromptsGrid, 12);
+  }
+  const initTrendingGrid = document.getElementById('trending-prompts-container');
+  if (initTrendingGrid && !initTrendingGrid.querySelector('a[href^="/prompt/"]')) {
+    renderTrendingSkeletons(initTrendingGrid, 5);
+  }
 
   testConnection();
   setupAuthListener();
@@ -1216,6 +1328,16 @@ window.addEventListener('DOMContentLoaded', () => {
       glow.style.transform = `translate(${e.clientX - 120}px, ${e.clientY - 120}px)`;
     }
   });
+
+  // Immediate pre-rendered prompt char count sync
+  const initialPromptEl = document.getElementById('detail-full-prompt');
+  if (initialPromptEl && initialPromptEl.textContent) {
+    const trimmedLen = initialPromptEl.textContent.trim().length;
+    if (trimmedLen > 0) {
+      const charCountEl = document.getElementById('detail-char-count');
+      if (charCountEl) charCountEl.textContent = `${trimmedLen} chars`;
+    }
+  }
 
   attachWindowGlobalFunctions();
   if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -1278,7 +1400,10 @@ function loadInitialPrompts() {
     unsubscribeInitialPrompts = null;
   }
 
-  renderLoadingSkeleton(document.getElementById('prompts-grid'), 12);
+  const gridEl = document.getElementById('prompts-grid');
+  if (gridEl && !gridEl.querySelector('a[href^="/prompt/"]')) {
+    renderLoadingSkeleton(gridEl, 12);
+  }
 
   const q = query(
     collection(db, 'prompts'),
@@ -1290,7 +1415,7 @@ function loadInitialPrompts() {
     isInitialLoading = false;
     if (snapshot.empty) {
       prompts = [];
-      renderEmptyState(document.getElementById('prompts-grid'), 'No prompts found in the database', 'Be the first to share a premium AI prompt!');
+      renderEmptyState(document.getElementById('prompts-grid'), 'No prompts found in the database', 'Be the first to share a free AI prompt!');
       renderTrendingPromptsFromCache();
       renderHeroVisualPanels([]);
       renderLiveAITrendsTicker([]);
@@ -1312,13 +1437,23 @@ function loadInitialPrompts() {
     if (activeView === 'search') {
       triggerSearchFilter();
     }
+    if (activeView === 'categories') {
+      renderCategoriesDirectory();
+    }
+    if (activeView === 'collections') {
+      renderCollectionsPage();
+    }
+    if (activeView === 'details' && currentSelectedPrompt) {
+      renderRelatedPromptsAsync(currentSelectedPrompt);
+      renderRecommendationSections(currentSelectedPrompt);
+    }
   }, (err) => {
     console.warn('Initial prompts listener notice, falling back:', err);
     getDocs(query(collection(db, 'prompts'), limit(1000))).then(fallbackSnap => {
       isInitialLoading = false;
       if (fallbackSnap.empty) {
         prompts = [];
-        renderEmptyState(document.getElementById('prompts-grid'), 'No prompts found in the database', 'Be the first to share a premium AI prompt!');
+        renderEmptyState(document.getElementById('prompts-grid'), 'No prompts found in the database', 'Be the first to share a free AI prompt!');
         return;
       }
       prompts = fallbackSnap.docs
@@ -1336,6 +1471,10 @@ function loadInitialPrompts() {
       renderLiveAITrendsTicker(prompts);
       if (activeView === 'search') {
         triggerSearchFilter();
+      }
+      if (activeView === 'details' && currentSelectedPrompt) {
+        renderRelatedPromptsAsync(currentSelectedPrompt);
+        renderRecommendationSections(currentSelectedPrompt);
       }
     }).catch(fallbackErr => {
       console.warn('Fallback query failed:', fallbackErr);
@@ -1489,10 +1628,11 @@ function renderTrendingPromptsUI(trendingList: PromptItem[]) {
   }
 
   container.innerHTML = trendingList.map(p => `
-    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-card hover:shadow-card-hover transition duration-300 overflow-hidden group cursor-pointer flex flex-col justify-between" onclick="openPromptDetail('${p.id}')">
+    <div role="button" tabindex="0" aria-label="View prompt details for ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' ')openPromptDetail('${p.id}')" class="bg-white rounded-2xl border border-slate-200/80 shadow-card hover:shadow-card-hover transition duration-300 overflow-hidden group cursor-pointer flex flex-col justify-between" onclick="openPromptDetail('${p.id}')">
       <div>
         <div class="relative w-full h-52 sm:h-56 overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] group/img">
           <img src="${optimizeImageUrl(p.image)}" alt="${p.title}" 
+               width="600" height="450" decoding="async"
                class="w-full h-full object-cover object-center block group-hover/img:scale-105 transition-transform duration-500 opacity-0" 
                loading="lazy" 
                onload="this.classList.remove('opacity-0');"
@@ -1503,7 +1643,7 @@ function renderTrendingPromptsUI(trendingList: PromptItem[]) {
           ${p.trending ? `<span class="absolute top-2 right-2 z-20 px-2.5 py-0.5 rounded-md bg-orange-500/90 text-white font-bold text-[10px] backdrop-blur-sm">🔥 Hot</span>` : ''}
         </div>
         <div class="p-3 space-y-1">
-          <h4 class="font-bold text-xs text-slate-900 line-clamp-1 group-hover:text-blue-600 transition">${p.title}</h4>
+          <h3 class="font-bold text-xs text-slate-900 line-clamp-1 group-hover:text-blue-600 transition">${p.title}</h3>
         </div>
       </div>
       <div class="p-3 pt-0">
@@ -1519,8 +1659,9 @@ function renderTrendingPromptsUI(trendingList: PromptItem[]) {
 
 // =============================================================================
 // GALLERY RENDERING — CACHE-BASED, RANKED
-// GALLERY RENDERING — CACHE-BASED, RANKED
 // =============================================================================
+
+let galleryDisplayLimit = 24;
 
 function renderGalleryFromCache() {
   const grid = document.getElementById('prompts-grid');
@@ -1595,10 +1736,12 @@ function renderGalleryFromCache() {
       filterDesc ? `No ${filterDesc} prompts found in this collection` : 'No prompts found yet',
       filterDesc ? 'Try clearing the filter or exploring other categories and AI tools!' : 'Be the first to submit a prompt!'
     );
+    updateLoadMoreButton(0);
     return;
   }
 
-  grid.innerHTML = scored.map(p => createPromptCardHTML(p)).join('');
+  const visiblePrompts = scored.slice(0, galleryDisplayLimit);
+  grid.innerHTML = visiblePrompts.map(p => createPromptCardHTML(p)).join('');
   
   // Inject sponsored ads & AdSense feed units
   injectFeedAds('prompts-grid', 8);
@@ -1606,13 +1749,18 @@ function renderGalleryFromCache() {
   setupAdObservers();
   
   if (typeof lucide !== 'undefined') lucide.createIcons();
+  updateLoadMoreButton(scored.length);
 }
 
-function updateLoadMoreButton() {
+function updateLoadMoreButton(totalScored?: number) {
   const btn = document.getElementById('load-more-btn');
   if (!btn) return;
-  // Hide if no more pages OR tool filter is active (pagination resets on filter change)
-  if (!hasMorePrompts || currentToolFilter !== 'all') {
+  const count = typeof totalScored === 'number' ? totalScored : prompts.length;
+  if (galleryDisplayLimit < count) {
+    btn.classList.remove('hidden');
+    const remaining = count - galleryDisplayLimit;
+    btn.innerHTML = `Load More Prompts (${remaining} remaining)`;
+  } else if (!hasMorePrompts || currentToolFilter !== 'all') {
     btn.classList.add('hidden');
   } else {
     btn.classList.remove('hidden');
@@ -1621,12 +1769,20 @@ function updateLoadMoreButton() {
 }
 
 // =============================================================================
-// LOAD MORE — CURSOR-BASED FIRESTORE PAGINATION
+// LOAD MORE — PROGRESSIVE CLIENT + FIRESTORE PAGINATION
 // =============================================================================
 
 async function loadMorePrompts() {
-  if (!hasMorePrompts || isLoadingMore) return;
-  if (!lastVisibleDoc) {
+  if (isLoadingMore) return;
+
+  // Progressive rendering from in-memory pool first (DOM element optimization)
+  if (galleryDisplayLimit < prompts.length) {
+    galleryDisplayLimit += 24;
+    renderGalleryFromCache();
+    return;
+  }
+
+  if (!hasMorePrompts || !lastVisibleDoc) {
     showToast('All prompts already loaded');
     return;
   }
@@ -1660,10 +1816,10 @@ async function loadMorePrompts() {
       const unique = newPrompts.filter(p => !existingIds.has(p.id));
       prompts = [...prompts, ...unique];
       lastVisibleDoc = snapshot.docs[snapshot.docs.length - 1] ?? lastVisibleDoc;
+      galleryDisplayLimit += 24;
     }
 
     hasMorePrompts = snapshot.docs.length === LOAD_MORE_LIMIT;
-    updateLoadMoreButton();
     renderGalleryFromCache();
 
     showToast(newPrompts.length > 0 ? `Loaded ${newPrompts.length} more prompts!` : 'All prompts loaded!');
@@ -1671,7 +1827,7 @@ async function loadMorePrompts() {
   } catch (err: any) {
     console.warn('Load more failed:', err.message);
     showToast('Could not load more. Please try again.');
-    if (btn) btn.innerHTML = 'Load More Prompts';
+    updateLoadMoreButton();
   } finally {
     isLoadingMore = false;
   }
@@ -1760,7 +1916,7 @@ function renderAuthUI() {
           <div class="relative" id="user-menu-dropdown-parent">
             <button onclick="toggleUserDropdownMenu()" id="user-menu-toggle-btn" class="flex items-center gap-2 px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-200/90 rounded-xl shadow-sm text-xs font-bold text-slate-800 transition">
               ${photoURL 
-                ? `<img src="${photoURL}" class="w-6 h-6 rounded-full object-cover border border-slate-200 shrink-0" alt="${name}" onerror="this.outerHTML='<div class=\\'w-6 h-6 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-[10px] font-extrabold shrink-0\\'>${avatarLetter}</div>'" />` 
+                ? `<img src="${photoURL}" class="w-6 h-6 rounded-full object-cover border border-slate-200 shrink-0" alt="${name}" width="24" height="24" loading="lazy" decoding="async" onerror="this.outerHTML='<div class=\\'w-6 h-6 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-[10px] font-extrabold shrink-0\\'>${avatarLetter}</div>'" />` 
                 : `<div class="w-6 h-6 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center text-[10px] font-extrabold shrink-0 shadow-sm">${avatarLetter}</div>`
               }
               <span class="max-w-[90px] sm:max-w-[120px] truncate text-slate-900 font-bold">${name}</span>
@@ -1775,7 +1931,7 @@ function renderAuthUI() {
                 </div>
                 <div class="min-w-0">
                   <p class="text-xs font-bold text-slate-900 truncate">${name}</p>
-                  <p class="text-[10px] text-slate-400 font-medium truncate">${currentUser.email || 'Verified Creator'}</p>
+                  <p class="text-[10px] text-slate-400 font-medium truncate">${currentUser.email || 'Creator'}</p>
                 </div>
               </div>
 
@@ -1810,7 +1966,7 @@ function renderAuthUI() {
               <div class="flex items-center gap-1.5">
                 <span class="text-xs font-bold text-slate-900 truncate">${name}</span>
               </div>
-              <p class="text-[10px] text-slate-400 font-medium truncate">${currentUser.email || 'Verified Creator'}</p>
+              <p class="text-[10px] text-slate-400 font-medium truncate">${currentUser.email || 'Creator'}</p>
             </div>
           </div>
           <div class="grid grid-cols-2 gap-2 text-xs font-bold">
@@ -1890,9 +2046,11 @@ function navigateToTrending(updateUrl = true) {
 
   if (updateUrl) {
     window.history.pushState({ view: 'trending' }, '', '/trending');
-    document.title = 'Trending AI Prompts & Reference Images – PromptsOne';
-    const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-    if (canonicalEl) canonicalEl.href = 'https://promptsone.com/trending';
+    updatePageSEO({
+      title: 'Trending AI Prompts & Viral Ideas | PromptsOne',
+      description: 'Discover trending and viral AI prompts for ChatGPT and Gemini. Copy verified prompts updated daily.',
+      canonicalUrl: 'https://promptsone.com/trending'
+    });
     sessionStorage.setItem('promptsone_last_path', '/trending');
     localStorage.setItem('promptsone_last_path', '/trending');
   }
@@ -1902,12 +2060,14 @@ const ROUTE_PATHS: Record<string, string> = {
   home: '/',
   trending: '/trending',
   search: '/search',
+  categories: '/categories',
   collections: '/collections',
   blog: '/blog',
   about: '/about',
   privacy: '/privacy',
   terms: '/terms',
   cookies: '/cookies',
+  disclaimer: '/disclaimer',
   contact: '/contact',
   docs: '/docs',
   dashboard: '/dashboard'
@@ -1952,16 +2112,31 @@ function handleAppRouting(isInitial = false) {
   if (pathname === '/couple-vibes' || pathname === '/couple' || pathname === '/couples') {
     window.history.replaceState({ category: 'Couple Prompts' }, '', '/couple-prompts');
     selectCategoryFilter('Couple Prompts', false);
+    updatePageSEO({
+      title: 'Couple Prompts AI Prompts & Image Ideas | PromptsOne',
+      description: 'Discover and copy free Couple Prompts AI prompts for ChatGPT, Gemini, Midjourney and Flux on PromptsOne.',
+      canonicalUrl: 'https://promptsone.com/couple-prompts'
+    });
     return;
   }
   if (pathname === '/boys' || pathname === '/boy' || pathname === '/boysprompts') {
     window.history.replaceState({ category: 'Boys Prompts' }, '', '/boys-prompts');
     selectCategoryFilter('Boys Prompts', false);
+    updatePageSEO({
+      title: 'Boys Prompts AI Prompts & Image Ideas | PromptsOne',
+      description: 'Discover and copy free Boys Prompts AI prompts for ChatGPT, Gemini, Midjourney and Flux on PromptsOne.',
+      canonicalUrl: 'https://promptsone.com/boys-prompts'
+    });
     return;
   }
   if (pathname === '/girls' || pathname === '/girl' || pathname === '/girlsprompts') {
     window.history.replaceState({ category: 'Girls Prompts' }, '', '/girls-prompts');
     selectCategoryFilter('Girls Prompts', false);
+    updatePageSEO({
+      title: 'Girls Prompts AI Prompts & Image Ideas | PromptsOne',
+      description: 'Discover and copy free Girls Prompts AI prompts for ChatGPT, Gemini, Midjourney and Flux on PromptsOne.',
+      canonicalUrl: 'https://promptsone.com/girls-prompts'
+    });
     return;
   }
 
@@ -2016,6 +2191,7 @@ function handleAppRouting(isInitial = false) {
   if (pathname.startsWith('/prompts/')) {
     const promptId = pathname.replace('/prompts/', '');
     if (promptId) {
+      window.history.replaceState({ view: 'details', id: promptId }, '', `/prompt/${promptId}`);
       openPromptDetail(promptId, false);
       return;
     }
@@ -2044,6 +2220,7 @@ function handleAppRouting(isInitial = false) {
   const pathToView: Record<string, string> = {
     '/': 'home',
     '/search': 'search',
+    '/categories': 'categories',
     '/collections': 'collections',
     '/blog': 'blog',
     '/contact': 'contact',
@@ -2051,6 +2228,7 @@ function handleAppRouting(isInitial = false) {
     '/terms': 'terms',
     '/privacy': 'privacy',
     '/cookies': 'cookies',
+    '/disclaimer': 'disclaimer',
     '/docs': 'docs',
     '/dashboard': 'dashboard'
   };
@@ -2070,12 +2248,17 @@ function handleAppRouting(isInitial = false) {
     return;
   }
 
-  // 2.5 Special Landing & Sorting Sections (/trending, /featured, /latest, /categories)
+  // 2.5 Special Landing & Sorting Sections (/trending, /featured, /latest)
   if (pathname === '/trending' || pathname === '/treding') {
     navigateToTrending(false);
     if (pathname === '/treding') {
       window.history.replaceState({ view: 'trending' }, '', '/trending');
     }
+    updatePageSEO({
+      title: 'Trending AI Prompts & Viral Ideas | PromptsOne',
+      description: 'Discover trending and viral AI prompts for ChatGPT and Gemini. Copy verified prompts updated daily.',
+      canonicalUrl: 'https://promptsone.com/trending'
+    });
     return;
   }
 
@@ -2091,9 +2274,11 @@ function handleAppRouting(isInitial = false) {
     const sortSelect = document.getElementById('gallery-sort-select') as HTMLSelectElement | null;
     if (sortSelect) sortSelect.value = 'likes';
     loadInitialPrompts();
-    document.title = 'Featured AI Prompts – PromptsOne';
-    const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-    if (canonicalEl) canonicalEl.href = 'https://promptsone.com/featured';
+    updatePageSEO({
+      title: 'Featured AI Prompts & Staff Selections | PromptsOne',
+      description: 'Explore featured AI prompts hand-picked for maximum image quality and creative fidelity on ChatGPT and Gemini.',
+      canonicalUrl: 'https://promptsone.com/featured'
+    });
     sessionStorage.setItem('promptsone_last_path', '/featured');
     localStorage.setItem('promptsone_last_path', '/featured');
     return;
@@ -2111,29 +2296,18 @@ function handleAppRouting(isInitial = false) {
     const sortSelect = document.getElementById('gallery-sort-select') as HTMLSelectElement | null;
     if (sortSelect) sortSelect.value = 'newest';
     loadInitialPrompts();
-    document.title = 'Latest AI Prompts – PromptsOne';
-    const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-    if (canonicalEl) canonicalEl.href = 'https://promptsone.com/latest';
+    updatePageSEO({
+      title: 'Latest AI Prompts & Newly Released Creations | PromptsOne',
+      description: 'Discover the latest AI prompts and reference images newly added to PromptsOne. Fresh prompts updated daily.',
+      canonicalUrl: 'https://promptsone.com/latest'
+    });
     sessionStorage.setItem('promptsone_last_path', '/latest');
     localStorage.setItem('promptsone_last_path', '/latest');
     return;
   }
 
-  if (pathname === '/categories') {
-    navigateTo('home', false);
-    renderCategoryPills();
-    renderSubcategoryPills();
-    scrollToSection('categories-section');
-    document.title = 'Browse All AI Prompt Categories – PromptsOne';
-    const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-    if (canonicalEl) canonicalEl.href = 'https://promptsone.com/categories';
-    sessionStorage.setItem('promptsone_last_path', '/categories');
-    localStorage.setItem('promptsone_last_path', '/categories');
-    return;
-  }
-
   // 3. Dynamic Clean Routing for AI Tools, Categories, and Subcategories
-  // Handles: /chatgpt, /gemini, /midjourney, /flux, /anime, /couples, /boysprompts, /girlsprompts, /couples/boysprompts, /tool/chatgpt, /category/anime
+  // Handles: /chatgpt, /gemini, /anime, /couple-prompts, /boys-prompts, /girls-prompts, /festivals, plus canonicalizes /tool/:slug and /category/:slug
   const rawSegments = pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
 
   if (rawSegments.length > 0) {
@@ -2141,7 +2315,7 @@ function handleAppRouting(isInitial = false) {
     const slug2 = rawSegments.length > 1 ? decodeURIComponent(rawSegments[1]).toLowerCase() : null;
     const normalize = (s: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-    // Case A: AI Tool match (e.g. /chatgpt, /gemini, /tool/chatgpt, /flux)
+    // Case A: AI Tool match (e.g. /chatgpt, /gemini, /tool/chatgpt)
     let matchedTool: any = null;
     const toolsPool = liveAITools.length > 0 ? liveAITools : DEFAULT_AI_TOOLS;
     if (slug1 === 'tool' && slug2) {
@@ -2157,6 +2331,11 @@ function handleAppRouting(isInitial = false) {
     }
 
     if (matchedTool) {
+      const canonicalToolSlug = (matchedTool.slug || matchedTool.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const canonicalToolPath = `/${canonicalToolSlug}`;
+      if (pathname !== canonicalToolPath) {
+        window.history.replaceState({ tool: matchedTool.name }, '', canonicalToolPath);
+      }
       navigateTo('home', false);
       currentToolFilter = matchedTool.name;
       currentCategoryFilter = null;
@@ -2166,13 +2345,15 @@ function handleAppRouting(isInitial = false) {
       updateLoadMoreButton();
       const toolFilterSelect = document.getElementById('tool-filter-select') as HTMLSelectElement;
       if (toolFilterSelect) toolFilterSelect.value = matchedTool.name;
-      document.title = `${matchedTool.name} AI Prompts & Reference Images – PromptsOne`;
-      const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-      if (canonicalEl) canonicalEl.href = `https://promptsone.com/${matchedTool.slug || slug1}`;
+      updatePageSEO({
+        title: `${matchedTool.name} AI Prompts & Image Ideas | PromptsOne`,
+        description: `Explore and copy free ${matchedTool.name} AI prompts and image ideas on PromptsOne. High-quality engineered prompts for creative AI generation.`,
+        canonicalUrl: `https://promptsone.com${canonicalToolPath}`
+      });
       return;
     }
 
-    // Case B: Category match (e.g. /anime, /marketing, /couples, /category/anime)
+    // Case B: Category match (e.g. /anime, /couple-prompts, /category/anime)
     let matchedCat: any = null;
     const catPool = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
     const subPool = subcategories.length > 0 ? subcategories : DEFAULT_SUBCATEGORIES;
@@ -2188,7 +2369,7 @@ function handleAppRouting(isInitial = false) {
       );
     }
 
-    // Case C: Nested category/subcategory (e.g. /couples/boysprompts, /anime/boysprompts)
+    // Case C: Nested category/subcategory (e.g. /couples/boysprompts, /anime/anime-boy)
     let matchedSubcat: any = null;
     if (rawSegments.length === 2 && slug1 !== 'tool' && slug1 !== 'category') {
       const parentCandidate = catPool.find((c: any) =>
@@ -2203,7 +2384,7 @@ function handleAppRouting(isInitial = false) {
       }
     }
 
-    // Case D: Direct subcategory (e.g. /boysprompts, /girlsprompts)
+    // Case D: Direct subcategory (e.g. /anime-boy)
     if (!matchedCat && !matchedSubcat && rawSegments.length === 1) {
       matchedSubcat = subPool.find((s: any) =>
         (s.slug && normalize(s.slug) === normalize(slug1)) || normalize(s.name) === normalize(slug1)
@@ -2215,6 +2396,20 @@ function handleAppRouting(isInitial = false) {
     }
 
     if (matchedSubcat || matchedCat) {
+      const catSlugFinal = matchedCat
+        ? ((matchedCat.slug && matchedCat.slug !== matchedCat.id) ? matchedCat.slug : matchedCat.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''))
+        : '';
+      const subSlugFinal = matchedSubcat
+        ? (matchedSubcat.slug || matchedSubcat.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''))
+        : '';
+      const canonicalCatPath = matchedSubcat
+        ? (catSlugFinal ? `/${catSlugFinal}/${subSlugFinal}` : `/${subSlugFinal}`)
+        : `/${catSlugFinal}`;
+
+      if (pathname !== canonicalCatPath) {
+        window.history.replaceState({ category: matchedCat?.name, subcategory: matchedSubcat?.name }, '', canonicalCatPath);
+      }
+
       navigateTo('home', false);
       currentToolFilter = 'all';
       if (matchedCat) currentCategoryFilter = matchedCat.name;
@@ -2223,26 +2418,22 @@ function handleAppRouting(isInitial = false) {
       renderSubcategoryPills();
       renderGalleryFromCache();
       const pageTitle = matchedSubcat 
-        ? `${matchedSubcat.name} ${matchedCat ? matchedCat.name : ''} AI Prompts – PromptsOne`
-        : `${matchedCat.name} AI Prompts & Reference Images – PromptsOne`;
-      document.title = pageTitle;
-      const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-      if (canonicalEl) canonicalEl.href = `https://promptsone.com${pathname}`;
+        ? `${matchedSubcat.name} ${matchedCat ? matchedCat.name : ''} AI Prompts | PromptsOne`
+        : `${matchedCat.name} AI Prompts & Image Ideas | PromptsOne`;
+      const pageDesc = matchedSubcat
+        ? `Discover and copy free ${matchedSubcat.name} AI prompts on PromptsOne.`
+        : `Discover and copy free ${matchedCat.name} AI prompts for ChatGPT, Gemini, Midjourney and Flux on PromptsOne. High-quality image prompts and ideas.`;
+      updatePageSEO({
+        title: pageTitle,
+        description: pageDesc,
+        canonicalUrl: `https://promptsone.com${canonicalCatPath}`
+      });
       return;
     }
   }
 
-  // Graceful Fallback: If an unknown/unmatched path is requested, smoothly redirect to Home
-  // so the user is NEVER trapped on an error/404 screen.
-  navigateTo('home', false);
-  currentCategoryFilter = null;
-  currentSubcategoryFilter = null;
-  currentToolFilter = 'all';
-  renderCategoryPills();
-  renderSubcategoryPills();
-  renderAIToolsList();
-  renderGalleryFromCache();
-  window.history.replaceState({ view: 'home' }, '', '/');
+  // 4. Unmatched path fallback: render true 404 view with noindex (eliminates GSC Soft 404)
+  navigateTo('404', false);
 }
 
 window.addEventListener('popstate', () => handleAppRouting(false));
@@ -2264,14 +2455,112 @@ function shareOnWhatsApp() {
   window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
 }
 
+function navigateToCategories() {
+  navigateTo('categories', true);
+}
+
+function renderCategoriesDirectory() {
+  const container = document.getElementById('categories-directory-content');
+  if (!container) return;
+
+  const activeCats = (categories.length > 0 ? categories : DEFAULT_CATEGORIES)
+    .filter((c: any) => c.isActive !== false && c.status !== 'inactive');
+  const activeTools = (liveAITools.length > 0 ? liveAITools : DEFAULT_AI_TOOLS)
+    .filter((t: any) => t.isActive !== false && t.status !== 'inactive');
+
+  const promptLinksHtml = prompts.slice(0, 200).map(p => {
+    const slug = p.slug || p.id;
+    return `<a href="/prompt/${slug}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); openPromptDetail('${slug}');}" class="px-3 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-300 text-xs font-semibold text-slate-700 hover:text-emerald-800 transition truncate" title="${escapeHtml(p.title)}">${escapeHtml(p.title)}</a>`;
+  }).join('');
+
+  container.innerHTML = `
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-card space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">PromptsOne Directory</span>
+          <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-2">Browse All AI Prompt Categories &amp; Tools</h1>
+          <p class="text-xs sm:text-sm text-slate-500 mt-1">Explore curated prompt collections organized by category, AI generator, and theme.</p>
+        </div>
+        <a href="/" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('home');}" class="btn by text-xs flex items-center gap-1.5 self-start sm:self-auto">
+          <i data-lucide="home" class="w-3.5 h-3.5"></i> Back to Gallery
+        </a>
+      </div>
+    </div>
+
+    <div class="space-y-4">
+      <h2 class="text-lg font-bold text-slate-900">Prompt Categories</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+        ${activeCats.map((c: any) => {
+          const slug = (c.slug && c.slug !== c.id) ? c.slug : c.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+          const count = prompts.filter(p => (p.category || '').toLowerCase() === (c.name || '').toLowerCase()).length;
+          return `
+            <a href="/${slug}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); selectCategoryFilter('${c.name}');}" class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-card hover:shadow-card-hover hover:border-emerald-300 transition flex flex-col justify-between gap-3 group">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                  <i data-lucide="${c.icon || 'folder'}" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold text-sm text-slate-900 group-hover:text-emerald-700 transition">${escapeHtml(c.name)}</h3>
+                  <p class="text-[11px] text-slate-500">${count > 0 ? `${count} prompts` : 'Explore collection'}</p>
+                </div>
+              </div>
+              <span class="text-xs font-bold text-emerald-700 flex items-center gap-1">Browse ${escapeHtml(c.name)} <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i></span>
+            </a>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    <div class="space-y-4">
+      <h2 class="text-lg font-bold text-slate-900">AI Image Generators</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+        ${activeTools.map((t: any) => {
+          const tSlug = (t.slug || t.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+          return `
+            <a href="/${tSlug}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); filterByTool('${t.name}');}" class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-card hover:shadow-card-hover hover:border-blue-300 transition flex items-center justify-between gap-3 group">
+              <div>
+                <h3 class="font-bold text-sm text-slate-900 group-hover:text-blue-700 transition">${escapeHtml(t.name)} Prompts</h3>
+                <p class="text-[11px] text-slate-500">Optimized prompt templates</p>
+              </div>
+              <i data-lucide="arrow-right" class="w-4 h-4 text-slate-400 group-hover:text-blue-600"></i>
+            </a>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    ${promptLinksHtml ? `
+    <div class="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-card space-y-4">
+      <h2 class="text-lg font-bold text-slate-900">Complete Prompt Index</h2>
+      <p class="text-xs text-slate-500">Direct links to every verified prompt blueprint in the PromptsOne library.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+        ${promptLinksHtml}
+      </div>
+    </div>` : ''}
+  `;
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
 function navigateTo(viewName: string, updateUrl = true) {
+  if (typeof document !== 'undefined') {
+    document.documentElement.removeAttribute('data-boot-view');
+  }
+  if (viewName === 'notFound') viewName = '404';
   if (activeView !== 'details' && activeView !== viewName) {
     previousView = activeView;
   }
   activeView = viewName;
-  document.querySelectorAll('.view-panel').forEach(el => el.classList.add('hidden'));
+  document.querySelectorAll('.view-panel').forEach(el => {
+    el.classList.add('hidden');
+    el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('hidden', '');
+  });
   const targetView = document.getElementById(`view-${viewName}`);
-  if (targetView) targetView.classList.remove('hidden');
+  if (targetView) {
+    targetView.classList.remove('hidden');
+    targetView.removeAttribute('aria-hidden');
+    targetView.removeAttribute('hidden');
+  }
 
   const stickyBar = document.getElementById('mobile-prompt-sticky-bar');
   if (stickyBar) {
@@ -2279,13 +2568,22 @@ function navigateTo(viewName: string, updateUrl = true) {
     else stickyBar.classList.add('hidden');
   }
 
-  // Determine clean canonical URL path (no hash fragments)
-  let targetPath = ROUTE_PATHS[viewName] || '/';
-  if (viewName === 'details' && currentSelectedPrompt) {
-    targetPath = `/prompt/${currentSelectedPrompt.slug || currentSelectedPrompt.id}`;
+  // Determine clean canonical URL path (no hash fragments or trailing slashes)
+  const cleanCurrentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  let targetPath = ROUTE_PATHS[viewName] || `/${viewName}`;
+  if (viewName === 'home' && !updateUrl && cleanCurrentPath !== '/') {
+    targetPath = cleanCurrentPath;
+  } else if (viewName === 'details') {
+    targetPath = currentSelectedPrompt
+      ? `/prompt/${currentSelectedPrompt.slug || currentSelectedPrompt.id}`
+      : cleanCurrentPath;
+  } else if (viewName === 'blog-detail' && cleanCurrentPath.startsWith('/blog/')) {
+    targetPath = cleanCurrentPath;
+  } else if (viewName === '404') {
+    targetPath = cleanCurrentPath;
   }
 
-  if (updateUrl) {
+  if (updateUrl && viewName !== '404') {
     if (window.location.pathname !== targetPath) {
       window.history.pushState({ view: viewName }, '', targetPath);
     }
@@ -2318,28 +2616,35 @@ function navigateTo(viewName: string, updateUrl = true) {
   const titles: Record<string, string> = {
     home: 'Free AI Prompts & Image Ideas | PromptsOne',
     search: 'Search Free AI Prompts | PromptsOne',
+    categories: 'Browse All AI Prompt Categories & Tools | PromptsOne',
     collections: 'Curated Prompt Collections | PromptsOne',
     blog: 'Blog & Prompting Guides | PromptsOne',
     docs: 'Help Center & FAQ | PromptsOne',
     about: 'About Us | PromptsOne',
     privacy: 'Privacy Policy | PromptsOne',
-    terms: 'Terms of Service | PromptsOne',
+    terms: 'Terms & Conditions | PromptsOne',
     cookies: 'Cookie Policy | PromptsOne',
-    contact: 'Contact & Support Desk | PromptsOne'
+    disclaimer: 'Disclaimer | PromptsOne',
+    contact: 'Contact & Support Desk | PromptsOne',
+    dashboard: 'Creator Workspace | PromptsOne',
+    '404': '404 - Page Not Found | PromptsOne'
   };
   const descriptions: Record<string, string> = {
     home: 'Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create.',
     search: 'Search free AI prompts by keyword, tool, and style for ChatGPT, Gemini, Midjourney, and Flux on PromptsOne.',
+    categories: 'Browse all AI prompt categories, supported generators, and curated prompt blueprints on PromptsOne.',
     collections: 'Discover curated AI prompt collections and themes for digital artists, designers, and creators on PromptsOne.',
     blog: 'Read expert tutorials, guides, and insights on AI prompt engineering and creative image generation on PromptsOne.',
     docs: 'Find answers, guides, and FAQs about using and sharing AI prompts on PromptsOne.',
     about: 'Learn about PromptsOne, the free AI prompt discovery, sharing, and creative engineering platform.',
     privacy: 'Read the PromptsOne Privacy Policy to understand how we protect and manage your personal data.',
-    terms: 'Review the Terms of Service for using the PromptsOne platform and community services.',
+    terms: 'Review the Terms and Conditions for using the PromptsOne platform and community services.',
     cookies: 'Learn how PromptsOne uses cookies and session tracking to provide platform functionality.',
-    contact: 'Get in touch with the PromptsOne support and prompt engineering team for help and inquiries.'
+    disclaimer: 'Read the PromptsOne Disclaimer regarding AI-generated outputs, third-party trademarks, and informational use.',
+    contact: 'Get in touch with the PromptsOne support and prompt engineering team for help and inquiries.',
+    dashboard: 'Manage your submitted prompts and bookmarks in your PromptsOne Creator Workspace.'
   };
-  if (titles[viewName]) {
+  if (titles[viewName] && !(viewName === 'home' && !updateUrl && cleanCurrentPath !== '/')) {
     document.title = titles[viewName];
   }
 
@@ -2371,6 +2676,18 @@ function navigateTo(viewName: string, updateUrl = true) {
     if (twitterDesc) twitterDesc.setAttribute('content', descriptions[viewName]);
   }
 
+  // Manage meta robots for indexing control (404 = noindex, nofollow; search & auth workspace = noindex, follow)
+  const robotsMeta = document.querySelector("meta[name='robots']") as HTMLMetaElement | null;
+  if (robotsMeta) {
+    if (viewName === '404') {
+      robotsMeta.setAttribute('content', 'noindex, nofollow');
+    } else if (viewName === 'search' || viewName === 'dashboard') {
+      robotsMeta.setAttribute('content', 'noindex, follow');
+    } else {
+      robotsMeta.setAttribute('content', 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1');
+    }
+  }
+
   // Google Analytics 4 SPA Navigation Tracking
   if (typeof (window as any).gtag === 'function') {
     try {
@@ -2385,9 +2702,13 @@ function navigateTo(viewName: string, updateUrl = true) {
   // Trigger dynamic data loaders
   if (viewName === 'dashboard') {
     loadUserPrompts();
+  } else if (viewName === 'categories') {
+    renderCategoriesDirectory();
+  } else if (viewName === 'collections') {
+    renderCollectionsPage();
   } else if (viewName === 'blog') {
     loadBlogs();
-  } else if (viewName === 'docs' || ['about', 'privacy', 'terms', 'cookies'].includes(viewName)) {
+  } else if (viewName === 'docs' || ['about', 'privacy', 'terms', 'cookies', 'disclaimer'].includes(viewName)) {
     loadDocs();
   } else if (viewName === 'search') {
     populateFormCategoryOptions();
@@ -2436,7 +2757,7 @@ async function loadUserPrompts() {
         <tr class="border-b border-slate-100 hover:bg-slate-50/50">
           <td class="p-3">
             <div class="flex items-center gap-2">
-              <img src="${p.image}" class="w-8 h-8 rounded-lg object-cover border" width="32" height="32" />
+              <img src="${p.image}" alt="${p.title} thumbnail" class="w-8 h-8 rounded-lg object-cover border" width="32" height="32" loading="lazy" decoding="async" />
               <span class="font-bold text-slate-900">${p.title}</span>
             </div>
           </td>
@@ -2476,7 +2797,7 @@ function renderUserFormImages() {
   grid.classList.remove('hidden');
   grid.innerHTML = userFormImages.map((img, idx) => `
     <div class="relative group rounded-xl overflow-hidden border border-slate-200 bg-slate-900 aspect-square flex items-center justify-center p-1">
-      <img src="${img}" alt="Preview ${idx + 1}" class="max-w-full max-h-full object-contain" />
+      <img src="${img}" alt="Preview ${idx + 1}" width="96" height="96" loading="lazy" decoding="async" class="max-w-full max-h-full object-contain" />
       <button type="button" onclick="removeUserFormImage(${idx})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow transition" title="Remove image">
         <i data-lucide="x" class="w-3 h-3"></i>
       </button>
@@ -2547,6 +2868,8 @@ function openAddPromptModal() {
   const modal = document.getElementById('add-prompt-modal');
   if (modal) {
     modal.classList.remove('hidden');
+    modal.removeAttribute('aria-hidden');
+    modal.removeAttribute('hidden');
     const form = document.getElementById('prompt-crud-form') as HTMLFormElement;
     if (form) form.reset();
     const idInput = document.getElementById('form-prompt-id') as HTMLInputElement;
@@ -2625,7 +2948,12 @@ async function handleSavePromptForm(e: Event) {
   const primaryImage = finalImages[0] || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';
   const status = (currentUserRole === 'admin' || user.email === 'gangareddynaredla24925@gmail.com' || user.email === 'localride369@gmail.com') ? 'approved' : 'pending';
 
-  const promptSlug = generateSlug(title) || `prompt-${Date.now()}`;
+  const basePromptSlug = generateSlug(title) || `prompt-${Date.now()}`;
+  let promptSlug = basePromptSlug;
+  let slugCounter = 2;
+  while (prompts.some(p => p.id !== id && (p.slug || '').toLowerCase() === promptSlug)) {
+    promptSlug = `${basePromptSlug}-${slugCounter++}`;
+  }
 
   try {
     if (id) {
@@ -2645,7 +2973,7 @@ async function handleSavePromptForm(e: Event) {
           images: finalImages,
           prompt: promptText, negative, tags, featured, trending,
           status,
-          views: 0, likes: 0, downloads: 0, copyCount: 0,
+          views: 0, likes: 0, downloads: 0, copyCount: 0, chatgptClicks: 0, geminiClicks: 0,
           creator: user.displayName || user.email?.split('@')[0] || 'PromptsOne Creator',
           creatorId: user.uid,
           createdAt: serverTimestamp(),
@@ -2660,7 +2988,7 @@ async function handleSavePromptForm(e: Event) {
             images: finalImages,
             prompt: promptText, negative, tags, featured, trending,
             status: 'pending',
-            views: 0, likes: 0, downloads: 0, copyCount: 0,
+            views: 0, likes: 0, downloads: 0, copyCount: 0, chatgptClicks: 0, geminiClicks: 0,
             creator: user.displayName || user.email?.split('@')[0] || 'PromptsOne Creator',
             creatorId: user.uid,
             createdAt: serverTimestamp(),
@@ -2752,27 +3080,28 @@ async function loadBlogs() {
         grid.innerHTML = posts.map((p: any) => {
           const hasImg = !!p.featuredImage;
           const imgTag = hasImg
-            ? `<img src="${p.featuredImage}" class="w-full h-44 object-cover" width="400" height="176" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />`
+            ? `<img src="${p.featuredImage}" alt="${p.title}" class="w-full h-44 object-cover" width="400" height="176" loading="lazy" decoding="async" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />`
             : '';
           const placeholderDiv = `<div class="${hasImg ? 'hidden' : ''} w-full h-44 bg-blue-50 flex items-center justify-center text-blue-400"><svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" /></svg></div>`;
+          const cleanSlug = p.slug || p.id;
           return `
-            <div onclick="viewBlogPostDetail('${p.id}')" class="bg-white rounded-2xl border border-slate-200 shadow-card hover:shadow-card-hover transition duration-300 overflow-hidden cursor-pointer flex flex-col justify-between">
+            <a href="/blog/${cleanSlug}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); viewBlogPostDetail('${cleanSlug}');}" class="bg-white rounded-2xl border border-slate-200/90 shadow-card hover:shadow-card-hover hover:border-emerald-300 transition duration-300 overflow-hidden cursor-pointer flex flex-col justify-between block group text-inherit no-underline">
               <div>
                 <div class="relative w-full overflow-hidden bg-slate-50">
                   ${imgTag}
                   ${placeholderDiv}
                 </div>
-                <div class="p-4 space-y-2">
-                  <span class="inline-block px-2 py-0.5 rounded bg-blue-50 text-blue-600 text-[10px] font-bold uppercase tracking-wider">${p.category || 'Tutorial'}</span>
-                  <h3 class="font-bold text-sm text-slate-900 leading-snug line-clamp-2">${p.title}</h3>
+                <div class="p-4 sm:p-5 space-y-2">
+                  <span class="inline-block px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[10px] font-extrabold uppercase tracking-wider">${p.category || 'Tutorial'}</span>
+                  <h3 class="font-bold text-sm sm:text-base text-slate-900 leading-snug line-clamp-2 group-hover:text-emerald-700 transition">${p.title}</h3>
                   <p class="text-xs text-slate-500 leading-relaxed line-clamp-3">${p.summary || ''}</p>
                 </div>
               </div>
-              <div class="p-4 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400 font-semibold">
-                <span class="flex items-center gap-1"><i data-lucide="user" class="w-3.5 h-3.5 text-slate-400"></i> By ${p.author || 'PromptsOne Team'}</span>
-                <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 text-slate-400"></i> ${p.readingTime || '5 min read'}</span>
+              <div class="p-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-semibold">
+                <span class="flex items-center gap-1.5"><i data-lucide="user" class="w-3.5 h-3.5 text-emerald-600"></i> By ${p.author || 'PromptsOne Team'}</span>
+                <span class="flex items-center gap-1.5"><i data-lucide="clock" class="w-3.5 h-3.5 text-slate-400"></i> ${p.readingTime || '5 min read'}</span>
               </div>
-            </div>
+            </a>
           `;
         }).join('');
       }
@@ -2786,20 +3115,22 @@ async function loadBlogs() {
       } else {
         homeFeaturedGrid.innerHTML = featured.map((p: any) => {
           const imgHtml = p.featuredImage
-            ? `<img src="${p.featuredImage}" class="w-10 h-10 rounded-lg object-cover shrink-0" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />`
+            ? `<img src="${p.featuredImage}" alt="${p.title}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />`
             : '';
-          const placeholderHtml = `<div class="${p.featuredImage ? 'hidden' : ''} w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center shrink-0 text-blue-400"><svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" /></svg></div>`;
+          const placeholderHtml = `<div class="${p.featuredImage ? 'hidden' : ''} w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center shrink-0 text-blue-400"><svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" /></svg></div>`;
+          const cleanSlug = p.slug || p.id;
           return `
-            <div onclick="viewBlogPostDetail('${p.id}')" class="flex items-center gap-3 p-2 rounded-xl border border-slate-100 hover:border-blue-200 hover:bg-blue-50/30 cursor-pointer transition">
+            <a href="/blog/${cleanSlug}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); viewBlogPostDetail('${cleanSlug}');}" class="flex items-center gap-3 p-2 rounded-xl border border-slate-100 hover:border-emerald-200 hover:bg-emerald-50/30 cursor-pointer transition text-inherit no-underline group">
               <div class="relative overflow-hidden shrink-0">
                 ${imgHtml}
                 ${placeholderHtml}
               </div>
-              <div class="min-w-0">
-                <h4 class="font-bold text-xs text-slate-900 truncate" title="${p.title}">${p.title}</h4>
-                <span class="text-[9px] text-slate-400 font-medium">${p.category || 'Tutorial'} &middot; ${p.readingTime || '5 min read'}</span>
+              <div class="min-w-0 flex-1">
+                <h4 class="font-bold text-xs text-slate-900 truncate group-hover:text-emerald-700 transition" title="${p.title}">${p.title}</h4>
+                <span class="text-[9px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded">${p.category || 'Tutorial'}</span>
+                <span class="text-[9px] text-slate-400 font-medium ml-1">&middot; ${p.readingTime || '5 min read'}</span>
               </div>
-            </div>
+            </a>
           `;
         }).join('');
       }
@@ -2812,26 +3143,34 @@ async function loadBlogs() {
 }
 
 async function viewBlogPostDetail(idOrSlug: string) {
+  const cleanIdOrSlug = (idOrSlug || '').replace(/\/+$/, '').trim();
+  const blogSlugPath = `/blog/${cleanIdOrSlug}`;
+  if (window.location.pathname.replace(/\/+$/, '') !== blogSlugPath) {
+    window.history.pushState({ view: 'blog-detail', slug: cleanIdOrSlug }, '', blogSlugPath);
+  }
   navigateTo('blog-detail', false);
   const contentEl = document.getElementById('blog-detail-content');
   const relatedEl = document.getElementById('blog-related-posts-container');
   if (!contentEl) return;
-  
-  contentEl.innerHTML = `<div class="text-center py-12 text-slate-400"><i data-lucide="loader-2" class="w-8 h-8 animate-spin mx-auto mb-2 text-blue-500"></i> Loading post...</div>`;
-  if (typeof lucide !== 'undefined') lucide.createIcons();
+
+  const hasPrerenderedArticle = !!contentEl.querySelector('h1');
+  if (!hasPrerenderedArticle) {
+    contentEl.innerHTML = `<div class="text-center py-12 text-slate-400"><i data-lucide="loader-2" class="w-8 h-8 animate-spin mx-auto mb-2 text-emerald-600"></i> Loading post...</div>`;
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
   
   try {
     let p: any = null;
-    let actualDocId = idOrSlug;
+    let actualDocId = cleanIdOrSlug;
 
     // Check direct doc ID
-    const d = await getDoc(doc(db, 'blogs', idOrSlug));
+    const d = await getDoc(doc(db, 'blogs', cleanIdOrSlug));
     if (d.exists()) {
       p = d.data();
       actualDocId = d.id;
     } else {
       // Fallback: check by slug
-      const slugQuery = query(collection(db, 'blogs'), where('slug', '==', idOrSlug), limit(1));
+      const slugQuery = query(collection(db, 'blogs'), where('slug', '==', cleanIdOrSlug), limit(1));
       const slugSnap = await getDocs(slugQuery);
       if (!slugSnap.empty) {
         const found = slugSnap.docs[0];
@@ -2841,7 +3180,7 @@ async function viewBlogPostDetail(idOrSlug: string) {
     }
 
     if (!p) {
-      contentEl.innerHTML = `<div class="text-center py-12 text-slate-400">Post not found.</div>`;
+      navigateTo('404', false);
       return;
     }
 
@@ -2854,36 +3193,13 @@ async function viewBlogPostDetail(idOrSlug: string) {
     }
 
     // SEO optimizations: set Page Title & Meta tags dynamically
-    document.title = `${p.seoTitle || p.title} | PromptsOne Blog`;
-    
-    const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-    if (canonicalEl) canonicalEl.href = blogUrl;
-
-    const setMetaTag = (selector: string, attr: string, content: string) => {
-      let tag = document.querySelector(selector);
-      if (!tag) {
-        tag = document.createElement('meta');
-        if (selector.includes('property=')) {
-          tag.setAttribute('property', selector.split('property=')[1].replace(/['"]/g, ''));
-        } else if (selector.includes('name=')) {
-          tag.setAttribute('name', selector.split('name=')[1].replace(/['"]/g, ''));
-        }
-        document.head.appendChild(tag);
-      }
-      tag.setAttribute(attr, content);
-    };
-
-    setMetaTag("meta[name='description']", 'content', p.seoDesc || p.summary || p.title);
-    setMetaTag("meta[property='og:title']", 'content', `${p.seoTitle || p.title} | PromptsOne Blog`);
-    setMetaTag("meta[property='og:description']", 'content', p.seoDesc || p.summary || p.title);
-    setMetaTag("meta[property='og:url']", 'content', blogUrl);
-    if (p.featuredImage) {
-      setMetaTag("meta[property='og:image']", 'content', p.featuredImage);
-      setMetaTag("meta[name='twitter:image']", 'content', p.featuredImage);
-    }
-    setMetaTag("meta[name='twitter:card']", 'content', 'summary_large_image');
-    setMetaTag("meta[name='twitter:title']", 'content', `${p.seoTitle || p.title} | PromptsOne Blog`);
-    setMetaTag("meta[name='twitter:description']", 'content', p.seoDesc || p.summary || p.title);
+    updatePageSEO({
+      title: `${p.seoTitle || p.title} | PromptsOne Blog`,
+      description: p.seoDesc || p.summary || p.title,
+      canonicalUrl: blogUrl,
+      image: p.featuredImage || 'https://promptsone.com/logo.png',
+      ogType: 'article'
+    });
 
     // Dynamic BlogPosting & BreadcrumbList Schema.org JSON-LD
     let blogLd = document.getElementById('blog-dynamic-ld') as HTMLScriptElement | null;
@@ -2939,7 +3255,7 @@ async function viewBlogPostDetail(idOrSlug: string) {
     contentEl.innerHTML = `
       <div class="space-y-6">
         <div>
-          <span class="inline-block px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-[11px] font-bold uppercase tracking-wider mb-3">${p.category || 'AI News'}</span>
+          <span class="inline-block px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[11px] font-extrabold uppercase tracking-wider mb-3">${p.category || 'AI News'}</span>
           <h1 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 leading-tight tracking-tight">${p.title}</h1>
         </div>
         <div class="flex items-center gap-3 text-xs sm:text-sm text-slate-500 font-medium flex-wrap border-b border-slate-100 pb-4">
@@ -2949,7 +3265,7 @@ async function viewBlogPostDetail(idOrSlug: string) {
           <span>&middot;</span>
           <span class="flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4 text-slate-400"></i> ${displayDate}</span>
         </div>
-        ${p.featuredImage ? `<div class="rounded-2xl overflow-hidden border border-slate-200 shadow-sm"><img src="${p.featuredImage}" class="w-full max-h-[460px] object-cover" onerror="this.remove()" /></div>` : ''}
+        ${p.featuredImage ? `<div class="rounded-2xl overflow-hidden border border-slate-200 shadow-sm"><img src="${p.featuredImage}" alt="${p.title}" width="800" height="460" loading="lazy" decoding="async" class="w-full max-h-[460px] object-cover" onerror="this.remove()" /></div>` : ''}
         <div class="prose blog-content max-w-none text-slate-700 leading-relaxed pt-2">
           ${sanitizeHtml(p.contentHTML || '')}
         </div>
@@ -2973,17 +3289,20 @@ async function viewBlogPostDetail(idOrSlug: string) {
         }).filter(item => item.category === p.category).slice(0, 4);
 
         if (filteredRelated.length === 0) {
-          relatedEl.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">No related articles found.</div>`;
+          relatedEl.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">No related articles yet.</div>`;
         } else {
-          relatedEl.innerHTML = filteredRelated.map(item => `
-            <div onclick="viewBlogPostDetail('${item.id}')" class="flex items-center gap-3 p-2 rounded-xl border border-slate-100 hover:border-blue-200 hover:bg-blue-50/30 cursor-pointer transition">
-              <img src="${item.featuredImage || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=150&q=80'}" class="w-10 h-10 rounded-lg object-cover shrink-0" onerror="this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=150&q=80'" />
+          relatedEl.innerHTML = filteredRelated.map(item => {
+            const relSlug = item.slug || item.id;
+            return `
+            <a href="/blog/${relSlug}" aria-label="Read article: ${item.title}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); viewBlogPostDetail('${relSlug}');}" class="flex items-center gap-3 p-2 rounded-xl border border-slate-100 hover:border-blue-200 hover:bg-blue-50/30 cursor-pointer transition text-inherit no-underline">
+              <img src="${item.featuredImage || 'https://res.cloudinary.com/o2pfmu7m/image/upload/c_fill,g_auto,w_1200,h_675,f_auto,q_auto/v1793606286/1000011108_esp1dz.jpg'}" alt="${item.title}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0" />
               <div class="min-w-0">
-                <h5 class="font-bold text-xs text-slate-900 truncate" title="${item.title}">${item.title}</h5>
+                <h4 class="font-bold text-xs text-slate-900 truncate" title="${item.title}">${item.title}</h4>
                 <span class="text-[9px] text-slate-400 font-medium">${item.category || 'Tutorial'} &middot; ${item.readingTime || '5 min read'}</span>
               </div>
-            </div>
-          `).join('');
+            </a>
+          `;
+          }).join('');
         }
       } catch {
         relatedEl.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">Failed to load related articles.</div>`;
@@ -3006,73 +3325,187 @@ async function loadDocs() {
   // High quality default legal contents as production fallbacks
   const legalDefaults: Record<string, { title: string; contentHTML: string }> = {
     privacy: {
-      title: 'Privacy Policy',
+      title: 'Privacy Policy & Cookie Disclosures',
       contentHTML: `
-        <div class="space-y-4">
-          <p>Last Updated: August 2026</p>
-          <p>Welcome to PromptsOne ("we", "our", or "us"). We respect your privacy and are committed to protecting your personal data. This privacy policy describes how we collect, store, use, and process your information when you use our website <strong>https://promptsone.com/</strong>.</p>
-          
-          <h3 class="text-sm font-bold text-slate-800">1. Information We Collect</h3>
-          <p>We collect information to provide better services to all our users:</p>
-          <ul class="list-disc pl-5 space-y-1">
-            <li><strong>Identity & Account Data:</strong> When you register using Firebase Authentication (Google Sign-In or Email/Password), we collect your name, email address, profile picture, and UID.</li>
-            <li><strong>Interactive User Content:</strong> Custom AI prompts, categories, negative parameters, and tags you submit or save to bookmarks.</li>
-            <li><strong>Technical & Engagement Metrics:</strong> Views, likes, download actions, copy actions, search queries, and technical metadata logged to Firestore.</li>
-          </ul>
+        <div class="space-y-6">
+          <p class="text-xs text-slate-500 font-semibold">Last Updated: November 30, 2026 | Effective Date: November 30, 2026</p>
 
-          <h3 class="text-sm font-bold text-slate-800">2. Cookies and Storage</h3>
-          <p>We use essential cookies and browser local storage strictly to store session tokens and preserve Firebase Authentication states. Optional analytical scripts (GA4) may use tracking cookies to measure search volume and user engagement.</p>
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">1. Introduction &amp; Scope</h2>
+            <p>Welcome to PromptsOne (<a href="https://promptsone.com/" class="text-emerald-700 font-bold hover:underline">https://promptsone.com/</a>, "we", "our", or "us"). PromptsOne is a free artificial intelligence prompt discovery, reference image, and creative engineering platform. We are deeply committed to protecting your privacy and transparently handling your digital data. This Privacy Policy details our information practices, data protections, and third-party advertising disclosures.</p>
+          </section>
 
-          <h3 class="text-sm font-bold text-slate-800">3. Media Assets Uploads</h3>
-          <p>Any prompt graphics or sponsor logos uploaded via our interface are transferred to and stored securely on high-speed global cloud CDN storage.</p>
+          <section class="space-y-2 bg-emerald-50/50 p-4 rounded-2xl border border-emerald-100">
+            <h2 class="text-base sm:text-lg font-bold text-emerald-950">2. Google AdSense &amp; Third-Party Advertising Disclosures (Mandatory Notice)</h2>
+            <p>PromptsOne is monetized using <strong>Google AdSense</strong> to ensure all prompts and assets remain 100% free for community use. In compliance with Google AdSense Policies, we disclose the following:</p>
+            <ul class="list-disc pl-5 space-y-1.5 text-slate-700 text-xs sm:text-sm">
+              <li><strong>Third-party vendors, including Google</strong>, use cookies and web beacons to serve ads based on a user's prior visits to this website (https://promptsone.com/) or other websites on the Internet.</li>
+              <li><strong>Google's use of advertising cookies</strong> enables it and its partners to serve ads to our users based on their visits to our site and/or other sites across the World Wide Web.</li>
+              <li>Users may opt out of personalized advertising at any time by visiting <a href="https://www.google.com/settings/ads" target="_blank" rel="noopener noreferrer" class="text-emerald-700 font-bold hover:underline">Google Ads Settings (https://www.google.com/settings/ads)</a>.</li>
+              <li>Alternatively, users can opt out of third-party vendor cookies for personalized advertising by visiting the <a href="http://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer" class="text-emerald-700 font-bold hover:underline">Network Advertising Initiative Consumer Choice Page (http://www.aboutads.info/choices/)</a>.</li>
+            </ul>
+          </section>
 
-          <h3 class="text-sm font-bold text-slate-800">4. Sharing and Disclosure</h3>
-          <p>We do not sell your personal information. Prompts and creative data published with "approved" status are public and accessible to anyone visiting the site.</p>
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">3. Information We Collect</h2>
+            <p>We collect minimal information necessary to deliver, protect, and optimize our platform:</p>
+            <ul class="list-disc pl-5 space-y-1.5">
+              <li><strong>Account Data:</strong> If you voluntarily sign in via Firebase Authentication (Google Sign-In or Email/Password), we store your name, email address, profile avatar, and Firebase UID.</li>
+              <li><strong>Creative Submissions:</strong> Custom prompts, categories, negative parameters, tags, and reference photos submitted or saved to bookmarks in your Creator Workspace.</li>
+              <li><strong>Technical &amp; Log Data:</strong> Anonymized server logs, browser user-agent, device resolution, approximate geographic region, and aggregate prompt copy/view events to maintain service stability and prevent abuse.</li>
+            </ul>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">4. Cookies and Web Storage</h2>
+            <p>We use cookies and browser local storage strictly for the following operational purposes:</p>
+            <ul class="list-disc pl-5 space-y-1.5">
+              <li><strong>Essential &amp; Security Cookies:</strong> Required to authenticate sessions, prevent cross-site request forgery, and maintain logged-in state across Firebase Cloud services.</li>
+              <li><strong>Advertising &amp; AdSense Cookies:</strong> Deployed by Google AdSense to prevent ad fraud, limit frequency of duplicate ad impressions, and display relevant commercial notices.</li>
+              <li><strong>HTML5 Local Storage:</strong> Used to preserve your client-side saved bookmarks, search history, and clipboard settings locally on your device without transmitting unnecessary data to our servers.</li>
+            </ul>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">5. Data Sharing &amp; Cloud Infrastructure</h2>
+            <p>We never sell, rent, or trade your personally identifiable data. Data is processed exclusively by trusted cloud infrastructure partners necessary for our platform: Google Cloud / Firebase (Authentication, Firestore, Hosting), Google AdSense (Advertising), and Cloudinary (Reference Image CDN).</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">6. Children's Online Privacy (COPPA Compliance)</h2>
+            <p>PromptsOne is intended for general audiences aged 13 and older. We do not knowingly solicit or collect personal information from children under the age of 13. If you believe a child has provided us with personal information, please contact us immediately, and we will purge the record promptly.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">7. Your Data Rights (GDPR &amp; CCPA)</h2>
+            <p>Regardless of your geographic location, you retain full rights over your data. You may request access to, correction of, or permanent deletion of your account and submitted prompts at any time by contacting our support desk.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">8. Contact Information</h2>
+            <p>If you have any questions or inquiries regarding this Privacy Policy or our advertising practices, reach out to our team at <a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a>.</p>
+          </section>
         </div>
       `
     },
     terms: {
       title: 'Terms of Service',
       contentHTML: `
-        <div class="space-y-4">
-          <p>Last Updated: August 2026</p>
-          <p>Welcome to PromptsOne. By accessing or using our platform at <strong>https://promptsone.com/</strong>, you agree to comply with and be bound by these Terms of Service.</p>
-          
-          <h3 class="text-sm font-bold text-slate-800">1. Use License</h3>
-          <p>All prompts, modifiers, and prompt engineering blueprints published on PromptsOne are licensed under open-source parameters. You may copy, modify, and use these prompts for personal or commercial creative projects using AI generation engines like Midjourney, ChatGPT, Flux, and Claude.</p>
-          
-          <h3 class="text-sm font-bold text-slate-800">2. User Submissions</h3>
-          <p>By submitting prompts to our platform, you warrant that the text and associated image assets do not violate any copyrights, trademarks, or intellectual property rights. You grant us a non-exclusive, worldwide, royalty-free license to host, display, and distribute your submissions.</p>
+        <div class="space-y-6">
+          <p class="text-xs text-slate-500 font-semibold">Last Updated: November 30, 2026 | Effective Date: November 30, 2026</p>
 
-          <h3 class="text-sm font-bold text-slate-800">3. Accounts and Restrictions</h3>
-          <p>You are responsible for safeguarding your Firebase credentials. We reserve the right to remove any submissions or restrict access to accounts that post illegal content, spam, or malicious text strings.</p>
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">1. Acceptance of Terms</h2>
+            <p>By accessing, browsing, or using PromptsOne (<a href="https://promptsone.com/" class="text-emerald-700 font-bold hover:underline">https://promptsone.com/</a>), you acknowledge that you have read, understood, and agree to be bound by these Terms of Service and our Privacy Policy. If you do not agree to these terms, please discontinue use of the platform immediately.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">2. Free Creative License</h2>
+            <p>All prompts, text instructions, and engineering parameters published on PromptsOne are licensed under open, permissive creative principles. You are granted a worldwide, royalty-free license to copy, adapt, customize, and execute these prompts for personal, educational, artistic, and commercial generative creation.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">3. User Submissions &amp; Conduct</h2>
+            <p>When submitting prompts or uploading reference media to PromptsOne, you warrant that your submission does not infringe upon third-party rights, contains no malicious strings, and grants PromptsOne a royalty-free license to host and index the submission.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">4. Third-Party AI Services Disclaimer</h2>
+            <p>PromptsOne is an independent prompt engineering resource. We are not affiliated with OpenAI, Google, Midjourney Inc., Black Forest Labs, Anthropic, or Adobe. Usage of external tools is governed by their respective acceptable use policies.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">5. Limitation of Liability</h2>
+            <p>All prompts and blueprints are provided "AS IS" without warranty of specific output results due to the evolving nature of AI models.</p>
+          </section>
         </div>
       `
     },
     cookies: {
       title: 'Cookie Policy',
       contentHTML: `
-        <div class="space-y-4">
-          <p>Last Updated: August 2026</p>
-          <p>This Cookie Policy explains how PromptsOne uses cookies and similar technologies to recognize you when you visit our platform.</p>
+        <div class="space-y-6">
+          <p class="text-xs text-slate-500 font-semibold">Last Updated: November 30, 2026 | Effective Date: November 30, 2026</p>
 
-          <h3 class="text-sm font-bold text-slate-800">1. What are Cookies?</h3>
-          <p>Cookies are small data files placed on your computer or mobile device. We use them strictly to provide essential session tracking and authenticate user requests securely against Firebase Cloud Services.</p>
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">1. What are Cookies?</h2>
+            <p>Cookies are small text files placed on your computer or mobile device to make websites work efficiently, remember your preferences, and support third-party analytics and advertising services.</p>
+          </section>
 
-          <h3 class="text-sm font-bold text-slate-800">2. Types of Cookies We Use</h3>
-          <ul class="list-disc pl-5 space-y-1">
-            <li><strong>Essential Cookies:</strong> Critical for Firebase Authentication and maintaining secure sign-in states. The platform will not function properly without these.</li>
-            <li><strong>Analytical Cookies:</strong> Placed by Google Analytics (GA4) or Microsoft Clarity to collect aggregated visitor behavior data and search performance metrics.</li>
-          </ul>
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">2. How PromptsOne Uses Cookies</h2>
+            <ul class="list-disc pl-5 space-y-1.5 text-slate-700 text-xs sm:text-sm">
+              <li><strong>Strictly Necessary Cookies:</strong> Essential for Firebase Authentication session validation and security checks.</li>
+              <li><strong>Advertising &amp; AdSense Cookies:</strong> Set by our partner Google AdSense to serve relevant commercial ads, prevent repetitive ads, and detect invalid traffic.</li>
+              <li><strong>Analytics Cookies:</strong> Used by Google Analytics to help us understand visitor search patterns and improve platform navigation.</li>
+            </ul>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">3. Opting Out</h2>
+            <p>You can manage cookies in your browser settings or opt out of personalized ads via <a href="https://www.google.com/settings/ads" target="_blank" rel="noopener noreferrer" class="text-emerald-700 font-bold hover:underline">Google Ads Settings</a> and <a href="http://www.aboutads.info/choices/" target="_blank" rel="noopener noreferrer" class="text-emerald-700 font-bold hover:underline">AboutAds.info</a>.</p>
+          </section>
         </div>
       `
     },
     about: {
-      title: 'About Us',
+      title: 'About PromptsOne',
       contentHTML: `
-        <div class="space-y-4">
-          <p>PromptsOne is a premium prompt engineering repository and search hub designed to make high-quality artificial intelligence creation accessible to everyone.</p>
-          <p>Our database contains curated, production-ready prompts, negative exclusions, and parameters optimized for systems like ChatGPT, Midjourney, Flux, Claude, Ideogram, and Leonardo AI. Join our community of creators today!</p>
+        <div class="space-y-6">
+          <p class="text-xs text-slate-500 font-semibold">Free AI Prompt Discovery, Reference Images &amp; Creative Engineering Hub</p>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">Our Mission</h2>
+            <p>PromptsOne (<a href="https://promptsone.com/" class="text-emerald-700 font-bold hover:underline">https://promptsone.com/</a>) was established to make high-quality, production-ready artificial intelligence prompt engineering 100% free, transparent, and accessible to creators, designers, marketers, and researchers worldwide.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">What We Do</h2>
+            <p>Generative AI image models — including ChatGPT, Google Gemini, Midjourney, and Flux — require precise syntax, negative parameters, and model settings to produce photorealistic results. PromptsOne curates tested prompt blueprints with high-resolution reference images, negative prompts, aspect ratio settings, and our 1-click facial identity preservation tool.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">Editorial Standards &amp; Free License</h2>
+            <p>Every prompt published in our public library is tested for quality and adherence. All prompts are completely free for personal and commercial creative generation.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">Contact Us</h2>
+            <p>For questions, support, or partnership inquiries, reach out to our team at <a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a>.</p>
+          </section>
+        </div>
+      `
+    },
+    disclaimer: {
+      title: 'Disclaimer & AI Usage Notice',
+      contentHTML: `
+        <div class="space-y-6">
+          <p class="text-xs text-slate-500 font-semibold">Last Updated: December 7, 2026 | Effective Date: December 7, 2026</p>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">1. General Information &amp; Educational Purpose</h2>
+            <p>All content, AI prompt templates, creative guides, and reference images published on PromptsOne (<a href="https://promptsone.com/" class="text-emerald-700 font-bold hover:underline">https://promptsone.com/</a>) are provided strictly for general informational, educational, and creative inspiration purposes. While we test and curate prompts carefully, AI image and text models are probabilistic systems whose outputs vary across model versions, seeds, and user inputs.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">2. No Professional or Guarantee of Specific Output</h2>
+            <p>PromptsOne makes no warranties regarding the exact visual or textual results produced when executing our prompts on third-party AI tools. We are not liable for any variations, inaccuracies, or unexpected outputs generated by external artificial intelligence platforms.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">3. Third-Party Trademarks &amp; Non-Affiliation</h2>
+            <p>PromptsOne is an independent prompt engineering and inspiration platform. All third-party product names, logos, and brands — including ChatGPT / OpenAI, Google Gemini / Imagen, Midjourney, Flux, Claude / Anthropic, Ideogram, and Leonardo AI — are property of their respective owners. Reference to these tools does not imply endorsement, sponsorship, or affiliation.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">4. External Links &amp; Advertising Disclosure</h2>
+            <p>PromptsOne contains outbound links to external AI tools and displays advertisements served by Google AdSense and partner networks. We do not control or assume responsibility for the content, privacy policies, or practices of external websites or advertisers. Please review our <a href="/privacy" class="text-emerald-700 font-bold hover:underline">Privacy Policy</a> and <a href="/terms" class="text-emerald-700 font-bold hover:underline">Terms &amp; Conditions</a> for complete details.</p>
+          </section>
+
+          <section class="space-y-2">
+            <h2 class="text-base sm:text-lg font-bold text-slate-800">5. Contact Information</h2>
+            <p>If you notice any copyright concern, broken prompt, or policy issue, please contact us at <a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a>.</p>
+          </section>
         </div>
       `
     }
@@ -3083,7 +3516,7 @@ async function loadDocs() {
     const pages = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
     
     // Inject fetched page content or use default values if pages are not found, empty, or outdated
-    const pageKeys: Array<'about' | 'privacy' | 'terms' | 'cookies'> = ['about', 'privacy', 'terms', 'cookies'];
+    const pageKeys: Array<'about' | 'privacy' | 'terms' | 'cookies' | 'disclaimer'> = ['about', 'privacy', 'terms', 'cookies', 'disclaimer'];
     pageKeys.forEach(key => {
       const el = document.getElementById(`${key}-content-area`);
       if (el) {
@@ -3123,16 +3556,46 @@ async function loadDocs() {
     if (container) {
       const faqPages = pages.filter((p: any) => p.id.startsWith('faq_') || p.category === 'faq' || p.category === 'help');
       if (faqPages.length === 0) {
-        container.innerHTML = `
-          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-2">
-            <h3 class="font-bold text-sm text-slate-900">How do I copy prompts?</h3>
-            <p class="text-xs text-slate-500">Simply hover over any prompt card and click the 'Copy' button to copy it to your clipboard.</p>
+        const defaultFaqs = [
+          {
+            q: "What is PromptsOne?",
+            a: "PromptsOne is a free AI prompt discovery and creative engineering platform. We curate high-quality, production-ready prompts, negative exclusions, and generation parameters for ChatGPT, Google Gemini, Midjourney, Flux, Claude, and more."
+          },
+          {
+            q: "How do I recreate an AI image with my own face or photo?",
+            a: "Click 'Copy Main + Negative Prompt' on any prompt page, open Google Gemini or ChatGPT, upload your clear front-facing photo, and paste the prompt. The appended instruction ensures the AI preserves your facial identity and features."
+          },
+          {
+            q: "Are prompts on PromptsOne free for commercial and personal use?",
+            a: "Yes. All curated and community prompts on PromptsOne are 100% free to copy, modify, and use for commercial, personal, and artistic projects with no hidden fees or royalties."
+          },
+          {
+            q: "What is a Negative Prompt and why is it important?",
+            a: "A negative prompt tells the AI image model what elements to avoid (such as blurry details, distorted anatomy, text artifacts, and bad proportions). Using negative prompts drastically increases the quality and realism of generated outputs."
+          },
+          {
+            q: "How does 1-click ChatGPT and Gemini image generation work?",
+            a: "When you click 'Try ChatGPT' or 'Try Gemini', PromptsOne automatically copies the optimized prompt (with facial identity preservation instructions) to your clipboard and opens the AI generator directly in a new tab."
+          },
+          {
+            q: "Which AI models and image generators are supported?",
+            a: "PromptsOne supports all modern generative models including ChatGPT (DALL-E 3 / GPT-4o), Google Gemini (Imagen 3), Midjourney (v6+), Black Forest Labs Flux.1, Claude, Ideogram, and Leonardo AI."
+          },
+          {
+            q: "How do I bookmark and organize my favorite prompts?",
+            a: "Click the bookmark icon on any prompt card or detail page. Your saved prompts are stored locally and synced to your profile when signed in, allowing easy 1-click access anytime."
+          },
+          {
+            q: "Can I submit my own AI prompts to the community?",
+            a: "Yes! Sign in with your Google or email account, visit your Creator Workspace Dashboard, enter your prompt, negative parameters, tags, and reference image, and submit it for community review."
+          }
+        ];
+        container.innerHTML = defaultFaqs.map(faq => `
+          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-2 hover:border-blue-200 transition">
+            <h3 class="font-bold text-sm text-slate-900">${faq.q}</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">${faq.a}</p>
           </div>
-          <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-2">
-            <h3 class="font-bold text-sm text-slate-900">Can I submit my own prompts?</h3>
-            <p class="text-xs text-slate-500">Yes! Sign in using Google or Email, go to your Creator Workspace Dashboard, and submit your prompt for review.</p>
-          </div>
-        `;
+        `).join('');
       } else {
         container.innerHTML = faqPages.map((p: any) => `
           <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm space-y-2">
@@ -3294,21 +3757,22 @@ function renderCategoryPills() {
   const isSelected = (name: string) => currentCategoryFilter && currentCategoryFilter.toLowerCase() === name.toLowerCase();
 
   container.innerHTML = `
-    <button onclick="selectCategoryFilter(null)" class="shrink-0 px-4 py-2 rounded-2xl ${!currentCategoryFilter ? 'bg-blue-600 text-white border-blue-600 shadow-md font-bold' : 'bg-slate-50 hover:bg-blue-50 hover:border-blue-200 border border-slate-200/80 text-slate-700 font-semibold'} text-xs flex items-center gap-2 transition duration-200 shadow-xs">
+    <a href="/" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); selectCategoryFilter(null);}" class="shrink-0 px-4 py-2 rounded-2xl ${!currentCategoryFilter ? 'bg-blue-600 text-white border-blue-600 shadow-md font-bold' : 'bg-slate-50 hover:bg-blue-50 hover:border-blue-200 border border-slate-200/80 text-slate-700 font-semibold'} text-xs flex items-center gap-2 transition duration-200 shadow-xs">
       <div class="w-5 h-5 rounded-lg ${!currentCategoryFilter ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-600'} flex items-center justify-center">
         <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
       </div>
       <span>All Categories</span>
-    </button>
+    </a>
   ` + categories.map(cat => {
     const sel = isSelected(cat.name);
+    const catSlug = (cat.slug && cat.slug !== cat.id) ? cat.slug : cat.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     return `
-      <button onclick="selectCategoryFilter('${cat.name}')" class="shrink-0 px-4 py-2 rounded-2xl ${sel ? 'bg-blue-600 text-white border-blue-600 shadow-md font-bold' : 'bg-slate-50 hover:bg-blue-50 hover:border-blue-200 border border-slate-200/80 text-slate-700 hover:text-blue-600 font-semibold'} text-xs flex items-center gap-2 transition duration-200 shadow-xs">
+      <a href="/${catSlug}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); selectCategoryFilter('${cat.name}');}" class="shrink-0 px-4 py-2 rounded-2xl ${sel ? 'bg-blue-600 text-white border-blue-600 shadow-md font-bold' : 'bg-slate-50 hover:bg-blue-50 hover:border-blue-200 border border-slate-200/80 text-slate-700 hover:text-blue-600 font-semibold'} text-xs flex items-center gap-2 transition duration-200 shadow-xs">
         <div class="w-5 h-5 rounded-lg ${sel ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-600'} flex items-center justify-center">
           <i data-lucide="${cat.icon || 'folder'}" class="w-3.5 h-3.5"></i>
         </div>
         <span>${cat.name}</span>
-      </button>
+      </a>
     `;
   }).join('');
   if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -3541,26 +4005,122 @@ function selectSubcategoryFilter(subcategoryName: string | null, updateUrl = tru
 
 function renderAIToolsList() {
   const tools = [
-    { name: 'ChatGPT', icon: 'bot', color: 'text-emerald-600' },
-    { name: 'Gemini', icon: 'sparkles', color: 'text-blue-600' },
-    { name: 'Claude', icon: 'star', color: 'text-purple-600' },
-    { name: 'Midjourney', icon: 'compass', color: 'text-indigo-600' },
-    { name: 'Flux', icon: 'zap', color: 'text-amber-500' },
-    { name: 'Ideogram', icon: 'type', color: 'text-rose-500' },
-    { name: 'Leonardo AI', icon: 'palette', color: 'text-violet-600' }
+    { name: 'ChatGPT', slug: 'chatgpt', icon: 'bot', color: 'text-emerald-600' },
+    { name: 'Gemini', slug: 'gemini', icon: 'sparkles', color: 'text-blue-600' },
+    { name: 'Claude', slug: 'claude', icon: 'star', color: 'text-purple-600' },
+    { name: 'Midjourney', slug: 'midjourney', icon: 'compass', color: 'text-indigo-600' },
+    { name: 'Flux', slug: 'flux', icon: 'zap', color: 'text-amber-500' },
+    { name: 'Ideogram', slug: 'ideogram', icon: 'type', color: 'text-rose-500' },
+    { name: 'Leonardo AI', slug: 'leonardo-ai', icon: 'palette', color: 'text-violet-600' }
   ];
 
   const container = document.getElementById('ai-tools-list');
   if (!container) return;
   container.innerHTML = tools.map(t => `
-    <button onclick="filterByTool('${t.name}')" class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold ${currentToolFilter === t.name ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-100'} flex items-center justify-between transition group">
+    <a href="/${t.slug}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); filterByTool('${t.name}');}" class="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold ${currentToolFilter === t.name ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-100'} flex items-center justify-between transition group">
       <div class="flex items-center gap-2.5">
         <i data-lucide="${t.icon}" class="w-4 h-4 ${t.color}"></i>
         <span>${t.name}</span>
       </div>
       <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-600"></i>
-    </button>
+    </a>
   `).join('');
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+function renderCollectionsPage() {
+  const grid = document.getElementById('all-collections-grid');
+  if (!grid) return;
+
+  const curatedBundles = [
+    {
+      title: 'Romantic Couple AI Portraits',
+      slug: '/couple-prompts',
+      categoryMatch: 'Couple Prompts',
+      badge: 'Couple Prompts',
+      desc: 'Street style hoodies, sunset silhouettes, charcoal forehead kisses, and monsoon romance anime couple prompts with dual-face preservation.',
+      guideLink: '/blog/trending-couple-ai-image-prompts-chatgpt-gemini',
+      guideLabel: 'Couple Prompt Guide'
+    },
+    {
+      title: '2D Japanese Anime & Ghibli Aesthetics',
+      slug: '/anime',
+      categoryMatch: 'Anime',
+      badge: 'Anime',
+      desc: 'Hand-drawn cel-shading, rainy city nights, Makoto Shinkai twilight clouds, and sakura breeze scenes formatted in 9:16 vertical resolution.',
+      guideLink: '/blog/2d-anime-vs-watercolor-vs-charcoal-ai-art-styles',
+      guideLabel: '2D Anime Masterclass'
+    },
+    {
+      title: 'Boys Streetwear & Cinematic Studio Portraits',
+      slug: '/boys-prompts',
+      categoryMatch: 'Boys Prompts',
+      badge: 'Boys Prompts',
+      desc: 'Golden-shadow chiaroscuro rim lighting, university campus watercolors, oversized streetwear, and high-fashion editorial portraits.',
+      guideLink: '/blog/best-boys-ai-portrait-streetwear-prompts-chatgpt-gemini',
+      guideLabel: 'Boys Portrait Guide'
+    },
+    {
+      title: 'South Indian Bridal & Girls Portraits',
+      slug: '/girls-prompts',
+      categoryMatch: 'Girls Prompts',
+      badge: 'Girls Prompts',
+      desc: 'Kanjivaram silk sarees, antique 22k temple gold ornaments, jasmine gajra braids, and soft golden-hour bridal close-ups.',
+      guideLink: '/blog/south-indian-bridal-traditional-saree-ai-prompts',
+      guideLabel: 'Bridal Saree Prompts'
+    },
+    {
+      title: 'Diwali, Holi & Indian Festival Celebrations',
+      slug: '/festivals',
+      categoryMatch: 'Festivals',
+      badge: 'Festivals',
+      desc: 'Traditional kurtas, glowing brass diyas, colorful Holi gulal powder freeze-frames, and warm heritage courtyard lighting.',
+      guideLink: '/blog/indian-festival-ai-photo-prompts-diwali-holi-ganesh',
+      guideLabel: 'Festival Photo Ideas'
+    },
+    {
+      title: 'ChatGPT & Gemini Face Consistency Blueprints',
+      slug: '/chatgpt',
+      categoryMatch: '',
+      badge: 'GPT-4o & Imagen 3',
+      desc: 'Universal identity-locked blueprints engineered to preserve exact eye shape, jawline, and natural skin texture from uploaded selfies.',
+      guideLink: '/blog/keep-exact-same-face-chatgpt-gemini-ai-images',
+      guideLabel: 'Same Face Formula'
+    }
+  ];
+
+  grid.innerHTML = curatedBundles.map(b => {
+    const matching = b.categoryMatch
+      ? prompts.filter(p => (p.category || '').toLowerCase() === b.categoryMatch.toLowerCase())
+      : prompts;
+    const thumbs = matching.slice(0, 3).map(p => optimizeImageUrl(p.image, 300));
+    const countText = matching.length > 0 ? `${matching.length} Verified Prompts` : 'Curated Collection';
+    return `
+      <div class="bg-white rounded-3xl border border-slate-200/90 shadow-card hover:shadow-card-hover transition overflow-hidden flex flex-col justify-between">
+        <div>
+          <div class="grid grid-cols-3 gap-1 h-40 bg-slate-100 p-1">
+            ${thumbs.length > 0
+              ? thumbs.map((img, i) => `<img src="${img}" alt="${escapeHtml(b.title)} sample ${i + 1}" width="160" height="160" loading="lazy" decoding="async" class="w-full h-full object-cover rounded-xl" />`).join('')
+              : `<div class="col-span-3 flex items-center justify-center text-emerald-700 font-bold text-xs bg-emerald-50 rounded-xl">${escapeHtml(b.badge)}</div>`}
+          </div>
+          <div class="p-5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/60 text-[10px] font-extrabold uppercase tracking-wider">${escapeHtml(b.badge)}</span>
+              <span class="text-[11px] font-bold text-slate-400">${escapeHtml(countText)}</span>
+            </div>
+            <h3 class="font-extrabold text-base text-slate-900 leading-snug">
+              <a href="${b.slug}" class="hover:text-emerald-700 transition">${escapeHtml(b.title)}</a>
+            </h3>
+            <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(b.desc)}</p>
+          </div>
+        </div>
+        <div class="px-5 py-4 border-t border-slate-100 flex items-center justify-between gap-2 text-xs font-bold">
+          <a href="${b.slug}" class="text-emerald-700 hover:underline flex items-center gap-1">Open Collection <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i></a>
+          <a href="${b.guideLink}" class="text-slate-500 hover:text-slate-900 hover:underline">${escapeHtml(b.guideLabel)}</a>
+        </div>
+      </div>
+    `;
+  }).join('');
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
@@ -3579,17 +4139,32 @@ function renderPromptsGallery(promptsToRender: PromptItem[]) {
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
-function optimizeImageUrl(url: string): string {
-  if (!url) return '';
-  if (url.includes('cloudinary.com') && !url.includes('/f_auto,q_auto/')) {
-    return url.replace('/upload/', '/upload/f_auto,q_auto/');
+const FALLBACK_PROMPT_IMAGE = 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';
+
+function optimizeImageUrl(url: string, width?: number): string {
+  if (!url || typeof url !== 'string') return FALLBACK_PROMPT_IMAGE;
+  let cleanUrl = url.trim();
+  if (!cleanUrl || cleanUrl === '/' || cleanUrl === 'https://promptsone.com' || cleanUrl === 'https://promptsone.com/' || cleanUrl === 'http://promptsone.com' || cleanUrl === 'http://promptsone.com/') {
+    return FALLBACK_PROMPT_IMAGE;
   }
-  return url;
+  // Enforce https:// for any http:// URLs
+  if (cleanUrl.startsWith('http://')) {
+    cleanUrl = cleanUrl.replace('http://', 'https://');
+  }
+  if (cleanUrl === '/logo.png') return '/logo.webp';
+  if (cleanUrl === '/apple-touch-icon.png') return '/apple-touch-icon.webp';
+  if (cleanUrl.includes('cloudinary.com')) {
+    const transform = width ? `f_webp,q_auto,w_${width}` : 'f_webp,q_auto';
+    if (cleanUrl.includes('/upload/')) {
+      return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, `/upload/${transform}/$1`);
+    }
+  }
+  return cleanUrl;
 }
 
 function createPromptCardHTML(p: PromptItem): string {
   const isBookmarked = bookmarks && bookmarks.includes(p.id);
-  const imgUrl = optimizeImageUrl(p.image);
+  const imgUrl = optimizeImageUrl(p.image, 600);
   // Canonical creator display: Map platform/internal creators ('localride', 'krishna', 'promtsone', etc.) to 'PromptsOne'
   let creatorDisplay = 'PromptsOne';
   if (p.creator) {
@@ -3604,10 +4179,12 @@ function createPromptCardHTML(p: PromptItem): string {
   const imageCount = (p.images && Array.isArray(p.images) && p.images.length > 0) ? p.images.length : (p.image ? 1 : 0);
 
   return `
-    <div class="bg-white rounded-2xl border border-[#dde8df] shadow-card hover:shadow-card-hover hover:-translate-y-1 transition duration-300 overflow-hidden group flex flex-col justify-between cursor-pointer" onclick="openPromptDetail('${p.id}')">
+    <div role="button" tabindex="0" aria-label="View prompt details for ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' ')openPromptDetail('${p.id}')" class="bg-white rounded-2xl border border-[#dde8df] shadow-card hover:shadow-card-hover hover:-translate-y-1 transition duration-300 overflow-hidden group flex flex-col justify-between cursor-pointer" onclick="openPromptDetail('${p.id}')">
       <div>
+        <a href="/prompt/${p.slug || p.id}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); event.stopPropagation(); openPromptDetail('${p.id}');}" class="block">
         <div class="relative w-full aspect-[4/3] sm:h-64 overflow-hidden bg-[#eef3f0] border-b border-[#dde8df] group/img">
           <img src="${imgUrl}" alt="${p.title} – Free ${p.tool || 'AI'} Prompt Reference Image" 
+               width="600" height="450" decoding="async"
                class="w-full h-full object-cover object-center block group-hover/img:scale-105 transition-transform duration-500" 
                loading="lazy" 
                onerror="if(this.src!=='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80') this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';" />
@@ -3628,6 +4205,7 @@ function createPromptCardHTML(p: PromptItem): string {
             </div>
           ` : ''}
         </div>
+        </a>
         <div class="p-3.5 space-y-2.5">
           <h3 class="font-bold text-xs text-[#1a2e1e] line-clamp-1 group-hover:text-[#2d8a45] transition tracking-tight">
             <a href="/prompt/${p.slug || p.id}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); openPromptDetail('${p.id}');}" class="hover:underline">
@@ -3647,8 +4225,8 @@ function createPromptCardHTML(p: PromptItem): string {
           </div>
         </div>
       </div>
-      <div class="px-3.5 pb-3.5 pt-2 flex items-center justify-between border-t border-[#dde8df] text-xs">
-        <span class="text-[#5a7260] font-medium text-[11px] truncate max-w-[130px]">By ${creatorDisplay}</span>
+      <div class="px-3.5 pb-3.5 pt-2 flex items-center justify-between border-t border-[#dde8df] text-xs gap-2">
+        <a href="/prompt/${p.slug || p.id}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); event.stopPropagation(); openPromptDetail('${p.id}');}" class="text-[#5a7260] hover:text-[#2d8a45] font-medium text-[11px] truncate max-w-[130px] hover:underline">By ${creatorDisplay}</a>
         <button onclick="copyPromptText('${p.id}', event)" class="btn by px-3 py-1 rounded-lg text-[11px] flex items-center gap-1.5 transition shadow-sm active:scale-95" title="Copy Prompt">
           <i data-lucide="copy" class="w-3 h-3"></i> Copy
         </button>
@@ -3675,7 +4253,7 @@ async function renderPopularSearches() {
       const searches = snap.docs.map(d => d.data().query as string).filter(Boolean);
       if (searches.length > 0) {
         container.innerHTML = searches.map((s, idx) => `
-          <div onclick="quickSearch('${s.replace(/'/g, "\\'")}')"
+          <div role="button" tabindex="0" aria-label="Search ${s}" onkeydown="if(event.key==='Enter'||event.key===' ')quickSearch('${s.replace(/'/g, "\\'")}')" onclick="quickSearch('${s.replace(/'/g, "\\'")}')"
                class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
             <div class="flex items-center gap-3">
               <span class="w-5 h-5 rounded-full bg-slate-100 text-slate-500 text-xs font-bold flex items-center justify-center">${idx + 1}</span>
@@ -3712,11 +4290,11 @@ async function renderCollections() {
       container.innerHTML = snap.docs.map(d => {
         const c = d.data() as any;
         const imgHtml = c.imageUrl
-          ? `<img src="${c.imageUrl}" class="w-10 h-10 rounded-lg object-cover shrink-0" loading="lazy" />`
+          ? `<img src="${c.imageUrl}" alt="${c.name || 'Collection'}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0" />`
           : `<div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center shrink-0"><i data-lucide="layers" class="w-5 h-5 text-blue-400"></i></div>`;
         const count = c.promptCount ? `${c.promptCount} Prompts` : '';
         return `
-          <div onclick="quickSearch('${(c.name || '').replace(/'/g, "\\'")}')"
+          <div role="button" tabindex="0" aria-label="Search collection ${c.name}" onkeydown="if(event.key==='Enter'||event.key===' ')quickSearch('${(c.name || '').replace(/'/g, "\\'")}')" onclick="quickSearch('${(c.name || '').replace(/'/g, "\\'")}')"
                class="flex items-center gap-3 p-2 rounded-xl border border-slate-100 hover:border-blue-200 hover:bg-blue-50/30 cursor-pointer transition">
             ${imgHtml}
             <div>
@@ -3921,7 +4499,7 @@ function updateDetailCarouselDisplay() {
     if (thumbsContainer) {
       thumbsContainer.innerHTML = currentDetailImages.map((img, idx) => `
         <button type="button" onclick="setDetailImageIndex(${idx})" class="w-12 h-12 rounded-xl overflow-hidden border-2 transition shrink-0 ${idx === currentDetailImageIndex ? 'border-[#2d8a45] shadow-md scale-105' : 'border-slate-200 opacity-60 hover:opacity-100'}">
-          <img src="${optimizeImageUrl(img)}" alt="Thumb ${idx + 1}" class="w-full h-full object-cover" />
+          <img src="${optimizeImageUrl(img, 100)}" alt="Thumb variation ${idx + 1}" width="48" height="48" loading="lazy" decoding="async" class="w-full h-full object-cover" />
         </button>
       `).join('');
     }
@@ -3960,20 +4538,90 @@ function openCurrentFullscreenImage() {
   }
 }
 
+function buildPromptGuideHTML(p: PromptItem, catSlug: string): string {
+  const catName = p.category || 'AI Prompts';
+  const toolName = p.tool || 'ChatGPT / Gemini';
+  const toolSlug = toolName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const promptStr = (p.prompt || '').trim();
+  const wordCount = promptStr ? promptStr.split(/\s+/).length : 0;
+  const charCount = promptStr.length;
+  const lower = promptStr.toLowerCase();
+
+  const cues: string[] = [];
+  if (lower.includes('9:16') || lower.includes('vertical')) cues.push('Vertical 9:16 framing suited for mobile wallpapers, Instagram Reels, and YouTube Shorts');
+  else if (lower.includes('4:5')) cues.push('4:5 portrait framing ideal for Instagram feed posts');
+  else if (lower.includes('16:9')) cues.push('16:9 widescreen composition suited for desktop backdrops and banners');
+
+  if (lower.includes('anime') || lower.includes('2d') || lower.includes('ghibli') || lower.includes('shinkai')) {
+    cues.push('2D stylized illustration keywords with cel-shading and hand-painted aesthetics');
+  } else if (lower.includes('watercolor') || lower.includes('sketch') || lower.includes('charcoal') || lower.includes('graphite')) {
+    cues.push('Traditional fine-art medium textures specifying paper tooth and brushwork');
+  } else if (lower.includes('cinematic') || lower.includes('85mm') || lower.includes('35mm') || lower.includes('dslr') || lower.includes('photorealistic')) {
+    cues.push('Photographic lens and depth-of-field cues for realistic skin texture and bokeh');
+  }
+
+  if (lower.includes('golden') || lower.includes('sunset') || lower.includes('rim light') || lower.includes('neon') || lower.includes('moonlight')) {
+    cues.push('Atmospheric directional lighting cues to create contrast, depth, and mood');
+  }
+
+  const tagsList = [...(p.tags || []), ...(p.seasonalTags || [])].filter(Boolean).slice(0, 6);
+  const negText = (p.negative || '').trim();
+
+  return `
+    <div class="space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
+      <p>
+        <strong>${escapeHtml(p.title)}</strong> is a ${wordCount}-word (${charCount}-character) engineered <strong>${escapeHtml(catName)}</strong> prompt crafted for <strong>${escapeHtml(toolName)}</strong>. It combines subject styling, composition cues, and environment details so creators can reproduce consistent visual aesthetics without trial-and-error.
+      </p>
+
+      ${cues.length > 0 ? `
+      <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+        <h4 class="font-bold text-slate-900 text-xs sm:text-sm">Prompt Architecture &amp; Style Highlights:</h4>
+        <ul class="list-disc list-inside space-y-1 text-xs text-slate-600">
+          ${cues.map(c => `<li>${escapeHtml(c)}</li>`).join('')}
+          ${negText ? `<li>Includes negative prompt exclusions to prevent distorted anatomy, extra fingers, and artifacts.</li>` : ''}
+        </ul>
+      </div>` : ''}
+
+      <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
+        <h4 class="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
+          <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i> How to Recreate With Your Own Face / Photo:
+        </h4>
+        <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-700 font-medium">
+          <li>Click <strong>Copy Full Prompt + Negative</strong> or <strong>Try in ChatGPT / Gemini</strong> above to copy the prompt with facial identity preservation rules.</li>
+          <li>Upload a clear, well-lit, front-facing photo of yourself (or couple reference photos) inside <strong>ChatGPT (GPT-4o)</strong> or <strong>Google Gemini</strong>.</li>
+          <li>Paste the prompt — the appended identity clause preserves your natural bone structure, eyes, and features while applying the <strong>${escapeHtml(p.title)}</strong> style.</li>
+          <li>Review the result and tweak outfit colors or aspect ratio if desired before downloading.</li>
+        </ol>
+      </div>
+
+      ${tagsList.length > 0 ? `<p class="text-xs text-slate-500"><strong>Key Themes:</strong> ${tagsList.map(t => escapeHtml(t)).join(', ')}</p>` : ''}
+
+      <p class="text-xs text-slate-500">
+        Explore more in <a href="/${catSlug}" class="text-emerald-700 font-bold hover:underline">${escapeHtml(catName)}</a>, browse <a href="/${toolSlug}" class="text-emerald-700 font-bold hover:underline">${escapeHtml(toolName)} Prompts</a>, read our <a href="/blog/keep-exact-same-face-chatgpt-gemini-ai-images" class="text-emerald-700 font-bold hover:underline">Face Consistency Guide</a>, or view all <a href="/categories" class="text-emerald-700 font-bold hover:underline">Categories</a>.
+      </p>
+    </div>
+  `;
+}
+
 async function openPromptDetail(idOrSlug: string, updateHash = true) {
+  const cleanLookup = (idOrSlug || '').replace(/\/+$/, '').trim();
+  // Immediately reveal details view if we're navigating to a prompt URL so homepage never flashes during Firestore lookup
+  if (cleanLookup && activeView !== 'details') {
+    navigateTo('details', false);
+  }
   // Look up in cache first (fast path)
-  let p = findPromptById(idOrSlug);
+  let p = findPromptById(cleanLookup);
 
   // If not in cache, fetch directly from Firestore (supports both doc ID and slug)
-  if (!p) {
+  if (!p && cleanLookup) {
     try {
-      const docSnap = await getDoc(doc(db, 'prompts', idOrSlug));
+      const docSnap = await getDoc(doc(db, 'prompts', cleanLookup));
       if (docSnap.exists()) {
         p = { id: docSnap.id, ...docSnap.data() } as PromptItem;
       } else {
         const slugQuery = query(
           collection(db, 'prompts'),
-          where('slug', '==', idOrSlug.toLowerCase().trim()),
+          where('slug', '==', cleanLookup.toLowerCase()),
           limit(1)
         );
         const slugSnap = await getDocs(slugQuery);
@@ -3988,7 +4636,8 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
   }
 
   if (!p) {
-    showToast('Prompt not found');
+    showToast('Prompt not found', 'info');
+    navigateTo('404', false);
     return;
   }
 
@@ -4007,38 +4656,25 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
 
   navigateTo('details', updateHash);
 
-  // Dynamic SEO metadata for current prompt (Clean Canonical URL)
-  const pageTitle = `${p.title} – Free AI Prompt | PromptsOne`;
-  document.title = pageTitle;
-  const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-  if (canonicalEl) canonicalEl.href = promptUrl;
-  const ogTitle = document.querySelector("meta[property='og:title']");
-  if (ogTitle) ogTitle.setAttribute('content', pageTitle);
-  const ogUrl = document.querySelector("meta[property='og:url']");
-  if (ogUrl) ogUrl.setAttribute('content', promptUrl);
-
+  // Dynamic SEO metadata for current prompt (Clean Canonical URL & Unique Title)
   const toolName = p.tool || 'AI';
+  const variantMatch = String(promptSlug).match(/-(\d+)$/);
+  const pageTitle = variantMatch
+    ? `${p.title} (${toolName} Edition #${variantMatch[1]}) – Free AI Prompt | PromptsOne`
+    : `${p.title} – Free AI Prompt | PromptsOne`;
   const cleanSnippet = (p.prompt || '').replace(/\s+/g, ' ').replace(/"/g, "'").trim();
   let metaDescription = `Free ${toolName} prompt for ${p.title}. ${cleanSnippet}`;
   if (metaDescription.length > 155) {
     metaDescription = metaDescription.slice(0, 152) + '...';
   }
 
-  const ogDesc = document.querySelector("meta[property='og:description']");
-  if (ogDesc) ogDesc.setAttribute('content', metaDescription);
-  const metaDesc = document.querySelector("meta[name='description']");
-  if (metaDesc) metaDesc.setAttribute('content', metaDescription);
-  const ogImg = document.querySelector("meta[property='og:image']");
-  if (ogImg && p.image) ogImg.setAttribute('content', p.image);
-
-  let twCard = document.querySelector("meta[name='twitter:card']");
-  if (twCard) twCard.setAttribute('content', 'summary_large_image');
-  let twTitle = document.querySelector("meta[name='twitter:title']");
-  if (twTitle) twTitle.setAttribute('content', pageTitle);
-  let twDesc = document.querySelector("meta[name='twitter:description']");
-  if (twDesc) twDesc.setAttribute('content', metaDescription);
-  let twImg = document.querySelector("meta[name='twitter:image']");
-  if (twImg && p.image) twImg.setAttribute('content', p.image);
+  updatePageSEO({
+    title: pageTitle,
+    description: metaDescription,
+    canonicalUrl: promptUrl,
+    image: p.image,
+    ogType: 'article'
+  });
 
   const catSlug = (p.category || 'search').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const catCanonicalUrl = catSlug ? `https://promptsone.com/${catSlug}` : 'https://promptsone.com/search';
@@ -4124,9 +4760,20 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
   set('detail-creator-name', promptCreator);
   set('detail-creator-avatar', (promptCreator || 'P').charAt(0).toUpperCase());
 
+  const promptDate = p.createdAt?.seconds 
+    ? new Date(p.createdAt.seconds * 1000).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+    : 'Recently';
+  set('detail-date', promptDate);
+
   setHTML('detail-views', `<i data-lucide="eye" class="w-3.5 h-3.5 text-blue-500"></i> ${formatNumber(p.views)}`);
   setHTML('detail-likes', `<i data-lucide="heart" class="w-3.5 h-3.5 text-rose-500"></i> ${formatNumber(p.likes)}`);
   setHTML('detail-downloads', `<i data-lucide="download" class="w-3.5 h-3.5 text-emerald-500"></i> ${formatNumber(p.downloads || 0)}`);
+  
+  const statsBar = document.getElementById('detail-stats-bar');
+  if (statsBar) statsBar.classList.remove('hidden');
+
+  set('mobile-sticky-title', p.title);
+  set('mobile-sticky-tool', p.tool);
   
   const promptTool = (p.tool || '').toLowerCase();
   const otherToolBtn = document.getElementById('detail-generate-btn');
@@ -4150,12 +4797,20 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
       '#PromptsOne'
     ].filter(Boolean).slice(0, 6);
     tagsContainer.innerHTML = allTags.map(t => `
-      <span onclick="quickSearch('${t.replace('#', '')}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-600 font-bold text-[11px] cursor-pointer transition">${t}</span>
+      <span role="button" tabindex="0" aria-label="Search tag ${t}" onkeydown="if(event.key==='Enter'||event.key===' ')quickSearch('${t.replace('#', '')}')" onclick="quickSearch('${t.replace('#', '')}')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-600 text-slate-600 font-bold text-[11px] cursor-pointer transition">${t}</span>
     `).join('');
   }
 
-  set('detail-full-prompt', p.prompt);
-  set('detail-char-count', `${p.prompt.length} chars`);
+  const promptText = p.prompt || '';
+  set('detail-full-prompt', promptText);
+  set('detail-char-count', `${promptText.length} chars`);
+
+  // Rich Crawlable Guide Content (prompt-specific breakdown eliminates thin content)
+  const guideContentEl = document.getElementById('detail-guide-content');
+  if (guideContentEl) {
+    guideContentEl.innerHTML = buildPromptGuideHTML(p, catSlug);
+    if (typeof (window as any).lucide !== 'undefined') (window as any).lucide.createIcons();
+  }
 
   // Reset single prompt clamp state to collapsed (2 lines) and "See more" on load
   const detailFullPromptEl = document.getElementById('detail-full-prompt');
@@ -4173,8 +4828,8 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
   if (outputSamplesEl) {
     if (currentDetailImages.length > 0) {
       outputSamplesEl.innerHTML = currentDetailImages.map((img, idx) => `
-        <div onclick="setDetailImageIndex(${idx})" class="group relative rounded-2xl overflow-hidden bg-[#f4f7f5] shadow-sm h-64 sm:h-72 cursor-pointer border-2 transition ${idx === currentDetailImageIndex ? 'border-[#2d8a45] shadow-md scale-[1.01]' : 'border-[#dde8df] hover:border-[#2d8a45]/50'}">
-          <img src="${optimizeImageUrl(img)}" alt="${p.title} variation ${idx + 1}" class="w-full h-full object-cover object-center group-hover:scale-105 transition duration-500" loading="lazy" />
+        <div role="button" tabindex="0" aria-label="Select variation ${idx + 1}" onkeydown="if(event.key==='Enter'||event.key===' ')setDetailImageIndex(${idx})" onclick="setDetailImageIndex(${idx})" class="group relative rounded-2xl overflow-hidden bg-[#f4f7f5] shadow-sm h-64 sm:h-72 cursor-pointer border-2 transition ${idx === currentDetailImageIndex ? 'border-[#2d8a45] shadow-md scale-[1.01]' : 'border-[#dde8df] hover:border-[#2d8a45]/50'}">
+          <img src="${optimizeImageUrl(img, 600)}" alt="${p.title} variation ${idx + 1}" width="600" height="450" decoding="async" class="w-full h-full object-cover object-center group-hover:scale-105 transition duration-500" loading="lazy" />
           <span class="absolute bottom-2 left-2 z-20 px-2.5 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-bold backdrop-blur-md border border-white/10 flex items-center gap-1">
             <i data-lucide="image" class="w-3 h-3 text-[#f5c518]"></i> Variation ${idx + 1}
           </span>
@@ -4191,11 +4846,79 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
     }
   }
 
-  setHTML('detail-tips-list', `
-    <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Best optimized for <strong>${p.tool}</strong> engine. High prompt adherence rate.</li>
-    <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Use aspect ratio parameter <strong>--ar 16:9</strong> for horizontal poster, or <strong>--ar 4:5</strong> for mobile feeds.</li>
-    <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Add descriptive lighting keywords like <em>'cinematic volumetric morning sunlight'</em> or <em>'hyper-detailed raytracing'</em> for maximal depth.</li>
-  `);
+  // Configure Tool-Specific Recommended Settings & Tips
+  const currentToolLower = (p.tool || '').toLowerCase();
+  if (currentToolLower.includes('midjourney')) {
+    set('detail-setting-label-ar', 'Aspect Ratio');
+    set('detail-setting-ar', '16:9 (--ar 16:9)');
+    set('detail-setting-label-cfg', 'CFG Scale / Guidance');
+    set('detail-setting-cfg', '7.5');
+    set('detail-setting-label-stylize', 'Stylize Value');
+    set('detail-setting-stylize', '250 (--s 250)');
+    set('detail-setting-label-model', 'Model Version');
+    set('detail-setting-model', 'v6.1 / Latest');
+    setHTML('detail-tips-list', `
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Best optimized for <strong>Midjourney</strong> engine. High prompt adherence rate.</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Use aspect ratio parameter <strong>--ar 16:9</strong> for horizontal poster, or <strong>--ar 4:5</strong> for mobile feeds.</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Add descriptive lighting keywords like <em>'cinematic volumetric morning sunlight'</em> or <em>'hyper-detailed raytracing'</em> for maximal depth.</li>
+    `);
+  } else if (currentToolLower.includes('chatgpt') || currentToolLower.includes('dall')) {
+    set('detail-setting-label-ar', 'Aspect Ratio');
+    set('detail-setting-ar', 'Widescreen (16:9) or Square (1:1)');
+    set('detail-setting-label-cfg', 'Image Style');
+    set('detail-setting-cfg', 'Vivid / Natural');
+    set('detail-setting-label-stylize', 'Output Quality');
+    set('detail-setting-stylize', 'HD Resolution');
+    set('detail-setting-label-model', 'AI Model');
+    set('detail-setting-model', 'GPT-4o / DALL-E 3');
+    setHTML('detail-tips-list', `
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Best optimized for <strong>ChatGPT</strong> (DALL-E 3) with natural conversational prompt expansion.</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Specify orientation naturally in your prompt, e.g. <em>'in widescreen 16:9 format'</em> or <em>'portrait aspect ratio'</em>.</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Upload your reference photo along with the prompt so ChatGPT can match the subject and preserve facial features.</li>
+    `);
+  } else if (currentToolLower.includes('gemini')) {
+    set('detail-setting-label-ar', 'Aspect Ratio');
+    set('detail-setting-ar', '16:9 / 1:1 / 9:16');
+    set('detail-setting-label-cfg', 'Image Guidance');
+    set('detail-setting-cfg', 'High Fidelity');
+    set('detail-setting-label-stylize', 'Identity Match');
+    set('detail-setting-stylize', 'Face & Features Transfer');
+    set('detail-setting-label-model', 'AI Model');
+    set('detail-setting-model', 'Imagen 3 / Gemini 2.0');
+    setHTML('detail-tips-list', `
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Best optimized for <strong>Google Gemini &amp; Imagen 3</strong> multimodal reasoning.</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Upload your photo and request <em>'Keep the exact facial features and identity of the person from the uploaded reference image'</em>.</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Request detailed lighting, mood and atmosphere naturally using descriptive English phrases.</li>
+    `);
+  } else if (currentToolLower.includes('flux')) {
+    set('detail-setting-label-ar', 'Aspect Ratio');
+    set('detail-setting-ar', '16:9 or 1:1');
+    set('detail-setting-label-cfg', 'Guidance Scale');
+    set('detail-setting-cfg', '3.5');
+    set('detail-setting-label-stylize', 'Inference Steps');
+    set('detail-setting-stylize', '28 - 50');
+    set('detail-setting-label-model', 'AI Model');
+    set('detail-setting-model', 'Flux.1 Schnell / Dev');
+    setHTML('detail-tips-list', `
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Best optimized for <strong>Flux</strong> next-generation open diffusion models.</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Excellent typography and hand anatomy rendering — describe specific scene text in quotation marks.</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Works best with direct descriptive language without requiring negative prompt spam.</li>
+    `);
+  } else {
+    set('detail-setting-label-ar', 'Aspect Ratio');
+    set('detail-setting-ar', 'Standard / Flexible');
+    set('detail-setting-label-cfg', 'Prompt Adherence');
+    set('detail-setting-cfg', 'High Detail');
+    set('detail-setting-label-stylize', 'Output Format');
+    set('detail-setting-stylize', 'Optimized Generation');
+    set('detail-setting-label-model', 'AI Model');
+    set('detail-setting-model', p.tool || 'Latest');
+    setHTML('detail-tips-list', `
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Best optimized for <strong>${p.tool || 'AI'}</strong> engine. High prompt adherence rate.</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Ensure clear lighting and subject descriptions for best generative fidelity.</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Upload your reference image when using models that support image-to-image face preservation.</li>
+    `);
+  }
 
   set('mobile-sticky-title', p.title);
   set('mobile-sticky-tool', p.tool);
@@ -4297,7 +5020,7 @@ Title: ${p.title}
 AI Tool: ${p.tool}
 Category: ${p.category}
 Creator: ${p.creator}
-URL: ${window.location.origin}/prompt/${p.id}
+URL: ${window.location.origin}/prompt/${p.slug || p.id}
 
 PROMPT TEXT:
 ${p.prompt}
@@ -4410,7 +5133,11 @@ function switchAuthTab(tab: 'login' | 'signup') {
 function openAuthModal(type: 'login' | 'signup' = 'login') {
   clearAuthError();
   const modal = document.getElementById('auth-modal');
-  if (modal) modal.classList.remove('hidden');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.removeAttribute('aria-hidden');
+    modal.removeAttribute('hidden');
+  }
   switchAuthTab(type);
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
@@ -4582,7 +5309,11 @@ async function handleUserLogout() {
 
 function closeModal(modalId: string) {
   const modal = document.getElementById(modalId);
-  if (modal) modal.classList.add('hidden');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.setAttribute('aria-hidden', 'true');
+    modal.setAttribute('hidden', '');
+  }
 }
 
 // =============================================================================
@@ -4657,7 +5388,16 @@ function scrollToSection(sectionId: string) {
 
 function toggleMobileMenu() {
   const menu = document.getElementById('mobile-menu');
-  if (menu) menu.classList.toggle('hidden');
+  if (menu) {
+    const isHidden = menu.classList.toggle('hidden');
+    if (isHidden) {
+      menu.setAttribute('aria-hidden', 'true');
+      menu.setAttribute('hidden', '');
+    } else {
+      menu.removeAttribute('aria-hidden');
+      menu.removeAttribute('hidden');
+    }
+  }
 }
 
 function openAiAssistantModal() {
@@ -4712,9 +5452,9 @@ function handleLiveSearchInput(query: string) {
     resultsEl.innerHTML = `<div class="px-4 py-3 text-xs text-slate-400 font-medium">No matching prompts found</div>`;
   } else {
     resultsEl.innerHTML = matches.map(p => `
-      <div onclick="openPromptDetail('${p.id}'); document.getElementById('search-autocomplete').classList.add('hidden');" class="px-4 py-2.5 hover:bg-slate-50 cursor-pointer flex items-center justify-between border-b border-slate-100 last:border-0 transition">
+      <div role="button" tabindex="0" aria-label="Open prompt ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' '){openPromptDetail('${p.id}');document.getElementById('search-autocomplete')?.classList.add('hidden');}" onclick="openPromptDetail('${p.id}'); document.getElementById('search-autocomplete')?.classList.add('hidden');" class="px-4 py-2.5 hover:bg-slate-50 cursor-pointer flex items-center justify-between border-b border-slate-100 last:border-0 transition">
         <div class="flex items-center gap-3">
-          <img src="${p.image}" class="w-8 h-8 rounded-lg object-cover" loading="lazy" />
+          <img src="${optimizeImageUrl(p.image, 100)}" alt="${p.title} thumbnail" width="32" height="32" loading="lazy" decoding="async" class="w-8 h-8 rounded-lg object-cover" />
           <div>
             <p class="text-xs font-bold text-slate-800 line-clamp-1">${p.title}</p>
             <p class="text-[10px] text-slate-400 font-medium">${p.tool} • ${p.category}</p>
@@ -4771,6 +5511,7 @@ function openPromptModal(id: string) {
 function copyModalPrompt() {
   if (currentSelectedPrompt) {
     navigator.clipboard.writeText(currentSelectedPrompt.prompt);
+    currentSelectedPrompt.copyCount = (currentSelectedPrompt.copyCount || 0) + 1;
     updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), { copyCount: increment(1) }).catch(() => {});
     incrementCopiedTodayCounter();
     showToast('Prompt copied to clipboard!');
@@ -4887,7 +5628,7 @@ function renderAdminAnalytics() {
     topViewsEl.innerHTML = topByViews.map((p, i) => `
       <div class="px-4 py-2.5 flex items-center gap-3">
         <span class="w-5 h-5 rounded-full bg-slate-100 text-slate-500 font-extrabold text-[10px] flex items-center justify-center shrink-0">${i + 1}</span>
-        <img src="${p.image}" alt="" class="w-8 h-8 rounded-lg object-cover shrink-0" loading="lazy" width="32" height="32" />
+        <img src="${p.image}" alt="${p.title} thumbnail" class="w-8 h-8 rounded-lg object-cover shrink-0" loading="lazy" decoding="async" width="32" height="32" />
         <div class="flex-1 min-w-0">
           <div class="font-bold text-slate-800 truncate">${p.title}</div>
           <div class="text-[10px] text-slate-400">${p.tool} \u00b7 ${p.category}</div>
@@ -4955,7 +5696,7 @@ function renderAdminAnalytics() {
         const statusColor = p.status === 'approved' ? 'text-emerald-600 bg-emerald-50' : p.status === 'rejected' ? 'text-rose-600 bg-rose-50' : 'text-amber-600 bg-amber-50';
         return `
           <div class="px-4 py-2.5 flex items-center gap-3">
-            <img src="${p.image}" alt="" class="w-8 h-8 rounded-lg object-cover shrink-0" loading="lazy" width="32" height="32" />
+            <img src="${p.image}" alt="${p.title} thumbnail" class="w-8 h-8 rounded-lg object-cover shrink-0" loading="lazy" decoding="async" width="32" height="32" />
             <div class="flex-1 min-w-0">
               <div class="font-bold text-slate-800 truncate">${p.title}</div>
               <div class="text-[10px] text-slate-400">${p.tool} \u00b7 ${p.category} \u00b7 ${date}</div>
@@ -5058,29 +5799,31 @@ function copyAiAssistPrompt() {
 async function renderRelatedPromptsAsync(currentPrompt: PromptItem) {
   const container = document.getElementById('detail-related-prompts-grid');
   if (!container) return;
-  renderLoadingSkeleton(container, 6);
+  if (!container.querySelector('a[href^="/prompt/"]')) {
+    renderLoadingSkeleton(container, 6);
+  }
 
   try {
-    // Fetch same-category approved prompts
+    // 1. Fetch same-category approved prompts
     const catQ = query(
       collection(db, 'prompts'),
       where('status', '==', 'approved'),
       where('category', '==', currentPrompt.category),
-      limit(16)
+      limit(24)
     );
     const catSnap = await getDocs(catQ);
     let candidates = catSnap.docs
       .map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem))
       .filter(p => p.id !== currentPrompt.id);
 
-    // Also fetch same-tool prompts if we need more candidates
-    if (candidates.length < 6) {
+    // 2. Also fetch same-tool prompts if we need more candidates
+    if (candidates.length < 12) {
       try {
         const toolQ = query(
           collection(db, 'prompts'),
           where('status', '==', 'approved'),
           where('tool', '==', currentPrompt.tool),
-          limit(12)
+          limit(24)
         );
         const toolSnap = await getDocs(toolQ);
         const toolCandidates = toolSnap.docs
@@ -5090,10 +5833,26 @@ async function renderRelatedPromptsAsync(currentPrompt: PromptItem) {
       } catch { /* use what we have */ }
     }
 
-    // Extend with local cache if still thin
+    // 3. If still thin, backfill with general approved prompts from Firestore
+    if (candidates.length < 12) {
+      try {
+        const backfillQ = query(
+          collection(db, 'prompts'),
+          where('status', '==', 'approved'),
+          limit(36)
+        );
+        const backfillSnap = await getDocs(backfillQ);
+        const backfillCandidates = backfillSnap.docs
+          .map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem))
+          .filter(p => p.id !== currentPrompt.id && !candidates.some(c => c.id === p.id));
+        candidates = [...candidates, ...backfillCandidates];
+      } catch { /* use what we have */ }
+    }
+
+    // Extend with local cache if available
     const seenIds = new Set([currentPrompt.id, ...candidates.map(c => c.id)]);
     const cacheExtras = prompts.filter(p => !seenIds.has(p.id) && p.status === 'approved');
-    candidates = dedupePrompts([...candidates, ...cacheExtras]).slice(0, 30);
+    candidates = dedupePrompts([...candidates, ...cacheExtras]);
 
     // Score by multi-factor relevance
     const seasonalKeywords = getSeasonalKeywords(currentEventTheme);
@@ -5114,13 +5873,14 @@ async function renderRelatedPromptsAsync(currentPrompt: PromptItem) {
       const seasonalMatchCount = seasonalKeywords.filter(k => textToSearch.includes(k)).length;
       if (seasonalMatchCount > 0) score += 60 + (seasonalMatchCount - 1) * 20;
 
-      // Popularity boost (normalized, so viral prompts are slightly preferred)
+      // Popularity boost (normalized)
       score += Math.min(50, computeBaseScore(p) / 200);
 
       return { ...p, _score: score };
     }).sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
 
-    const topRelated = scored.slice(0, 12);
+    // Clean 4 or 8 cards to neatly fill 4-column responsive grid
+    const topRelated = scored.slice(0, scored.length >= 8 ? 8 : (scored.length >= 4 ? 4 : scored.length));
     if (topRelated.length === 0) {
       renderEmptyState(container, 'No related prompts found', 'Explore other categories for inspiration');
       return;
@@ -5141,15 +5901,26 @@ function renderRelatedPromptsFromCache(currentPrompt: PromptItem) {
   const candidates = dedupePrompts([...prompts])
     .filter(p => p.id !== currentPrompt.id && p.status === 'approved');
 
+  if (candidates.length < 12) {
+    renderRelatedPromptsAsync(currentPrompt);
+    return;
+  }
+
+  const seasonalKeywords = getSeasonalKeywords(currentEventTheme);
+  const currentTags = [...(currentPrompt.tags || []), ...(currentPrompt.seasonalTags || [])];
+
   const scored = candidates.map(p => {
     let score = 0;
     if (p.category === currentPrompt.category) score += 100;
     if (p.tool === currentPrompt.tool) score += 80;
+    const pTags = [...(p.tags || []), ...(p.seasonalTags || [])];
+    const sharedTagCount = currentTags.filter(t => pTags.includes(t)).length;
+    score += sharedTagCount * 40;
     score += computeRankScore(p, '') * 0.01;
     return { ...p, _score: score };
   }).sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
 
-  const topRelated = scored.slice(0, 12);
+  const topRelated = scored.slice(0, scored.length >= 8 ? 8 : (scored.length >= 4 ? 4 : scored.length));
   if (topRelated.length === 0) {
     renderEmptyState(container, 'No related prompts found');
     return;
@@ -5162,48 +5933,51 @@ function renderRelatedPromptsFromCache(currentPrompt: PromptItem) {
 // RECOMMENDATION SECTIONS — CANONICAL RANKING
 // =============================================================================
 
-function renderRecommendationSections(currentPrompt: PromptItem) {
-  const allAvailable = dedupePrompts([...prompts])
+async function renderRecommendationSections(currentPrompt: PromptItem) {
+  let allAvailable = dedupePrompts([...prompts])
     .filter(p => p.id !== currentPrompt.id && (p.status === 'approved' || currentUserRole === 'admin'));
 
-  const fillSection = (id: string, items: PromptItem[], emptyMsg: string) => {
+  if (allAvailable.length < 12) {
+    try {
+      const qSnap = await getDocs(query(collection(db, 'prompts'), where('status', '==', 'approved'), limit(48)));
+      const fetched = qSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem))
+        .filter(p => p.id !== currentPrompt.id);
+      allAvailable = dedupePrompts([...allAvailable, ...fetched]);
+    } catch { /* use in-memory */ }
+  }
+
+  const fillSection = (id: string, items: PromptItem[]) => {
     const el = document.getElementById(id);
     if (!el) return;
-    if (items.length === 0) {
-      renderEmptyState(el, emptyMsg);
-    } else {
-      el.innerHTML = items.map(p => createPromptCardHTML(p)).join('');
+    const pool = items.length >= 4 ? items : allAvailable;
+    const count = pool.length >= 8 ? 8 : (pool.length >= 4 ? 4 : pool.length);
+    const toRender = pool.slice(0, count);
+    if (toRender.length > 0) {
+      el.innerHTML = toRender.map(p => createPromptCardHTML(p)).join('');
     }
   };
 
-  // Trending Today — trending flag + full rank score (Full Width 6 cards)
+  // Trending Today — 4 or 8 cards for clean grid
   const trending = allAvailable
     .filter(p => p.trending)
     .map(p => ({ ...p, _score: computeRankScore(p, '') }))
-    .sort((a, b) => (b._score ?? 0) - (a._score ?? 0))
-    .slice(0, 6);
-  const trendingItems = trending.length > 0 ? trending :
-    allAvailable.map(p => ({ ...p, _score: computeRankScore(p, '') }))
-      .sort((a, b) => (b._score ?? 0) - (a._score ?? 0)).slice(0, 6);
-  fillSection('rec-trending-today', trendingItems, 'No trending prompts yet');
+    .sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
+  fillSection('rec-trending-today', trending);
 
-  // People Also Viewed — highest views (Full Width 6 cards)
-  const byViews = [...allAvailable].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 6);
-  fillSection('rec-people-viewed', byViews, 'No view data yet');
+  // People Also Viewed — highest views
+  const byViews = [...allAvailable].sort((a, b) => (b.views || 0) - (a.views || 0));
+  fillSection('rec-people-viewed', byViews);
 
-  // Recently Added — by createdAt timestamp desc (Full Width 6 cards)
+  // Recently Added — by createdAt timestamp desc
   const byRecent = [...allAvailable]
-    .sort((a, b) => ((b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)))
-    .slice(0, 6);
-  const recentItems = byRecent.length > 0 ? byRecent : [...allAvailable].slice(0, 6);
-  fillSection('rec-recently-added', recentItems, 'No recent prompts');
+    .sort((a, b) => ((b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)));
+  fillSection('rec-recently-added', byRecent);
 
-  // Recommended For You — full canonical ranking (Full Width 6 cards)
+  // Recommended For You — full canonical ranking
   const recommended = allAvailable
     .map(p => ({ ...p, _score: computeRankScore(p, '') }))
-    .sort((a, b) => (b._score ?? 0) - (a._score ?? 0))
-    .slice(0, 6);
-  fillSection('rec-recommended-for-you', recommended, 'No recommendations yet');
+    .sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
+  fillSection('rec-recommended-for-you', recommended);
 
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
@@ -5218,7 +5992,7 @@ async function renderSidebarWidgets() {
   if (catContainer) {
     if (categories.length > 0) {
       catContainer.innerHTML = categories.slice(0, 5).map(c => `
-        <div onclick="quickSearch('${c.name.replace(/'/g, "\\'")}')"
+        <div role="button" tabindex="0" aria-label="Search category ${c.name}" onkeydown="if(event.key==='Enter'||event.key===' ')quickSearch('${c.name.replace(/'/g, "\\'")}')" onclick="quickSearch('${c.name.replace(/'/g, "\\'")}')"
              class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
           <div class="flex items-center gap-2.5">
             <div class="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -5245,7 +6019,7 @@ async function renderSidebarWidgets() {
           // Count matching prompts from in-memory cache
           const matchCount = prompts.filter(p => p.tool === t.name).length;
           return `
-            <div onclick="quickSearch('${(t.name || '').replace(/'/g, "\\'")}')"
+            <div role="button" tabindex="0" aria-label="Search AI tool ${t.name}" onkeydown="if(event.key==='Enter'||event.key===' ')quickSearch('${(t.name || '').replace(/'/g, "\\'")}')" onclick="quickSearch('${(t.name || '').replace(/'/g, "\\'")}')"
                  class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
               <div class="flex items-center gap-2.5">
                 <i data-lucide="${t.icon || 'cpu'}" class="w-4 h-4 text-blue-600"></i>
@@ -5309,15 +6083,15 @@ async function renderSidebarWidgets() {
         containerEl.innerHTML = snap.docs.map(d => {
           const col = d.data() as any;
           const imgHtml = col.imageUrl
-            ? `<img src="${col.imageUrl}" class="w-9 h-9 rounded-lg object-cover shrink-0" loading="lazy" />`
+            ? `<img src="${col.imageUrl}" alt="${col.name || 'Collection'}" width="36" height="36" loading="lazy" decoding="async" class="w-9 h-9 rounded-lg object-cover shrink-0" />`
             : `<div class="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center shrink-0"><i data-lucide="layers" class="w-4 h-4 text-blue-400"></i></div>`;
           const count = col.promptCount ? `${col.promptCount} Prompts` : '';
           return `
-            <div onclick="quickSearch('${(col.name || '').replace(/'/g, "\\'")}')"
+            <div role="button" tabindex="0" aria-label="Search collection ${col.name}" onkeydown="if(event.key==='Enter'||event.key===' ')quickSearch('${(col.name || '').replace(/'/g, "\\'")}')" onclick="quickSearch('${(col.name || '').replace(/'/g, "\\'")}')"
                  class="flex items-center gap-3 p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition border border-slate-100">
               ${imgHtml}
               <div>
-                <h5 class="text-xs font-bold text-slate-900">${col.name || ''}</h5>
+                <h4 class="text-xs font-bold text-slate-900">${col.name || ''}</h4>
                 ${count ? `<p class="text-[10px] text-slate-400 font-medium">${count}</p>` : ''}
               </div>
             </div>
@@ -5436,6 +6210,7 @@ function attachWindowGlobalFunctions() {
       document.execCommand('copy');
       document.body.removeChild(ta);
     }
+    currentSelectedPrompt.copyCount = (currentSelectedPrompt.copyCount || 0) + 1;
     updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), { copyCount: increment(1) }).catch(() => {});
     incrementCopiedTodayCounter();
     showToast('Full Prompt + Negative Copied!');
@@ -5448,6 +6223,39 @@ function attachWindowGlobalFunctions() {
       updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), { copyCount: increment(1) }).catch(() => {});
       incrementCopiedTodayCounter();
       showToast('Prompt copied to clipboard!');
+    }
+  };
+
+  // 1-Click Blog Prompt Copy Helper
+  w.copyBlogPrompt = (btn: HTMLElement) => {
+    const container = btn.closest('.prompt-copy-block') || btn.parentElement?.parentElement;
+    const codeEl = container?.querySelector('code');
+    const text = codeEl ? codeEl.innerText.trim() : (btn.getAttribute('data-prompt') || '');
+    if (!text) return;
+
+    const doSuccess = () => {
+      const origHtml = btn.innerHTML;
+      btn.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600"></i> Copied!`;
+      btn.classList.add('bg-emerald-100', 'text-emerald-800');
+      showToast('Prompt copied to clipboard!');
+      if (typeof (window as any).lucide !== 'undefined') (window as any).lucide.createIcons();
+      setTimeout(() => {
+        btn.innerHTML = origHtml;
+        btn.classList.remove('bg-emerald-100', 'text-emerald-800');
+        if (typeof (window as any).lucide !== 'undefined') (window as any).lucide.createIcons();
+      }, 2000);
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(doSuccess).catch(() => {});
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      doSuccess();
     }
   };
 
@@ -5548,7 +6356,16 @@ function attachWindowGlobalFunctions() {
       document.body.removeChild(ta);
     }
 
-    updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), { copyCount: increment(1) }).catch(() => {});
+    const metricUpdates: Record<string, any> = { copyCount: increment(1) };
+    if (isChatGPT) {
+      metricUpdates.chatgptClicks = increment(1);
+      currentSelectedPrompt.chatgptClicks = (currentSelectedPrompt.chatgptClicks || 0) + 1;
+    } else if (isGemini) {
+      metricUpdates.geminiClicks = increment(1);
+      currentSelectedPrompt.geminiClicks = (currentSelectedPrompt.geminiClicks || 0) + 1;
+    }
+    currentSelectedPrompt.copyCount = (currentSelectedPrompt.copyCount || 0) + 1;
+    updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), metricUpdates).catch(() => {});
     incrementCopiedTodayCounter();
 
     showToast(`Prompt copied! Opening ${toolDisplayName}...`, 'success');
@@ -5561,6 +6378,7 @@ function attachWindowGlobalFunctions() {
 
   w.tryChatGPT = () => w.generateInAITool('chatgpt');
   w.tryGemini = () => w.generateInAITool('gemini');
+  w.navigateToCategories = navigateToCategories;
 }
 
 // Attach immediately on module load so inline onclick handlers work before DOMContentLoaded
