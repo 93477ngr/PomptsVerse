@@ -28,6 +28,7 @@ import {
   writeBatch
 } from "firebase/firestore";
 import { getAnalytics } from "firebase/analytics";
+import { CONFIG_CACHE_TTL_MS, getCachedData, setCachedData } from "./utils/firestoreCache";
 
 export const firebaseConfig = {
   apiKey: "AIzaSyBlG12KHQmiAw28sgULgkvyd1G829EU0rg",
@@ -113,26 +114,39 @@ export async function getUserRole(user: User | null): Promise<'admin' | 'user'> 
   if (ADMIN_EMAILS.map(e => e.toLowerCase()).includes(email)) {
     return 'admin';
   }
+  const cacheKey = `promptsone_user_role_v1_${user.uid}`;
+  const cachedRole = getCachedData<'admin' | 'user'>(cacheKey, CONFIG_CACHE_TTL_MS, true);
+  if (cachedRole) {
+    return cachedRole;
+  }
   try {
     const userSnap = await getDoc(doc(db, 'users', user.uid));
-    if (userSnap.exists() && userSnap.data()?.role === 'admin') {
-      return 'admin';
-    }
+    const role: 'admin' | 'user' = (userSnap.exists() && userSnap.data()?.role === 'admin') ? 'admin' : 'user';
+    setCachedData(cacheKey, role, true);
+    return role;
   } catch (err) {
     console.warn("Could not fetch user role:", err);
   }
   return 'user';
 }
 
-// Sync user document upon authentication
-export async function syncUserDoc(user: User) {
+// Sync user document upon authentication (cached per session to avoid duplicate read+write on every route load)
+export async function syncUserDoc(user: User): Promise<'admin' | 'user'> {
+  const email = (user.email || '').toLowerCase().trim();
+  const isHardcodedAdmin = ADMIN_EMAILS.map(e => e.toLowerCase()).includes(email);
+  const syncCacheKey = `promptsone_user_sync_v1_${user.uid}`;
+  const roleCacheKey = `promptsone_user_role_v1_${user.uid}`;
+
+  const cachedSync = getCachedData<{ role: 'admin' | 'user'; email: string }>(syncCacheKey, CONFIG_CACHE_TTL_MS, true);
+  if (cachedSync && cachedSync.email === email) {
+    return isHardcodedAdmin ? 'admin' : cachedSync.role;
+  }
+
   const userRef = doc(db, 'users', user.uid);
   try {
-    const email = (user.email || '').toLowerCase().trim();
-    const isHardcodedAdmin = ADMIN_EMAILS.map(e => e.toLowerCase()).includes(email);
     const snap = await getDoc(userRef);
     const existingRole = snap.exists() ? snap.data()?.role : null;
-    const role = isHardcodedAdmin ? 'admin' : (existingRole || 'user');
+    const role: 'admin' | 'user' = isHardcodedAdmin ? 'admin' : (existingRole === 'admin' ? 'admin' : 'user');
     
     await setDoc(userRef, {
       uid: user.uid,
@@ -143,8 +157,13 @@ export async function syncUserDoc(user: User) {
       updatedAt: serverTimestamp(),
       ...(snap.exists() ? {} : { createdAt: serverTimestamp() })
     }, { merge: true });
+
+    setCachedData(syncCacheKey, { role, email }, true);
+    setCachedData(roleCacheKey, role, true);
+    return role;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
+    return isHardcodedAdmin ? 'admin' : 'user';
   }
 }
 

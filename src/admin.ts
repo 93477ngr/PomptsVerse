@@ -8,7 +8,6 @@ import {
   auth,
   db,
   googleProvider,
-  getUserRole,
   syncUserDoc,
   uploadToCloudinary,
   optimizeCloudinaryUrl,
@@ -32,7 +31,6 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
-  onSnapshot,
   serverTimestamp,
   query,
   orderBy,
@@ -109,11 +107,8 @@ let promptsPage = 0;
 const PROMPTS_PER_PAGE = 25;
 let filteredPrompts: PromptItem[] = [];
 let currentConfirmCallback: (() => void) | null = null;
-let unsubCategories: (() => void) | null = null;
 let allSubcategories: any[] = [];
-let unsubSubcategories: (() => void) | null = null;
 let allAITools: any[] = [];
-let unsubAITools: (() => void) | null = null;
 
 let categoryFilterState = { search: '', status: 'all' };
 let subcategoryFilterState = { search: '', parentId: 'all', status: 'all' };
@@ -207,16 +202,23 @@ window.addEventListener('DOMContentLoaded', () => {
     hide('admin-loading');
 
     if (!user) {
+      currentAdminUser = null;
+      hide('admin-dashboard');
+      hide('admin-denied');
+      document.body.style.overflow = '';
+      resetAdminLoginButtons();
       show('admin-login');
       lcIcons();
       return;
     }
 
     try {
-      await syncUserDoc(user);
-      const role = await getUserRole(user);
+      const role = await syncUserDoc(user);
 
       if (role !== 'admin') {
+        hide('admin-login');
+        hide('admin-dashboard');
+        document.body.style.overflow = '';
         show('admin-denied');
         lcIcons();
         return;
@@ -224,12 +226,18 @@ window.addEventListener('DOMContentLoaded', () => {
 
       currentAdminUser = user;
       updateAdminUserUI(user);
+      hide('admin-login');
+      hide('admin-denied');
+      resetAdminLoginButtons();
       show('admin-dashboard');
       document.body.style.overflow = 'hidden';
       lcIcons();
       initDashboard();
     } catch (err) {
       console.error('Admin auth error:', err);
+      hide('admin-login');
+      hide('admin-dashboard');
+      document.body.style.overflow = '';
       show('admin-denied');
       lcIcons();
     }
@@ -301,6 +309,35 @@ async function handleAdminEmailLogin(e: Event) {
   }
 }
 
+function resetAdminLoginButtons() {
+  const gBtn = $('admin-google-signin') as HTMLButtonElement | null;
+  if (gBtn) {
+    gBtn.disabled = false;
+    gBtn.innerHTML = `<svg class="w-5 h-5" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg> Continue with Google`;
+  }
+  const eBtn = $('admin-login-btn') as HTMLButtonElement | null;
+  if (eBtn) {
+    eBtn.disabled = false;
+    eBtn.textContent = 'Sign In to Admin Panel';
+  }
+}
+
+function toggleAdminPasswordVisibility() {
+  const input = $('admin-password-input') as HTMLInputElement | null;
+  const eyeOpen = $('admin-password-eye-open');
+  const eyeClosed = $('admin-password-eye-closed');
+  const btn = $('admin-password-toggle') as HTMLButtonElement | null;
+  if (!input) return;
+  const isMasked = input.type === 'password';
+  input.type = isMasked ? 'text' : 'password';
+  if (eyeOpen) eyeOpen.classList.toggle('hidden', isMasked);
+  if (eyeClosed) eyeClosed.classList.toggle('hidden', !isMasked);
+  if (btn) {
+    btn.setAttribute('aria-label', isMasked ? 'Hide password' : 'Show password');
+    btn.setAttribute('title', isMasked ? 'Hide password' : 'Show password');
+  }
+}
+
 async function handleAdminLogout() {
   try {
     await firebaseSignOut(auth);
@@ -327,9 +364,11 @@ function hideLoginError() {
 // =============================================================================
 async function initDashboard() {
   await loadAllPrompts();
-  startCategoriesListener();
-  startSubcategoriesListener();
-  startAIToolsListener();
+  await Promise.all([
+    startCategoriesListener(),
+    startSubcategoriesListener(),
+    startAIToolsListener()
+  ]);
   adminNav('overview');
 }
 
@@ -357,37 +396,37 @@ async function loadAllUsers() {
   }
 }
 
-function startCategoriesListener() {
-  if (unsubCategories) unsubCategories();
-  unsubCategories = onSnapshot(collection(db, 'categories'), (snap) => {
+async function startCategoriesListener() {
+  try {
+    const snap = await getDocs(query(collection(db, 'categories'), limit(100)));
     allCategories = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as CategoryItem));
     updateCategorySelectOptions();
     if (currentSection === 'categories') renderCategories();
     if (currentSection === 'subcategories') renderSubcategories();
-  }, (err) => {
+  } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'categories');
-  });
+  }
 }
 
-function startSubcategoriesListener() {
-  if (unsubSubcategories) unsubSubcategories();
-  unsubSubcategories = onSnapshot(collection(db, 'subcategories'), (snap) => {
+async function startSubcategoriesListener() {
+  try {
+    const snap = await getDocs(query(collection(db, 'subcategories'), limit(200)));
     allSubcategories = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
     if (currentSection === 'subcategories') renderSubcategories();
-  }, (err) => {
+  } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'subcategories');
-  });
+  }
 }
 
-function startAIToolsListener() {
-  if (unsubAITools) unsubAITools();
-  unsubAITools = onSnapshot(collection(db, 'aiTools'), (snap) => {
+async function startAIToolsListener() {
+  try {
+    const snap = await getDocs(query(collection(db, 'aiTools'), limit(100)));
     allAITools = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })).sort((a: any, b: any) => (a.order || 99) - (b.order || 99));
     updateToolSelectOptions();
     if (currentSection === 'aitools') renderAITools();
-  }, (err) => {
+  } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'aiTools');
-  });
+  }
 }
 
 function updateToolSelectOptions() {
@@ -994,11 +1033,27 @@ function getSelectedIds(): string[] {
 // =============================================================================
 // PROMPT CRUD
 // =============================================================================
+function computeAdminPromptRankScore(p: Partial<PromptItem>): number {
+  let score = 0;
+  score += (p.views || 0) * 0.25;
+  score += (p.likes || 0) * 4.0;
+  score += (p.downloads || 0) * 3.5;
+  score += (p.copyCount || 0) * 3.0;
+  score += ((p.chatgptClicks || 0) + (p.geminiClicks || 0)) * 2.5;
+  if (p.featured) score += 250;
+  if (p.trending) score += 120;
+  return Math.round(score);
+}
+
 async function updateStatus(id: string, status: 'approved' | 'rejected' | 'pending') {
   try {
-    await updateDoc(doc(db, 'prompts', id), { status, updatedAt: serverTimestamp() });
     const p = allPrompts.find(x => x.id === id);
-    if (p) p.status = status;
+    const rankScore = p ? computeAdminPromptRankScore(p) : 0;
+    await updateDoc(doc(db, 'prompts', id), { status, rankScore, updatedAt: serverTimestamp() });
+    if (p) {
+      p.status = status;
+      p.rankScore = rankScore;
+    }
     updatePendingBadge();
     filterPrompts(true);
     showToast(`Prompt ${status}!`, status === 'approved' ? 'success' : 'info');
@@ -1012,9 +1067,11 @@ async function toggleFlag(id: string, field: 'featured' | 'trending') {
   const p = allPrompts.find(x => x.id === id);
   if (!p) return;
   const newVal = !p[field];
+  const rankScore = computeAdminPromptRankScore({ ...p, [field]: newVal });
   try {
-    await updateDoc(doc(db, 'prompts', id), { [field]: newVal, updatedAt: serverTimestamp() });
+    await updateDoc(doc(db, 'prompts', id), { [field]: newVal, rankScore, updatedAt: serverTimestamp() });
     p[field] = newVal;
+    p.rankScore = rankScore;
     filterPrompts(true);
     showToast(`${field.charAt(0).toUpperCase() + field.slice(1)} ${newVal ? 'enabled' : 'disabled'}`, 'success');
     logAdminAction(`prompt_${field}_toggle`, id);
@@ -1285,19 +1342,22 @@ async function handleSavePrompt(e: Event) {
 
   try {
     if (id) {
+      const existing = allPrompts.find(p => p.id === id);
+      const rankScore = computeAdminPromptRankScore({ ...(existing || {}), featured, trending });
       await updateDoc(doc(db, 'prompts', id), {
         title, slug: promptSlug, tool, category, subcategory, status,
         image: primaryImage,
         images: finalImages,
         prompt: promptText, negative, tags, featured, trending,
+        rankScore,
         creator: 'PromptsOne',
         updatedAt: serverTimestamp()
       });
-      const idx = allPrompts.findIndex(p => p.id === id);
-      if (idx !== -1) Object.assign(allPrompts[idx], { title, slug: promptSlug, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending, creator: 'PromptsOne' });
+      if (existing) Object.assign(existing, { title, slug: promptSlug, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending, rankScore, creator: 'PromptsOne' });
       showToast('Prompt updated!', 'success');
       try { logAdminAction('prompt_edit', id); } catch (_) {}
     } else {
+      const rankScore = computeAdminPromptRankScore({ featured, trending });
       const docRef = await addDoc(collection(db, 'prompts'), {
         title, slug: promptSlug, tool, category, subcategory, status,
         image: primaryImage,
@@ -1306,10 +1366,10 @@ async function handleSavePrompt(e: Event) {
         views: 0, likes: 0, downloads: 0, copyCount: 0, chatgptClicks: 0, geminiClicks: 0, seasonalTags: [],
         creator: currentName,
         creatorId: currentUid,
-        rankScore: 0,
+        rankScore,
         createdAt: serverTimestamp(), updatedAt: serverTimestamp()
       });
-      allPrompts.unshift({ id: docRef.id, slug: promptSlug, title, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending,
+      allPrompts.unshift({ id: docRef.id, slug: promptSlug, title, tool, category, subcategory, status, image: primaryImage, images: finalImages, prompt: promptText, negative, tags, featured, trending, rankScore,
         views: 0, likes: 0, downloads: 0, copyCount: 0, chatgptClicks: 0, geminiClicks: 0, creator: currentName });
       showToast('Prompt created!', 'success');
       try { logAdminAction('prompt_create', docRef.id); } catch (_) {}
@@ -2530,6 +2590,13 @@ async function toggleAIToolStatus(id: string, currentStatus: boolean) {
       status: newStatus ? 'active' : 'inactive',
       updatedAt: serverTimestamp()
     });
+    const t = allAITools.find(x => x.id === id);
+    if (t) {
+      t.isActive = newStatus;
+      t.status = newStatus ? 'active' : 'inactive';
+    }
+    updateToolSelectOptions();
+    renderAITools();
     showToast(`AI Tool switched ${newStatus ? 'ON (Live on website)' : 'OFF (Hidden from website)'}`, 'success');
     logAdminAction('aitool_toggle_status', `${id}:${newStatus}`);
   } catch (err: any) {
@@ -2544,6 +2611,9 @@ async function toggleAIToolFeatured(id: string, currentFeatured: boolean) {
       isFeatured: newFeatured,
       updatedAt: serverTimestamp()
     });
+    const t = allAITools.find(x => x.id === id);
+    if (t) t.isFeatured = newFeatured;
+    renderAITools();
     showToast(`AI Tool ${newFeatured ? 'marked Featured (Hero Badges)' : 'unmarked Featured'}`, 'success');
   } catch (err: any) {
     showToast(`Failed to toggle featured: ${err.message}`, 'error');
@@ -2556,6 +2626,9 @@ function deleteAIToolConfirm(id: string, name: string) {
   showConfirm('Delete AI Tool', `Delete AI Tool "${name}"? It currently has ${promptCount} associated prompts. Prompts will remain preserved in the database.`, async () => {
     try {
       await deleteDoc(doc(db, 'aiTools', id));
+      allAITools = allAITools.filter(t => t.id !== id);
+      updateToolSelectOptions();
+      renderAITools();
       showToast(`AI Tool "${name}" deleted!`, 'success');
       logAdminAction('aitool_delete', id);
     } catch (err: any) {
@@ -5666,6 +5739,7 @@ function attachGlobals() {
   w.adminNav = adminNav;
   w.handleAdminGoogleSignIn = handleAdminGoogleSignIn;
   w.handleAdminEmailLogin = handleAdminEmailLogin;
+  w.toggleAdminPasswordVisibility = toggleAdminPasswordVisibility;
   w.handleAdminLogout = handleAdminLogout;
   w.toggleAdminSidebar = toggleAdminSidebar;
   w.executeConfirm = executeConfirm;

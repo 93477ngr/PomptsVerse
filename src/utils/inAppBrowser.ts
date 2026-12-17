@@ -113,19 +113,37 @@ function setSafeStorage(key: string, value: string): void {
   }
 }
 
+function normalizeUrlForAttemptKey(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    const cleanPath = parsed.pathname.replace(/\/+$/, '') || '/';
+    return `${parsed.origin}${cleanPath}${parsed.search}`;
+  } catch {
+    return rawUrl;
+  }
+}
+
 function hasAlreadyAttemptedUrl(currentUrl: string): boolean {
   const raw = getSafeStorage(ATTEMPT_STORAGE_KEY);
   if (!raw) return false;
+  const normalizedCurrent = normalizeUrlForAttemptKey(currentUrl);
   try {
     const parsed = JSON.parse(raw);
-    return parsed?.url === currentUrl;
+    return parsed?.url === currentUrl || parsed?.normalized === normalizedCurrent;
   } catch {
-    return raw === currentUrl;
+    return raw === currentUrl || normalizeUrlForAttemptKey(raw) === normalizedCurrent;
   }
 }
 
 function markAttemptedUrl(currentUrl: string): void {
-  setSafeStorage(ATTEMPT_STORAGE_KEY, JSON.stringify({ url: currentUrl, ts: Date.now() }));
+  setSafeStorage(
+    ATTEMPT_STORAGE_KEY,
+    JSON.stringify({
+      url: currentUrl,
+      normalized: normalizeUrlForAttemptKey(currentUrl),
+      ts: Date.now()
+    })
+  );
 }
 
 function isBannerDismissed(): boolean {

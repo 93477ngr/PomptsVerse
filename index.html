@@ -396,6 +396,12 @@
                 <option value="trending">Trending</option>
               </select>
 
+              <!-- Manual Refresh Feed Button (bypasses client TTL cache) -->
+              <button type="button" id="refresh-feed-btn" onclick="refreshPromptsFeed()" title="Refresh latest prompts" aria-label="Refresh prompts feed" class="inline-flex items-center justify-center gap-1.5 text-xs font-semibold bg-slate-50 hover:bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-slate-700 hover:text-emerald-700 shadow-sm transition shrink-0">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span class="sm:hidden">Refresh</span>
+              </button>
+
             </div>
           </div>
 

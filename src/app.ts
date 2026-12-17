@@ -28,7 +28,6 @@ import {
   setDoc, 
   updateDoc, 
   deleteDoc, 
-  onSnapshot, 
   serverTimestamp, 
   increment, 
   writeBatch,
@@ -49,6 +48,15 @@ import {
 } from './ads';
 import { sanitizeHtml, escapeHtml } from './utils/dom';
 import { initInAppBrowserHandler } from './utils/inAppBrowser';
+import {
+  CONFIG_CACHE_TTL_MS,
+  PROMPTS_CACHE_TTL_MS,
+  USER_CACHE_TTL_MS,
+  getCachedData,
+  setCachedData,
+  removeCachedData,
+  invalidateAllFeedCaches
+} from './utils/firestoreCache';
 
 // Lucide type helper
 declare const lucide: { createIcons: () => void };
@@ -189,6 +197,42 @@ let unsubscribeLikes: (() => void) | null = null;
 let unsubscribeInitialPrompts: (() => void) | null = null;
 let unsubscribeTrendingPrompts: (() => void) | null = null;
 
+let homeFeedLoaded = false;
+let currentFeedScopeKey = '';
+let cachedSiteSettingsData: any = null;
+let siteConfigsLoaded = false;
+let categoriesLoadedFromCloud = false;
+let subcategoriesLoadedFromCloud = false;
+let aiToolsLoadedFromCloud = false;
+let initialPromptsLoadInFlight: Promise<void> | null = null;
+
+function isVisibleContainer(id: string): boolean {
+  if (typeof document === 'undefined') return false;
+  const el = document.getElementById(id);
+  if (!el) return false;
+  return !el.closest('[aria-hidden="true"], .hidden');
+}
+
+function serializePromptForCache(p: PromptItem): PromptItem {
+  const { _score, createdAt, updatedAt, ...rest } = p as any;
+  return {
+    ...rest,
+    createdAt: createdAt?.seconds ? { seconds: createdAt.seconds } : (createdAt ?? null),
+    updatedAt: updatedAt?.seconds ? { seconds: updatedAt.seconds } : (updatedAt ?? null)
+  };
+}
+
+function mergePromptsIntoPool(newItems: PromptItem[]): void {
+  if (!newItems.length) return;
+  const map = new Map<string, PromptItem>();
+  prompts.forEach(p => map.set(p.id, p));
+  newItems.forEach(p => map.set(p.id, p));
+  prompts = Array.from(map.values());
+  try {
+    setCachedData('promptsone_cached_prompts', prompts.slice(0, 60).map(serializePromptForCache));
+  } catch (_) {}
+}
+
 // Pagination state
 let lastVisibleDoc: QueryDocumentSnapshot<DocumentData> | null = null;
 let isLoadingMore = false;
@@ -206,10 +250,8 @@ let liveJitterInterval: any = null;
 let currentLiveBase = 128;
 
 async function incrementCopiedTodayCounter() {
-  try {
-    const statsRef = doc(db, 'siteConfigs', 'stats');
-    await setDoc(statsRef, { copiedToday: increment(1) }, { merge: true });
-  } catch (_) { /* silent */ }
+  // #stats-counter-bar is disabled on public UI; skip redundant Spark write.
+  return;
 }
 
 function renderRealtimeStatsBar(_statsConfig: any = cachedStatsConfig) {
@@ -312,62 +354,84 @@ const EVENT_THEMES: Record<string, { bgClass: string; badge: string; chips: Arra
   }
 };
 
-const HOME_PAGE_LIMIT = 24;
-const LOAD_MORE_LIMIT = 12;
+const HOME_PAGE_LIMIT = 20;
+const LOAD_MORE_LIMIT = 16;
 
 
 // =============================================================================
 // RANKING ENGINE — Deterministic, Canonical, No Random
 // =============================================================================
 
-// Compute base popularity score (written to Firestore as rankScore on prompt save)
+// Compute Instagram-style popularity score (written to Firestore as rankScore on interactions/saves)
 function computeBaseScore(p: Partial<PromptItem>): number {
   let score = 0;
-  score += (p.views || 0) * 0.1;
-  score += (p.likes || 0) * 1.5;
-  score += (p.downloads || 0) * 3.0;
-  score += (p.copyCount || 0) * 2.0;
-  if (p.featured) score += 150;
-  if (p.trending) score += 50;
+  score += (p.views || 0) * 0.25;
+  score += (p.likes || 0) * 4.0;
+  score += (p.downloads || 0) * 3.5;
+  score += (p.copyCount || 0) * 3.0;
+  score += ((p.chatgptClicks || 0) + (p.geminiClicks || 0)) * 2.5;
+  if (p.featured) score += 250;
+  if (p.trending) score += 120;
   return Math.round(score);
 }
 
 /**
- * Full deterministic client-side ranking score.
- * Priority order:
- *   1. Precomputed server rankScore blend (if present)
- *   2. Popularity: views + likes + downloads + copyCount
- *   3. Recency decay: half-life ~23 days (content decays by up to 50%)
- *   4. Admin/editorial boosts: featured (+150), trending (+50)
- *   5. Search relevance (8 tiers): exact title → starts-with → contains → category → tool → tags → prompt text
+ * Full deterministic Instagram-style engagement + velocity ranking score.
+ * Combines:
+ *   1. High-intent engagement signals (likes, copies, downloads, AI clicks, views)
+ *   2. Engagement-rate velocity boost (high likes/copies per view push rising posts up fast)
+ *   3. Freshness launch boost (72h organic discovery + gradual decay)
+ *   4. Editorial boosts: featured (+250), trending (+120 / +150 in trending mode)
+ *   5. Search relevance (8 tiers)
  */
-function computeRankScore(p: PromptItem, queryStr = ''): number {
+function computeRankScore(p: PromptItem, queryStr = '', trendingMode = false): number {
   let score = 0;
 
-  // 1. Blend precomputed server score
+  // 1. Engagement score (likes + copies + downloads + AI clicks + views)
+  const views = p.views || 0;
+  const likes = p.likes || 0;
+  const downloads = p.downloads || 0;
+  const copies = p.copyCount || 0;
+  const aiClicks = (p.chatgptClicks || 0) + (p.geminiClicks || 0);
+
+  const rawEngagement =
+    views * 0.25
+    + likes * 4.0
+    + downloads * 3.5
+    + copies * 3.0
+    + aiClicks * 2.5;
+
+  // Blend precomputed server score lightly if present
   if (p.rankScore && p.rankScore > 0) {
-    score += p.rankScore * 0.5;
+    score += Math.max(rawEngagement, p.rankScore) * 0.45 + rawEngagement * 0.55;
+  } else {
+    score += rawEngagement;
   }
 
-  // 2. Popularity metrics
-  const popularityScore =
-    (p.views || 0) * 0.1
-    + (p.likes || 0) * 1.5
-    + (p.downloads || 0) * 3.0
-    + (p.copyCount || 0) * 2.0;
+  // 2. Engagement-rate velocity bonus (surfaces viral prompts with high interaction ratio)
+  const weightedActions = likes * 3 + copies * 2 + downloads * 2 + aiClicks * 1.5;
+  if (views >= 5 && weightedActions > 0) {
+    const engagementRate = Math.min(1.5, weightedActions / Math.max(views, 15));
+    score += engagementRate * (trendingMode ? 180 : 120);
+  }
 
-  // 3. Recency decay — newer content boosted, old content decays (half-life ~23 days)
+  // 3. Recency decay + fresh launch window (Instagram-style organic momentum)
   let recencyMultiplier = 1.0;
   if (p.createdAt?.seconds) {
     const nowSeconds = Date.now() / 1000;
     const daysOld = Math.max(0, (nowSeconds - p.createdAt.seconds) / 86400);
-    recencyMultiplier = 0.5 + 0.5 * Math.exp(-0.03 * daysOld);
+    recencyMultiplier = trendingMode
+      ? 0.45 + 0.55 * Math.exp(-0.07 * daysOld)
+      : 0.60 + 0.40 * Math.exp(-0.03 * daysOld);
+    if (daysOld <= 3) {
+      score += trendingMode ? 65 : 40;
+    }
   }
-  score += popularityScore * recencyMultiplier;
+  score *= recencyMultiplier;
 
-  // 4. Editorial boosts (immune to recency decay — always apply)
-  if (p.featured) score += 150;
-  if (p.trending) score += 50;
+  // 4. Editorial boosts (admin-curated picks still stand out)
+  if (p.featured) score += trendingMode ? 120 : 250;
+  if (p.trending) score += trendingMode ? 150 : 120;
 
   // 5. Seasonal theme alignment — no hardcoded themes; Firestore-driven only (ranking boost removed)
 
@@ -626,395 +690,340 @@ export function updatePageSEO(meta: PageSEOMeta) {
   }
 }
 
-// Dynamic site configuration from Firestore
-async function loadSiteConfigs() {
+// Dynamic site configuration from Firestore (cached 30 min in localStorage; zero onSnapshot listeners)
+function applySiteSettingsData(data: any) {
+  if (!data) return;
+  cachedSiteSettingsData = data;
+
+  const brandNameEl = document.getElementById('site-brand-name');
+  if (brandNameEl && data.brandName) {
+    brandNameEl.textContent = data.brandName;
+  }
+  const footerBrandNameEl = document.getElementById('footer-brand-name');
+  if (footerBrandNameEl && data.brandName) {
+    footerBrandNameEl.textContent = data.brandName;
+  }
+
+  const cleanPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  const isHomePage = cleanPath === '/' || cleanPath === '/index.html';
+
+  if (isHomePage) {
+    const homeTitle = data.seoTitle || (data.brandName ? (data.brandName + ' — Free AI Prompts & Reference Images') : 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne');
+    const homeDesc = data.metaDescription || 'Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini & more.';
+    const canonicalVal = data.canonicalUrl || 'https://promptsone.com/';
+    const absoluteLogo = 'https://promptsone.com/logo.png';
+    const finalOgImg = data.ogImage || (data.logoUrl && data.logoUrl.startsWith('http') ? data.logoUrl : absoluteLogo);
+
+    updatePageSEO({
+      title: homeTitle,
+      description: homeDesc,
+      canonicalUrl: canonicalVal,
+      image: finalOgImg
+    });
+
+    const helpers = {
+      setProperty: (prop: string, val: string) => {
+        let el = document.querySelector(`meta[property='${prop}']`);
+        if (!el && val) {
+          el = document.createElement('meta');
+          el.setAttribute('property', prop);
+          document.head.appendChild(el);
+        }
+        if (el) { if (val) el.setAttribute('content', val); else el.remove(); }
+      }
+    };
+    const cleanBrand = (data.ogSiteName || data.brandName || 'PromptsOne').replace(/PromptVerse/gi, 'PromptsOne');
+    helpers.setProperty('og:site_name', cleanBrand);
+  }
+
+  const setGlobalMeta = (name: string, val: string) => {
+    let el = document.querySelector(`meta[name='${name}']`);
+    if (!el && val) {
+      el = document.createElement('meta');
+      el.setAttribute('name', name);
+      document.head.appendChild(el);
+    }
+    if (el) { if (val) el.setAttribute('content', val); else el.remove(); }
+  };
+
+  if (data.googleVerification) setGlobalMeta('google-site-verification', data.googleVerification);
+  if (data.bingVerification) setGlobalMeta('msvalidate.01', data.bingVerification);
+  if (data.robotsDirective && !['404', 'search', 'dashboard'].includes(activeView)) {
+    setGlobalMeta('robots', data.robotsDirective);
+  }
+  if (data.author) setGlobalMeta('author', data.author);
+  if (data.twitterCreator) {
+    setGlobalMeta('twitter:creator', data.twitterCreator);
+    setGlobalMeta('twitter:site', data.twitterCreator);
+  }
+
+  if (Array.isArray(data.trendingHashtags) && data.trendingHashtags.length > 0) {
+    activeTrendingHashtags = [...data.trendingHashtags];
+    renderGalleryTagPills();
+  }
+
+  if (isHomePage) {
+    let script = document.querySelector("script[type='application/ld+json']") as HTMLScriptElement | null;
+    if (data.structuredDataOrg) {
+      if (!script) {
+        script = document.createElement('script');
+        script.type = 'application/ld+json';
+        document.head.appendChild(script);
+      }
+      script.textContent = data.structuredDataOrg;
+    } else if (script) {
+      script.remove();
+    }
+  }
+
+  const activeLogoUrl = data.logoUrl || '/logo.png';
   try {
-    // 0. Site Global Branding & settings
-    const siteSettingsRef = doc(db, 'settings', 'site');
-    onSnapshot(siteSettingsRef, (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        // Update Brand Name (Header & Footer)
-        const brandNameEl = document.getElementById('site-brand-name');
-        if (brandNameEl && data.brandName) {
-          brandNameEl.textContent = data.brandName;
-        }
-        const footerBrandNameEl = document.getElementById('footer-brand-name');
-        if (footerBrandNameEl && data.brandName) {
-          footerBrandNameEl.textContent = data.brandName;
-        }
-        
-        const isHomePage = window.location.pathname === '/' || window.location.pathname === '' || window.location.pathname === '/index.html';
-        
-        // Only update homepage-specific title, description, and canonical if currently on the homepage!
-        // Prevents overwriting individual /prompt/:slug, /blog/:slug or category canonical URLs.
-        if (isHomePage) {
-          const homeTitle = data.seoTitle || (data.brandName ? (data.brandName + ' — Free AI Prompts & Reference Images') : 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne');
-          const homeDesc = data.metaDescription || 'Explore free AI prompts and reference images on PromptsOne. Upload your photo to recreate trending AI styles, or copy ready-to-use prompts for ChatGPT, Gemini & more.';
-          const canonicalVal = data.canonicalUrl || 'https://promptsone.com/';
-          const cleanOgTitle = (data.ogTitle || data.seoTitle || 'PromptsOne – Discover, Create & Explore AI Prompts').replace(/PromptVerse/gi, 'PromptsOne');
-          const cleanOgDesc = (data.ogDescription || data.metaDescription || '').replace(/PromptVerse/gi, 'PromptsOne');
-          const absoluteLogo = 'https://promptsone.com/logo.png';
-          const finalOgImg = data.ogImage || (data.logoUrl && data.logoUrl.startsWith('http') ? data.logoUrl : absoluteLogo);
+    localStorage.setItem('promptsone_cached_logo', activeLogoUrl);
+  } catch (_) {}
 
-          updatePageSEO({
-            title: homeTitle,
-            description: homeDesc,
-            canonicalUrl: canonicalVal,
-            image: finalOgImg
-          });
+  const siteLogoImg = document.getElementById('site-logo-img') as HTMLImageElement | null;
+  if (siteLogoImg) {
+    if (siteLogoImg.getAttribute('src') !== activeLogoUrl) siteLogoImg.src = activeLogoUrl;
+  } else {
+    const logoContainer = document.getElementById('site-logo-container');
+    if (logoContainer) {
+      logoContainer.innerHTML = `<img id="site-logo-img" src="${activeLogoUrl}" class="w-10 h-10 object-contain rounded-xl shadow-xs" alt="PromptsOne Logo" width="40" height="40" />`;
+      logoContainer.className = "w-10 h-10 flex items-center justify-center transition duration-300 group-hover:scale-105";
+    }
+  }
 
-          const helpers = {
-            setProperty: (prop: string, val: string) => {
-              let el = document.querySelector(`meta[property='${prop}']`);
-              if (!el && val) {
-                el = document.createElement('meta');
-                el.setAttribute('property', prop);
-                document.head.appendChild(el);
-              }
-              if (el) { if (val) el.setAttribute('content', val); else el.remove(); }
-            }
-          };
-          const cleanBrand = (data.ogSiteName || data.brandName || 'PromptsOne').replace(/PromptVerse/gi, 'PromptsOne');
-          helpers.setProperty('og:site_name', cleanBrand);
-        }
+  const footerLogoImg = document.getElementById('footer-logo-img') as HTMLImageElement | null;
+  if (footerLogoImg) {
+    if (footerLogoImg.getAttribute('src') !== activeLogoUrl) footerLogoImg.src = activeLogoUrl;
+  } else {
+    const footerLogoContainer = document.getElementById('footer-logo-container');
+    if (footerLogoContainer) {
+      footerLogoContainer.innerHTML = `<img id="footer-logo-img" src="${activeLogoUrl}" class="w-9 h-9 object-contain rounded-xl" alt="PromptsOne Logo" width="36" height="36" loading="lazy" decoding="async" />`;
+      footerLogoContainer.className = "w-9 h-9 flex items-center justify-center transition duration-300 group-hover:scale-105";
+    }
+  }
 
-        // Global verification & crawler tags (safe on all routes)
-        const setGlobalMeta = (name: string, val: string) => {
-          let el = document.querySelector(`meta[name='${name}']`);
-          if (!el && val) {
-            el = document.createElement('meta');
-            el.setAttribute('name', name);
-            document.head.appendChild(el);
-          }
-          if (el) { if (val) el.setAttribute('content', val); else el.remove(); }
-        };
+  if (data.faviconUrl) {
+    let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
+    if (!link) {
+      link = document.createElement('link');
+      link.rel = 'icon';
+      document.head.appendChild(link);
+    }
+    link.href = data.faviconUrl;
+  }
+}
 
-        if (data.googleVerification) setGlobalMeta('google-site-verification', data.googleVerification);
-        if (data.bingVerification) setGlobalMeta('msvalidate.01', data.bingVerification);
-        if (data.robotsDirective && !['404', 'search', 'dashboard'].includes(activeView)) {
-          setGlobalMeta('robots', data.robotsDirective);
-        }
-        if (data.author) setGlobalMeta('author', data.author);
-        if (data.twitterCreator) {
-          setGlobalMeta('twitter:creator', data.twitterCreator);
-          setGlobalMeta('twitter:site', data.twitterCreator);
-        }
+function applySeoSettingsData(seo: any) {
+  if (!seo) return;
+  const setMetaHelper = (name: string, val: string) => {
+    if (!val) return;
+    let el = document.querySelector(`meta[name='${name}']`);
+    if (!el) { el = document.createElement('meta'); el.setAttribute('name', name); document.head.appendChild(el); }
+    el.setAttribute('content', val);
+  };
+  const setPropHelper = (prop: string, val: string) => {
+    if (!val) return;
+    let el = document.querySelector(`meta[property='${prop}']`);
+    if (!el) { el = document.createElement('meta'); el.setAttribute('property', prop); document.head.appendChild(el); }
+    el.setAttribute('content', val);
+  };
 
-        if (Array.isArray(data.trendingHashtags) && data.trendingHashtags.length > 0) {
-          activeTrendingHashtags = [...data.trendingHashtags];
-          renderGalleryTagPills();
-        }
-        
-        // JSON-LD Structured Data for Organization (Homepage only)
-        if (isHomePage) {
-          let script = document.querySelector("script[type='application/ld+json']") as HTMLScriptElement | null;
-          if (data.structuredDataOrg) {
-            if (!script) {
-              script = document.createElement('script');
-              script.type = 'application/ld+json';
-              document.head.appendChild(script);
-            }
-            script.textContent = data.structuredDataOrg;
-          } else if (script) {
-            script.remove();
-          }
-        }
+  const cleanPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  const isHomePage = cleanPath === '/' || cleanPath === '/index.html';
+  if (isHomePage) {
+    if (seo.seoTitle) document.title = seo.seoTitle;
+    if (seo.metaDescription) setMetaHelper('description', seo.metaDescription);
+    if (seo.ogTitle) setPropHelper('og:title', seo.ogTitle);
+    if (seo.ogDescription) setPropHelper('og:description', seo.ogDescription);
+    if (seo.ogImage) setPropHelper('og:image', seo.ogImage);
+    if (seo.canonicalUrl) {
+      const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
+      if (canonicalEl) canonicalEl.href = seo.canonicalUrl;
+    }
+    if (seo.structuredDataOrg) {
+      let s = document.querySelector("script[type='application/ld+json']") as HTMLScriptElement | null;
+      if (!s) { s = document.createElement('script'); s.type = 'application/ld+json'; document.head.appendChild(s); }
+      s.textContent = seo.structuredDataOrg;
+    }
+  }
 
-        // Update Logo Image (Header & Footer) smoothly with zero flicker
-        const activeLogoUrl = data.logoUrl || '/logo.png';
-        try {
-          localStorage.setItem('promptsone_cached_logo', activeLogoUrl);
-        } catch (_) {}
+  if (seo.searchKeywords) setMetaHelper('keywords', seo.searchKeywords);
+  if (seo.googleVerification) setMetaHelper('google-site-verification', seo.googleVerification);
+  if (seo.bingVerification) setMetaHelper('msvalidate.01', seo.bingVerification);
+  if (seo.robotsDirective && !['404', 'search', 'dashboard'].includes(activeView)) {
+    setMetaHelper('robots', seo.robotsDirective);
+  }
+  if (seo.author) setMetaHelper('author', seo.author);
+  if (Array.isArray(seo.trendingHashtags) && seo.trendingHashtags.length > 0) {
+    activeTrendingHashtags = [...seo.trendingHashtags];
+    renderGalleryTagPills();
+  }
+}
 
-        const siteLogoImg = document.getElementById('site-logo-img') as HTMLImageElement | null;
-        if (siteLogoImg) {
-          if (siteLogoImg.getAttribute('src') !== activeLogoUrl) {
-            siteLogoImg.src = activeLogoUrl;
-          }
-        } else {
-          const logoContainer = document.getElementById('site-logo-container');
-          if (logoContainer) {
-            logoContainer.innerHTML = `<img id="site-logo-img" src="${activeLogoUrl}" class="w-10 h-10 object-contain rounded-xl shadow-xs" alt="PromptsOne Logo" width="40" height="40" />`;
-            logoContainer.className = "w-10 h-10 flex items-center justify-center transition duration-300 group-hover:scale-105";
-          }
-        }
+function applySeasonalCampaignsData(campaignsList: any[]) {
+  const bannerSec = document.getElementById('festive-special-banner-section');
+  const chipsEl = document.getElementById('hero-popular-chips');
+  const chipsWrapper = document.getElementById('hero-popular-chips-wrapper');
+  const now = new Date();
 
-        const footerLogoImg = document.getElementById('footer-logo-img') as HTMLImageElement | null;
-        if (footerLogoImg) {
-          if (footerLogoImg.getAttribute('src') !== activeLogoUrl) {
-            footerLogoImg.src = activeLogoUrl;
-          }
-        } else {
-          const footerLogoContainer = document.getElementById('footer-logo-container');
-          if (footerLogoContainer) {
-            footerLogoContainer.innerHTML = `<img id="footer-logo-img" src="${activeLogoUrl}" class="w-9 h-9 object-contain rounded-xl" alt="PromptsOne Logo" width="36" height="36" loading="lazy" decoding="async" />`;
-            footerLogoContainer.className = "w-9 h-9 flex items-center justify-center transition duration-300 group-hover:scale-105";
-          }
-        }
-        
-        // Update Favicon URL
-        if (data.faviconUrl) {
-          let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
-          if (!link) {
-            link = document.createElement('link');
-            link.rel = 'icon';
-            document.head.appendChild(link);
-          }
-          link.href = data.faviconUrl;
-        }
-      }
-    }, (err) => {
-      handleFirestoreError(err, OperationType.GET, 'settings/site');
-    });
+  let activeCampaign: any = null;
+  for (const data of campaignsList || []) {
+    if (!data?.active) continue;
+    if (data.scheduledStart) {
+      const start = data.scheduledStart.seconds ? new Date(data.scheduledStart.seconds * 1000) : new Date(data.scheduledStart);
+      if (now < start) continue;
+    }
+    if (data.scheduledEnd) {
+      const end = data.scheduledEnd.seconds ? new Date(data.scheduledEnd.seconds * 1000) : new Date(data.scheduledEnd);
+      if (now > end) continue;
+    }
+    activeCampaign = data;
+    break;
+  }
 
-    // Real-Time Listener for dedicated settings/seo
-    onSnapshot(doc(db, 'settings', 'seo'), (snap) => {
-      if (snap.exists()) {
-        const seo = snap.data();
-        const setMetaHelper = (name: string, val: string) => {
-          if (!val) return;
-          let el = document.querySelector(`meta[name='${name}']`);
-          if (!el) { el = document.createElement('meta'); el.setAttribute('name', name); document.head.appendChild(el); }
-          el.setAttribute('content', val);
-        };
-        const setPropHelper = (prop: string, val: string) => {
-          if (!val) return;
-          let el = document.querySelector(`meta[property='${prop}']`);
-          if (!el) { el = document.createElement('meta'); el.setAttribute('property', prop); document.head.appendChild(el); }
-          el.setAttribute('content', val);
-        };
-
-        const isHomePage = window.location.pathname === '/' || window.location.pathname === '' || window.location.pathname === '/index.html';
-        if (isHomePage) {
-          if (seo.seoTitle) document.title = seo.seoTitle;
-          if (seo.metaDescription) setMetaHelper('description', seo.metaDescription);
-          if (seo.ogTitle) setPropHelper('og:title', seo.ogTitle);
-          if (seo.ogDescription) setPropHelper('og:description', seo.ogDescription);
-          if (seo.ogImage) setPropHelper('og:image', seo.ogImage);
-          if (seo.canonicalUrl) {
-            let canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
-            if (canonicalEl) canonicalEl.href = seo.canonicalUrl;
-          }
-          if (seo.structuredDataOrg) {
-            let s = document.querySelector("script[type='application/ld+json']") as HTMLScriptElement | null;
-            if (!s) { s = document.createElement('script'); s.type = 'application/ld+json'; document.head.appendChild(s); }
-            s.textContent = seo.structuredDataOrg;
-          }
-        }
-
-        // Global verification & crawler directives
-        if (seo.searchKeywords) setMetaHelper('keywords', seo.searchKeywords);
-        if (seo.googleVerification) setMetaHelper('google-site-verification', seo.googleVerification);
-        if (seo.bingVerification) setMetaHelper('msvalidate.01', seo.bingVerification);
-        if (seo.robotsDirective && !['404', 'search', 'dashboard'].includes(activeView)) {
-          setMetaHelper('robots', seo.robotsDirective);
-        }
-        if (seo.author) setMetaHelper('author', seo.author);
-        if (Array.isArray(seo.trendingHashtags) && seo.trendingHashtags.length > 0) {
-          activeTrendingHashtags = [...seo.trendingHashtags];
-          renderGalleryTagPills();
-        }
-      }
-    }, () => {});
-
-    // 1. Hero
-    const heroRef = doc(db, 'siteConfigs', 'hero');
-    onSnapshot(heroRef, (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        const headlineEl = document.getElementById('hero-headline');
-        const subtitleEl = document.getElementById('hero-subtitle');
-        const badgeEl = document.getElementById('hero-event-badge');
-        if (headlineEl && data.headline) headlineEl.innerHTML = data.headline;
-        if (subtitleEl && data.subtitle) subtitleEl.innerText = data.subtitle;
-        if (badgeEl && data.badgeText) badgeEl.innerText = data.badgeText;
-        if (data.typewriterPhrases && Array.isArray(data.typewriterPhrases)) {
-          typewriterPhrases = data.typewriterPhrases;
-        }
-      }
-    }, (err) => {
-      handleFirestoreError(err, OperationType.GET, 'siteConfigs/hero');
-    });
-
-    // 2. Real-Time Dynamic Statistics Engine
-    const statsRef = doc(db, 'siteConfigs', 'stats');
-    onSnapshot(statsRef, (snap) => {
-      if (snap.exists()) {
-        cachedStatsConfig = snap.data();
-      } else {
-        cachedStatsConfig = {};
-      }
-      renderRealtimeStatsBar(cachedStatsConfig);
-    }, (err) => {
-      handleFirestoreError(err, OperationType.GET, 'siteConfigs/stats');
-    });
-
-    // 3. Seasonal Campaigns — live listener on 'seasonalCampaigns' collection
-    // Only campaigns with active:true (and within scheduledStart/scheduledEnd if set) render on homepage.
-    const campaignsRef = collection(db, 'seasonalCampaigns');
-    onSnapshot(query(campaignsRef, orderBy('order', 'asc')), (snap) => {
-      const bannerSec = document.getElementById('festive-special-banner-section');
-      const chipsEl = document.getElementById('hero-popular-chips');
-      const chipsWrapper = document.getElementById('hero-popular-chips-wrapper');
-
-      const now = new Date();
-
-      // Find first active campaign that is within its scheduled window (if any)
-      let activeCampaign: any = null;
-      for (const docSnap of snap.docs) {
-        const data = { id: docSnap.id, ...docSnap.data() } as any;
-        if (!data.active) continue;
-        // Check scheduling window
-        if (data.scheduledStart) {
-          const start = data.scheduledStart.seconds ? new Date(data.scheduledStart.seconds * 1000) : new Date(data.scheduledStart);
-          if (now < start) continue;
-        }
-        if (data.scheduledEnd) {
-          const end = data.scheduledEnd.seconds ? new Date(data.scheduledEnd.seconds * 1000) : new Date(data.scheduledEnd);
-          if (now > end) continue;
-        }
-        activeCampaign = data;
-        break; // Use the first valid active campaign (lowest order)
-      }
-
-      // Render (or clear) the festive banner
-      if (bannerSec) {
-        if (activeCampaign) {
-          bannerSec.innerHTML = `
-            <div class="${activeCampaign.bgClass || 'bg-gradient-to-br from-slate-900 to-indigo-950'} rounded-2xl p-6 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
-              <div class="space-y-2 max-w-2xl relative z-10">
-                <span class="px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold uppercase tracking-wider backdrop-blur-md">
-                  ${activeCampaign.tag || '🎉 Special Campaign'}
-                </span>
-                <h3 class="text-xl sm:text-2xl font-extrabold leading-snug">
-                  ${activeCampaign.title || ''}
-                </h3>
-                <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  ${activeCampaign.subtitle || ''}
-                </p>
-              </div>
-              <div class="flex items-center gap-3 shrink-0 relative z-10">
-                <button onclick="quickSearch('${(activeCampaign.searchQuery || '').replace(/'/g, "\\'")}')"
-                  class="px-6 py-3 bg-white hover:bg-slate-50 text-slate-900 font-extrabold text-xs sm:text-sm rounded-xl shadow-lg transition transform hover:scale-105 flex items-center gap-2">
-                  Explore Collection <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                </button>
-              </div>
-            </div>
-          `;
-          if (typeof lucide !== 'undefined') lucide.createIcons();
-        } else {
-          bannerSec.innerHTML = ''; // No active campaign — clean slate
-        }
-      }
-
-      // Render chips for the active campaign (or hide the chips wrapper)
-      if (chipsEl && chipsWrapper) {
-        if (activeCampaign && Array.isArray(activeCampaign.chips) && activeCampaign.chips.length > 0) {
-          chipsWrapper.classList.remove('hidden');
-          chipsEl.innerHTML = activeCampaign.chips.map((chip: any) => `
-            <button onclick="quickSearch('${(chip.query || chip.text || '').replace(/'/g, "\\'")}')"
-              class="px-3 py-1.5 rounded-full bg-white hover:bg-slate-50 text-slate-800 font-medium border border-slate-200/60 transition flex items-center gap-1.5 shadow-sm transform hover:scale-105">
-              ${chip.text || chip.query}
-            </button>
-          `).join('');
-        } else {
-          chipsEl.innerHTML = '';
-          chipsWrapper.classList.add('hidden');
-        }
-      }
-    }, (err) => {
-      handleFirestoreError(err, OperationType.LIST, 'seasonalCampaigns');
-    });
-
-    // 4. Community Section Configuration
-    const commRef = doc(db, 'siteConfigs', 'community');
-    onSnapshot(commRef, (snap) => {
-      const container = document.getElementById('community-section-container');
-      if (!container) return;
-      if (snap.exists()) {
-        const data = snap.data();
-        container.style.display = 'block';
-        container.innerHTML = `
-          <div class="flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
-              <i data-lucide="message-square" class="w-5 h-5"></i>
-            </div>
-            <div>
-              <h4 class="font-bold text-sm">${data.title}</h4>
-              <p class="text-xs text-slate-400">${data.subtitle || ''}</p>
-            </div>
+  if (bannerSec) {
+    if (activeCampaign) {
+      bannerSec.innerHTML = `
+        <div class="${activeCampaign.bgClass || 'bg-gradient-to-br from-slate-900 to-indigo-950'} rounded-2xl p-6 text-white shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
+          <div class="space-y-2 max-w-2xl relative z-10">
+            <span class="px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold uppercase tracking-wider backdrop-blur-md">
+              ${activeCampaign.tag || '🎉 Special Campaign'}
+            </span>
+            <h3 class="text-xl sm:text-2xl font-extrabold leading-snug">
+              ${activeCampaign.title || ''}
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              ${activeCampaign.subtitle || ''}
+            </p>
           </div>
-          <p class="text-xs text-slate-300 leading-relaxed">${data.description || ''}</p>
-          <button onclick="window.open('${data.inviteUrl || '#'}', '_blank')" class="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl transition">
-            ${data.buttonText || 'Join Community'}
-          </button>
-        `;
+          <div class="flex items-center gap-3 shrink-0 relative z-10">
+            <button onclick="quickSearch('${(activeCampaign.searchQuery || '').replace(/'/g, "\\'")}')"
+              class="px-6 py-3 bg-white hover:bg-slate-50 text-slate-900 font-extrabold text-xs sm:text-sm rounded-xl shadow-lg transition transform hover:scale-105 flex items-center gap-2">
+              Explore Collection <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      `;
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    } else {
+      bannerSec.innerHTML = '';
+    }
+  }
+
+  if (chipsEl && chipsWrapper) {
+    if (activeCampaign && Array.isArray(activeCampaign.chips) && activeCampaign.chips.length > 0) {
+      chipsWrapper.classList.remove('hidden');
+      chipsEl.innerHTML = activeCampaign.chips.map((chip: any) => `
+        <button onclick="quickSearch('${(chip.query || chip.text || '').replace(/'/g, "\\'")}')"
+          class="px-3 py-1.5 rounded-full bg-white hover:bg-slate-50 text-slate-800 font-medium border border-slate-200/60 transition flex items-center gap-1.5 shadow-sm transform hover:scale-105">
+          ${chip.text || chip.query}
+        </button>
+      `).join('');
+    } else {
+      chipsEl.innerHTML = '';
+      chipsWrapper.classList.add('hidden');
+    }
+  }
+}
+
+function applyContactSettingsData(contactData: any) {
+  const defaultSiteEmail = 'promptsone@gmail.com';
+  const setEl = (id: string, text: string) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+  const iframe = document.getElementById('contact-page-map') as HTMLIFrameElement;
+  const mapContainer = document.getElementById('contact-page-map-container');
+  const submitBtn = document.getElementById('contact-submit-btn') as HTMLButtonElement;
+
+  let contactEmail = defaultSiteEmail;
+  if (contactData) {
+    if (contactData.email && contactData.email.trim()) {
+      contactEmail = contactData.email.trim();
+    }
+    if (iframe && mapContainer) {
+      if (contactData.googleMapsEmbed && contactData.googleMapsEmbed !== 'about:blank' && contactData.googleMapsEmbed.startsWith('http')) {
+        iframe.src = contactData.googleMapsEmbed;
+        mapContainer.classList.remove('hidden');
       } else {
-        container.style.display = 'none';
+        mapContainer.classList.add('hidden');
       }
-      if (typeof lucide !== 'undefined') lucide.createIcons();
-    }, (err) => {
-      handleFirestoreError(err, OperationType.GET, 'siteConfigs/community');
-    });
-
-    // 5. Contact Desk & Social Media Settings
-    // =============================================================================
-    // SITE CONTACT CONFIGURATION (Update your real contact email below)
-    // =============================================================================
-    const defaultSiteEmail = 'promptsone@gmail.com'; // <-- REPLACE WITH YOUR REAL CONTACT EMAIL
-
-    const contactSettingsRef = doc(db, 'settings', 'contact');
-    onSnapshot(contactSettingsRef, (snap) => {
-      const setEl = (id: string, text: string) => { const el = document.getElementById(id); if (el) el.textContent = text; };
-      const iframe = document.getElementById('contact-page-map') as HTMLIFrameElement;
-      const mapContainer = document.getElementById('contact-page-map-container');
-      const submitBtn = document.getElementById('contact-submit-btn') as HTMLButtonElement;
-
-      let contactEmail = defaultSiteEmail;
-      let contactData: any = {};
-
-      if (snap.exists()) {
-        contactData = snap.data();
-        if (contactData.email && contactData.email.trim()) {
-          contactEmail = contactData.email.trim();
-        }
-
-        if (iframe && mapContainer) {
-          if (contactData.googleMapsEmbed && contactData.googleMapsEmbed !== 'about:blank' && contactData.googleMapsEmbed.startsWith('http')) {
-            iframe.src = contactData.googleMapsEmbed;
-            mapContainer.classList.remove('hidden');
-          } else {
-            mapContainer.classList.add('hidden');
-          }
-        }
-
-        if (submitBtn) {
-          if (contactData.contactFormEnabled === false) {
-            submitBtn.disabled = true;
-            submitBtn.innerHTML = `<i data-lucide="lock" class="w-4 h-4"></i> Form Disabled by Admin`;
-            submitBtn.className = 'w-full sm:w-auto px-6 py-3 bg-slate-400 text-white font-extrabold rounded-xl cursor-not-allowed flex items-center justify-center gap-2';
-          } else {
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i> Submit Inquiry`;
-            submitBtn.className = 'w-full sm:w-auto px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-xl transition shadow-md shadow-blue-500/25 flex items-center justify-center gap-2';
-          }
-        }
+    }
+    if (submitBtn) {
+      if (contactData.contactFormEnabled === false) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = `<i data-lucide="lock" class="w-4 h-4"></i> Form Disabled by Admin`;
+        submitBtn.className = 'w-full sm:w-auto px-6 py-3 bg-slate-400 text-white font-extrabold rounded-xl cursor-not-allowed flex items-center justify-center gap-2';
+      } else {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `<i data-lucide="send" class="w-4 h-4"></i> Submit Inquiry`;
+        submitBtn.className = 'w-full sm:w-auto px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-xl transition shadow-md shadow-blue-500/25 flex items-center justify-center gap-2';
       }
+    }
+  }
 
-      setEl('footer-email', contactEmail);
-      const footerEmailEl = document.getElementById('footer-email') as HTMLAnchorElement | null;
-      if (footerEmailEl && footerEmailEl.tagName === 'A') footerEmailEl.href = `mailto:${contactEmail}`;
+  setEl('footer-email', contactEmail);
+  const footerEmailEl = document.getElementById('footer-email') as HTMLAnchorElement | null;
+  if (footerEmailEl && footerEmailEl.tagName === 'A') footerEmailEl.href = `mailto:${contactEmail}`;
 
-      setEl('contact-page-email', contactEmail);
-      const contactPageEmailEl = document.getElementById('contact-page-email') as HTMLAnchorElement | null;
-      if (contactPageEmailEl && contactPageEmailEl.tagName === 'A') contactPageEmailEl.href = `mailto:${contactEmail}`;
+  setEl('contact-page-email', contactEmail);
+  const contactPageEmailEl = document.getElementById('contact-page-email') as HTMLAnchorElement | null;
+  if (contactPageEmailEl && contactPageEmailEl.tagName === 'A') contactPageEmailEl.href = `mailto:${contactEmail}`;
 
-      renderFooterSocialLinks(contactData);
-      if (typeof lucide !== 'undefined') lucide.createIcons();
-    }, (err) => {
-      handleFirestoreError(err, OperationType.GET, 'settings/contact');
+  renderFooterSocialLinks(contactData || {});
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+async function loadSiteConfigs(forceRefresh = false) {
+  const CACHE_KEY = 'promptsone_cache_v1_site_configs';
+  try {
+    if (!forceRefresh) {
+      const cached = getCachedData<any>(CACHE_KEY, CONFIG_CACHE_TTL_MS);
+      if (cached) {
+        siteConfigsLoaded = true;
+        if (cached.site) applySiteSettingsData(cached.site);
+        if (cached.seo) applySeoSettingsData(cached.seo);
+        if (Array.isArray(cached.campaigns)) applySeasonalCampaignsData(cached.campaigns);
+        applyContactSettingsData(cached.contact || {});
+        return;
+      }
+    }
+
+    const [siteSnap, seoSnap, contactSnap, campaignsSnap] = await Promise.all([
+      getDoc(doc(db, 'settings', 'site')).catch(() => null),
+      getDoc(doc(db, 'settings', 'seo')).catch(() => null),
+      getDoc(doc(db, 'settings', 'contact')).catch(() => null),
+      isVisibleContainer('festive-special-banner-section')
+        ? getDocs(query(collection(db, 'seasonalCampaigns'), orderBy('order', 'asc'), limit(6))).catch(() => null)
+        : Promise.resolve(null)
+    ]);
+
+    const siteData = siteSnap && siteSnap.exists() ? siteSnap.data() : null;
+    const seoData = seoSnap && seoSnap.exists() ? seoSnap.data() : null;
+    const contactData = contactSnap && contactSnap.exists() ? contactSnap.data() : {};
+    const campaignsData = campaignsSnap
+      ? campaignsSnap.docs.map(d => {
+          const raw = d.data() as any;
+          return {
+            id: d.id,
+            ...raw,
+            scheduledStart: raw.scheduledStart?.seconds ? { seconds: raw.scheduledStart.seconds } : (raw.scheduledStart ?? null),
+            scheduledEnd: raw.scheduledEnd?.seconds ? { seconds: raw.scheduledEnd.seconds } : (raw.scheduledEnd ?? null)
+          };
+        })
+      : [];
+
+    setCachedData(CACHE_KEY, {
+      site: siteData,
+      seo: seoData,
+      contact: contactData,
+      campaigns: campaignsData
     });
+    siteConfigsLoaded = true;
+
+    if (siteData) applySiteSettingsData(siteData);
+    if (seoData) applySeoSettingsData(seoData);
+    if (campaignsSnap) applySeasonalCampaignsData(campaignsData);
+    applyContactSettingsData(contactData);
+    renderRealtimeStatsBar(cachedStatsConfig);
   } catch (err) {
     console.warn('Error loading site configs:', err);
   }
@@ -1192,14 +1201,52 @@ const DEFAULT_AI_TOOLS = [
   { id: 'tool-leonardo', name: 'Leonardo AI', slug: 'leonardo-ai', icon: 'palette', color: 'text-violet-600', websiteUrl: 'https://leonardo.ai', count: '25+ Prompts', order: 7, isActive: true, isFeatured: false, logoUrl: '' }
 ];
 
-// Live listener for AI Tools collection
-function loadAIToolsListener() {
-  const toolsRef = collection(db, 'aiTools');
-  onSnapshot(toolsRef, (snap) => {
-    const badgesContainer = document.getElementById('hero-floating-badges');
-    const exploreGrid = document.getElementById('explore-tools-grid');
-    const sidebarContainer = document.getElementById('sidebar-popular-tools');
+function applyAIToolsList(toolsList: any[]) {
+  liveAITools = toolsList;
 
+  const exploreGrid = document.getElementById('explore-tools-grid');
+  const formToolSelect = document.getElementById('form-tool') as HTMLSelectElement;
+  const searchToolSelect = document.getElementById('search-tool-select') as HTMLSelectElement;
+  const toolFilterSelect = document.getElementById('tool-filter-select') as HTMLSelectElement;
+  const pfToolSelect = document.getElementById('pf-tool') as HTMLSelectElement;
+
+  if (exploreGrid) {
+    exploreGrid.innerHTML = toolsList.map(t => {
+      const tSlug = (t.slug || t.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      return `
+      <a href="/${tSlug}" aria-label="Filter prompts by ${t.name}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); filterByTool('${t.name}');}" class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-card hover:shadow-card-hover transition cursor-pointer text-center group block">
+        <div class="w-10 h-10 rounded-xl bg-slate-50 ${t.color || 'text-blue-600'} font-extrabold flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition">
+          ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-6 h-6 object-contain mx-auto" alt="${t.name} logo" width="24" height="24" loading="lazy" decoding="async" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 mx-auto"></i>`}
+        </div>
+        <div class="font-bold text-xs text-slate-900">${t.name}</div>
+        <div class="text-[10px] text-slate-500 font-medium">${t.count || '0 Prompts'}</div>
+      </a>
+    `; }).join('');
+  }
+
+  const toolOptionsHtml = toolsList.map(t => `<option value="${t.name}">${t.name}</option>`).join('');
+  if (formToolSelect && toolsList.length > 0) formToolSelect.innerHTML = toolOptionsHtml;
+  if (pfToolSelect && toolsList.length > 0) pfToolSelect.innerHTML = toolOptionsHtml;
+  if (searchToolSelect && toolsList.length > 0) searchToolSelect.innerHTML = `<option value="all">All AI Tools</option>` + toolOptionsHtml;
+  if (toolFilterSelect && toolsList.length > 0) toolFilterSelect.innerHTML = `<option value="all">All AI Tools</option>` + toolOptionsHtml;
+
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+// One-time cached loader for AI Tools collection (30-min TTL)
+async function loadAITools(forceRefresh = false): Promise<void> {
+  const CACHE_KEY = 'promptsone_cache_v1_ai_tools';
+  if (!forceRefresh) {
+    const cached = getCachedData<any[]>(CACHE_KEY, CONFIG_CACHE_TTL_MS);
+    if (cached && cached.length > 0) {
+      aiToolsLoadedFromCloud = true;
+      applyAIToolsList(cached);
+      return;
+    }
+  }
+
+  try {
+    const snap = await getDocs(collection(db, 'aiTools'));
     let toolsList: any[] = [];
     if (snap.empty) {
       toolsList = [...DEFAULT_AI_TOOLS];
@@ -1211,112 +1258,95 @@ function loadAIToolsListener() {
       if (toolsList.length === 0) toolsList = [...DEFAULT_AI_TOOLS];
     }
 
-    liveAITools = toolsList;
-
-    // Render 1: Floating badges (Official logos or icons, keeping floating animation)
-    if (badgesContainer) {
-      const floatingClasses = [
-        "absolute -top-12 -left-8 z-20 animate-float-slow px-2.5 py-2.5 rounded-full glass-badge shadow-md hover:scale-110 transition cursor-pointer flex items-center justify-center border border-emerald-300/80 bg-emerald-50/90",
-        "absolute -top-10 -right-8 z-20 animate-float-delayed px-2.5 py-2.5 rounded-full glass-badge shadow-md hover:scale-110 transition cursor-pointer flex items-center justify-center border border-blue-300/80 bg-blue-50/90",
-        "hidden md:flex absolute top-20 -left-14 z-20 animate-float-reverse px-2.5 py-2.5 rounded-full glass-badge shadow-md hover:scale-110 transition cursor-pointer items-center justify-center border border-purple-300/80 bg-purple-50/90",
-        "hidden md:flex absolute top-20 -right-14 z-20 animate-float-slow px-2.5 py-2.5 rounded-full glass-badge shadow-md hover:scale-110 transition cursor-pointer items-center justify-center border border-amber-300/80 bg-amber-50/90",
-        "hidden lg:flex absolute top-48 -left-16 z-20 animate-float-delayed px-2.5 py-2.5 rounded-full glass-badge shadow-md hover:scale-110 transition cursor-pointer items-center justify-center border border-indigo-300/80 bg-indigo-50/90",
-        "hidden lg:flex absolute top-48 -right-16 z-20 animate-float-reverse px-2.5 py-2.5 rounded-full glass-badge shadow-md hover:scale-110 transition cursor-pointer items-center justify-center border border-rose-300/80 bg-rose-50/90",
-        "hidden xl:flex absolute -bottom-10 -left-10 z-20 animate-float-pulse px-2.5 py-2.5 rounded-full glass-badge shadow-md hover:scale-110 transition cursor-pointer items-center justify-center border border-pink-300/80 bg-pink-50/90",
-        "hidden xl:flex absolute -bottom-10 -right-10 z-20 animate-float-slow px-2.5 py-2.5 rounded-full glass-badge shadow-md hover:scale-110 transition cursor-pointer items-center justify-center border border-orange-300/80 bg-orange-50/90"
-      ];
-      badgesContainer.innerHTML = toolsList.slice(0, 8).map((t, idx) => `
-        <div role="button" tabindex="0" aria-label="Filter prompts by ${t.name}" onkeydown="if(event.key==='Enter'||event.key===' ')filterByTool('${t.name}')" onclick="filterByTool('${t.name}')" class="${floatingClasses[idx] || floatingClasses[0]}" title="${t.name}">
-          ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-5 h-5 object-contain" alt="${t.name} logo" width="20" height="20" loading="lazy" decoding="async" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 ${t.color || 'text-blue-600'}"></i>`}
-        </div>
-      `).join('');
-    }
-
-    // Render 2: Explore by AI tool grid
-    if (exploreGrid) {
-      exploreGrid.innerHTML = toolsList.map(t => {
-        const tSlug = (t.slug || t.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-        return `
-        <a href="/${tSlug}" aria-label="Filter prompts by ${t.name}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); filterByTool('${t.name}');}" class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-card hover:shadow-card-hover transition cursor-pointer text-center group block">
-          <div class="w-10 h-10 rounded-xl bg-slate-50 ${t.color || 'text-blue-600'} font-extrabold flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition">
-            ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-6 h-6 object-contain mx-auto" alt="${t.name} logo" width="24" height="24" loading="lazy" decoding="async" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 mx-auto"></i>`}
-          </div>
-          <div class="font-bold text-xs text-slate-900">${t.name}</div>
-          <div class="text-[10px] text-slate-500 font-medium">${t.count || '0 Prompts'}</div>
-        </a>
-      `; }).join('');
-    }
-
-    // Render 3: Sidebar Popular AI Tools widget
-    if (sidebarContainer) {
-      sidebarContainer.innerHTML = toolsList.slice(0, 5).map(t => {
-        const tSlug = (t.slug || t.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-        return `
-        <a href="/${tSlug}" aria-label="Filter prompts by ${t.name}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); filterByTool('${t.name}');}" class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
-          <div class="flex items-center gap-2.5">
-            ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-4 h-4 object-contain" alt="${t.name} logo" width="16" height="16" loading="lazy" decoding="async" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-4 h-4 ${t.color || 'text-blue-600'}"></i>`}
-            <span class="text-xs font-bold text-slate-800">${t.name}</span>
-          </div>
-          <span class="text-[10px] font-semibold text-slate-400">${t.count || '0 Prompts'}</span>
-        </a>
-      `; }).join('');
-    }
-
-    // Render 4: Form & Search Filter Select Dropdowns
-    const formToolSelect = document.getElementById('form-tool') as HTMLSelectElement;
-    const searchToolSelect = document.getElementById('search-tool-select') as HTMLSelectElement;
-    const toolFilterSelect = document.getElementById('tool-filter-select') as HTMLSelectElement;
-    const pfToolSelect = document.getElementById('pf-tool') as HTMLSelectElement;
-
-    const toolOptionsHtml = toolsList.map(t => `<option value="${t.name}">${t.name}</option>`).join('');
-    if (formToolSelect && toolsList.length > 0) formToolSelect.innerHTML = toolOptionsHtml;
-    if (pfToolSelect && toolsList.length > 0) pfToolSelect.innerHTML = toolOptionsHtml;
-    if (searchToolSelect && toolsList.length > 0) searchToolSelect.innerHTML = `<option value="all">All AI Tools</option>` + toolOptionsHtml;
-    if (toolFilterSelect && toolsList.length > 0) toolFilterSelect.innerHTML = `<option value="all">All AI Tools</option>` + toolOptionsHtml;
-
-    if (typeof lucide !== 'undefined') lucide.createIcons();
+    aiToolsLoadedFromCloud = true;
+    setCachedData(CACHE_KEY, toolsList);
+    applyAIToolsList(toolsList);
 
     if (activeView === '404' && window.location.pathname !== '/' && window.location.pathname !== '/404') {
       handleAppRouting(false);
     }
-  }, (err) => {
+  } catch (err) {
+    if (liveAITools.length === 0) applyAIToolsList([...DEFAULT_AI_TOOLS]);
     handleFirestoreError(err, OperationType.LIST, 'aiTools');
-  });
+  }
 }
 
 // =============================================================================
 // INITIALIZATION
 // =============================================================================
 
-window.addEventListener('DOMContentLoaded', () => {
-  initInAppBrowserHandler();
-
-  // Preserve pre-rendered SSR cards/links on initial paint; only show skeletons when empty
-  const initPromptsGrid = document.getElementById('prompts-grid');
-  if (initPromptsGrid && !initPromptsGrid.querySelector('a[href^="/prompt/"]')) {
-    renderLoadingSkeleton(initPromptsGrid, 12);
+function isGalleryRoutePath(rawPathname: string): boolean {
+  const clean = (rawPathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
+  if (
+    clean.startsWith('/prompt/') ||
+    clean.startsWith('/prompts/') ||
+    clean.startsWith('/blog/') ||
+    clean === '/blog' ||
+    clean === '/about' ||
+    clean === '/privacy' ||
+    clean === '/terms' ||
+    clean === '/cookies' ||
+    clean === '/disclaimer' ||
+    clean === '/contact' ||
+    clean === '/docs' ||
+    clean === '/dashboard' ||
+    clean === '/admin' ||
+    clean === '/admin.html'
+  ) {
+    return false;
   }
-  const initTrendingGrid = document.getElementById('trending-prompts-container');
-  if (initTrendingGrid && !initTrendingGrid.querySelector('a[href^="/prompt/"]')) {
-    renderTrendingSkeletons(initTrendingGrid, 5);
+  return true;
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  // 0. Host canonicalization BEFORE In-App Browser redirect or router handling
+  if (typeof window !== 'undefined' && window.location.hostname === 'www.promptsone.com') {
+    window.location.replace(`https://promptsone.com${window.location.pathname}${window.location.search}${window.location.hash}`);
+    return;
+  }
+
+  attachWindowGlobalFunctions();
+
+  const initialIsGallery = isGalleryRoutePath(window.location.pathname);
+
+  // Preserve pre-rendered SSR cards/links on initial paint; only show skeletons on gallery routes when empty
+  const initPromptsGrid = document.getElementById('prompts-grid');
+  if (initialIsGallery && initPromptsGrid && !initPromptsGrid.querySelector('a[href^="/prompt/"]')) {
+    renderLoadingSkeleton(initPromptsGrid, 12);
   }
 
   testConnection();
   setupAuthListener();
 
-  // Load configs & tools from Firestore
-  loadSiteConfigs();
-  loadAIToolsListener();
+  // Load configs & taxonomies using TTL-cached one-time queries (0 Firestore reads on cache hit)
+  const siteConfigsPromise = loadSiteConfigs();
+  const toolsPromise = loadAITools();
+  const categoriesPromise = loadCategories();
+  const subcategoriesPromise = loadSubcategories();
 
-  // Load data from Firestore (efficient, paginated)
-  loadInitialPrompts();
-  loadCategoriesListener();
-  loadSubcategoriesListener();
-  loadTrendingPrompts();
+  // Execute routing BEFORE starting gallery fetch so sort/category/tool filters are known
+  // and deep-linked routes (/prompt/:slug, /blog/:slug) never trigger unnecessary home gallery reads.
+  handleAppRouting(true);
+
+  // If unknown slug hit 404 before remote taxonomies loaded, re-check once after taxonomies resolve
+  if (activeView === '404' && (!categoriesLoadedFromCloud || !subcategoriesLoadedFromCloud || !aiToolsLoadedFromCloud)) {
+    Promise.all([toolsPromise, categoriesPromise, subcategoriesPromise]).then(() => {
+      if (activeView === '404' && window.location.pathname !== '/' && window.location.pathname !== '/404') {
+        handleAppRouting(false);
+      }
+    });
+  }
+
+  if (initialIsGallery) {
+    ensureHomePromptsLoaded();
+    loadTrendingPrompts();
+  }
 
   initTypewriter();
-  handleAppRouting(true);
-  injectThirdPartyScripts();
+  siteConfigsPromise.then(() => injectThirdPartyScripts());
+
+  // Initialize In-App Browser helper AFTER route/view & canonical URL have settled
+  initInAppBrowserHandler();
 
   // Initialize production-grade monetization system (AdSense + Sponsored Ads)
   initAdsSystem().catch(err => console.warn('Monetization init notice:', err));
@@ -1339,7 +1369,6 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  attachWindowGlobalFunctions();
   if (typeof lucide !== 'undefined') lucide.createIcons();
 });
 
@@ -1354,10 +1383,11 @@ function setupAuthListener() {
 
     if (user) {
       try {
-        await syncUserDoc(user);
-        currentUserRole = await getUserRole(user);
-        listenToUserBookmarks(user.uid);
-        listenToUserLikes(user.uid);
+        currentUserRole = await syncUserDoc(user);
+        await Promise.all([
+          loadUserBookmarks(user.uid),
+          loadUserLikes(user.uid)
+        ]);
       } catch (e) {
         console.warn('Auth sync notice:', e);
       }
@@ -1376,117 +1406,196 @@ function setupAuthListener() {
     }
 
     renderAuthUI();
-    renderAll(); // Re-render from cache with updated auth/bookmark state
+    if (user) {
+      renderCategoryPills();
+      renderAIToolsList();
+      populateFormCategoryOptions();
+      syncBookmarkIconsInDOM();
+    } else if (activeView !== 'home' || !document.querySelector('#prompts-grid [data-prompt-id]')) {
+      renderAll();
+    } else {
+      // Avoid rebuilding #prompts-grid DOM right after boot for signed-out guests
+      syncBookmarkIconsInDOM();
+    }
+
+    // If user landed directly on /dashboard while auth was initializing, load now
+    if (activeView === 'dashboard') {
+      loadUserPrompts();
+    }
   });
 }
 
 // =============================================================================
-// FIRESTORE DATA LOADING — PAGINATED, EFFICIENT
+// FIRESTORE DATA LOADING — CACHED + PAGINATED (NO UNBOUNDED ONSNAPSHOT)
 // =============================================================================
 
+function getActiveFeedScopeKey(): string {
+  const catKey = (currentCategoryFilter || 'all').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const subKey = (currentSubcategoryFilter || 'all').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const toolKey = (currentToolFilter || 'all').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return `promptsone_feed_v2_${catKey}_${subKey}_${toolKey}_${currentSortType}`;
+}
+
+function buildPromptsFeedQuery(cursorDoc: QueryDocumentSnapshot<DocumentData> | null, pageLimit: number, withOrderBy = true) {
+  const constraints: any[] = [where('status', '==', 'approved')];
+  if (currentCategoryFilter) {
+    constraints.push(where('category', '==', currentCategoryFilter));
+  } else if (currentToolFilter !== 'all') {
+    constraints.push(where('tool', '==', currentToolFilter));
+  }
+
+  if (withOrderBy) {
+    if (currentSortType === 'newest') {
+      constraints.push(orderBy('createdAt', 'desc'));
+    } else if (currentSortType === 'likes' || currentSortType === 'trending') {
+      constraints.push(orderBy('likes', 'desc'));
+    } else {
+      constraints.push(orderBy('views', 'desc'));
+    }
+  }
+
+  if (cursorDoc) {
+    constraints.push(startAfter(cursorDoc));
+  }
+  constraints.push(limit(pageLimit));
+  return query(collection(db, 'prompts'), ...constraints);
+}
+
+function applyLoadedFeedPrompts(loadedItems: PromptItem[], hasMore: boolean) {
+  prompts = loadedItems;
+  hasMorePrompts = hasMore;
+  homeFeedLoaded = true;
+  isInitialLoading = false;
+
+  if (prompts.length === 0) {
+    renderEmptyState(document.getElementById('prompts-grid'), 'No prompts found in the database', 'Be the first to share a free AI prompt!');
+  } else {
+    renderGalleryFromCache();
+  }
+
+  updateLoadMoreButton();
+  renderTrendingPromptsFromCache();
+  renderHeroVisualPanels(prompts);
+  renderLiveAITrendsTicker(prompts);
+  if (activeView === 'search') triggerSearchFilter();
+  if (activeView === 'categories') renderCategoriesDirectory();
+  if (activeView === 'collections') renderCollectionsPage();
+}
+
+function ensureHomePromptsLoaded(): Promise<void> {
+  const targetScope = getActiveFeedScopeKey();
+  if (homeFeedLoaded && currentFeedScopeKey === targetScope && prompts.length > 0) {
+    return Promise.resolve();
+  }
+  return loadInitialPrompts(false);
+}
+
 /**
- * Load the first page of approved prompts from Firestore.
- * Uses compound queries with orderBy for server-side sorting.
- * Falls back to simple approved query if composite index missing.
+ * Load the first page (20 docs) of approved prompts using TTL cache + one-time getDocs.
+ * Falls back gracefully without orderBy if composite index is absent.
  */
-function loadInitialPrompts() {
+async function loadInitialPrompts(forceRefresh = false): Promise<void> {
+  const scopeKey = getActiveFeedScopeKey();
+  currentFeedScopeKey = scopeKey;
+
+  if (!forceRefresh && initialPromptsLoadInFlight) {
+    return initialPromptsLoadInFlight;
+  }
+
   isInitialLoading = true;
   lastVisibleDoc = null;
-  hasMorePrompts = true;
-  currentToolFilter = 'all';
+  galleryDisplayLimit = HOME_PAGE_LIMIT;
 
-  if (unsubscribeInitialPrompts) {
-    unsubscribeInitialPrompts();
-    unsubscribeInitialPrompts = null;
+  const sortSelect = (document.getElementById('sort-select') || document.getElementById('gallery-sort-select')) as HTMLSelectElement | null;
+  if (sortSelect && sortSelect.value !== currentSortType) {
+    sortSelect.value = currentSortType;
+  }
+
+  // 1. Check client-side TTL cache first (0 Firestore reads)
+  if (!forceRefresh) {
+    const cachedFeed = getCachedData<{ items: PromptItem[]; hasMore: boolean }>(scopeKey, PROMPTS_CACHE_TTL_MS);
+    if (cachedFeed && Array.isArray(cachedFeed.items) && cachedFeed.items.length > 0) {
+      applyLoadedFeedPrompts(cachedFeed.items, cachedFeed.hasMore !== false);
+      mergePromptsIntoPool(cachedFeed.items);
+      return;
+    }
   }
 
   const gridEl = document.getElementById('prompts-grid');
-  if (gridEl && !gridEl.querySelector('a[href^="/prompt/"]')) {
+  if (gridEl && !gridEl.querySelector('a[href^="/prompt/"]') && prompts.length === 0) {
     renderLoadingSkeleton(gridEl, 12);
   }
 
-  const q = query(
-    collection(db, 'prompts'),
-    where('status', '==', 'approved'),
-    limit(1000)
-  );
-
-  unsubscribeInitialPrompts = onSnapshot(q, (snapshot) => {
-    isInitialLoading = false;
-    if (snapshot.empty) {
-      prompts = [];
-      renderEmptyState(document.getElementById('prompts-grid'), 'No prompts found in the database', 'Be the first to share a free AI prompt!');
-      renderTrendingPromptsFromCache();
-      renderHeroVisualPanels([]);
-      renderLiveAITrendsTicker([]);
-      return;
-    }
-
-    prompts = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem));
-    lastVisibleDoc = snapshot.docs[snapshot.docs.length - 1] ?? null;
-    hasMorePrompts = false;
+  const runFetch = async () => {
     try {
-      localStorage.setItem('promptsone_cached_prompts', JSON.stringify(prompts.slice(0, 100)));
-    } catch (_) {}
-
-    updateLoadMoreButton();
-    renderGalleryFromCache();
-    renderTrendingPromptsFromCache();
-    renderHeroVisualPanels(prompts);
-    renderLiveAITrendsTicker(prompts);
-    if (activeView === 'search') {
-      triggerSearchFilter();
-    }
-    if (activeView === 'categories') {
-      renderCategoriesDirectory();
-    }
-    if (activeView === 'collections') {
-      renderCollectionsPage();
-    }
-    if (activeView === 'details' && currentSelectedPrompt) {
-      renderRelatedPromptsAsync(currentSelectedPrompt);
-      renderRecommendationSections(currentSelectedPrompt);
-    }
-  }, (err) => {
-    console.warn('Initial prompts listener notice, falling back:', err);
-    getDocs(query(collection(db, 'prompts'), limit(1000))).then(fallbackSnap => {
-      isInitialLoading = false;
-      if (fallbackSnap.empty) {
-        prompts = [];
-        renderEmptyState(document.getElementById('prompts-grid'), 'No prompts found in the database', 'Be the first to share a free AI prompt!');
-        return;
-      }
-      prompts = fallbackSnap.docs
-        .map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem))
-        .filter(p => p.status === 'approved' || currentUserRole === 'admin');
-      lastVisibleDoc = fallbackSnap.docs[fallbackSnap.docs.length - 1] ?? null;
-      hasMorePrompts = false;
+      let snapshot;
       try {
-        localStorage.setItem('promptsone_cached_prompts', JSON.stringify(prompts.slice(0, 100)));
-      } catch (_) {}
-      updateLoadMoreButton();
-      renderGalleryFromCache();
-      renderTrendingPromptsFromCache();
-      renderHeroVisualPanels(prompts);
-      renderLiveAITrendsTicker(prompts);
-      if (activeView === 'search') {
-        triggerSearchFilter();
+        snapshot = await getDocs(buildPromptsFeedQuery(null, HOME_PAGE_LIMIT, true));
+        // If trending filter returned empty, fall back to top liked approved prompts
+        if (snapshot.empty && currentSortType === 'trending') {
+          snapshot = await getDocs(query(collection(db, 'prompts'), where('status', '==', 'approved'), orderBy('likes', 'desc'), limit(HOME_PAGE_LIMIT)));
+        }
+      } catch (indexErr) {
+        console.warn('Composite index unavailable for ordered query, using bounded fallback:', indexErr);
+        snapshot = await getDocs(buildPromptsFeedQuery(null, HOME_PAGE_LIMIT, false));
       }
-      if (activeView === 'details' && currentSelectedPrompt) {
-        renderRelatedPromptsAsync(currentSelectedPrompt);
-        renderRecommendationSections(currentSelectedPrompt);
-      }
-    }).catch(fallbackErr => {
-      console.warn('Fallback query failed:', fallbackErr);
+
+      const loaded = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem));
+      lastVisibleDoc = snapshot.docs[snapshot.docs.length - 1] ?? null;
+      const moreAvailable = snapshot.docs.length === HOME_PAGE_LIMIT;
+
+      setCachedData(scopeKey, {
+        items: loaded.map(serializePromptForCache),
+        hasMore: moreAvailable
+      });
+      mergePromptsIntoPool(loaded);
+      applyLoadedFeedPrompts(loaded, moreAvailable);
+    } catch (err) {
+      console.warn('Initial prompts query failed, using cached fallback if available:', err);
       isInitialLoading = false;
-    });
-  });
+      if (prompts.length > 0) {
+        renderGalleryFromCache();
+      } else {
+        renderEmptyState(document.getElementById('prompts-grid'), 'Could not load prompts right now', 'Please tap Refresh to try again.');
+      }
+    } finally {
+      initialPromptsLoadInFlight = null;
+    }
+  };
+
+  initialPromptsLoadInFlight = runFetch();
+  return initialPromptsLoadInFlight;
 }
 
-// Categories: real-time listener (always current with Firestore, respects deletions & deactivations)
-function loadCategoriesListener() {
-  const categoriesRef = collection(db, 'categories');
-  onSnapshot(categoriesRef, (snapshot) => {
+async function refreshPromptsFeed(): Promise<void> {
+  const btn = document.getElementById('refresh-feed-btn');
+  const icon = btn?.querySelector('svg, i');
+  if (icon) icon.classList.add('animate-spin');
+  invalidateAllFeedCaches();
+  lastVisibleDoc = null;
+  homeFeedLoaded = false;
+  await loadInitialPrompts(true);
+  if (icon) icon.classList.remove('animate-spin');
+  showToast('Prompts refreshed!');
+}
+
+// Categories: TTL-cached one-time query (30-min cache; zero ongoing snapshot listener)
+async function loadCategories(forceRefresh = false): Promise<void> {
+  const CACHE_KEY = 'promptsone_cache_v1_categories';
+  if (!forceRefresh) {
+    const cached = getCachedData<CategoryItem[]>(CACHE_KEY, CONFIG_CACHE_TTL_MS);
+    if (cached && cached.length > 0) {
+      categories = cached;
+      categoriesLoadedFromCloud = true;
+      renderCategoryPills();
+      populateFormCategoryOptions();
+      return;
+    }
+  }
+
+  try {
+    const snapshot = await getDocs(collection(db, 'categories'));
+    categoriesLoadedFromCloud = true;
     if (snapshot.empty) {
       categories = [];
       renderCategoryPills();
@@ -1500,11 +1609,11 @@ function loadCategoriesListener() {
       .sort((a: any, b: any) => (a.order || 99) - (b.order || 99)) as CategoryItem[];
 
     categories = loaded;
+    setCachedData(CACHE_KEY, categories);
     try {
       localStorage.setItem('promptsone_cached_categories', JSON.stringify(categories));
     } catch (_) {}
 
-    // Reset filter if currently filtered category was deleted or deactivated
     if (currentCategoryFilter && !categories.some(c => c.name.toLowerCase() === currentCategoryFilter?.toLowerCase())) {
       currentCategoryFilter = null;
       currentSubcategoryFilter = null;
@@ -1514,19 +1623,27 @@ function loadCategoriesListener() {
 
     renderCategoryPills();
     populateFormCategoryOptions();
-
-    if (activeView === '404' && window.location.pathname !== '/' && window.location.pathname !== '/404') {
-      handleAppRouting(false);
-    }
-  }, (err) => {
-    console.warn('Categories snapshot notice:', err);
-  });
+  } catch (err) {
+    console.warn('Categories fetch notice:', err);
+  }
 }
 
-// Subcategories: real-time listener (always current with Firestore, respects deletions)
-function loadSubcategoriesListener() {
-  const subcategoriesRef = collection(db, 'subcategories');
-  onSnapshot(subcategoriesRef, (snapshot) => {
+// Subcategories: TTL-cached one-time query (30-min cache; zero ongoing snapshot listener)
+async function loadSubcategories(forceRefresh = false): Promise<void> {
+  const CACHE_KEY = 'promptsone_cache_v1_subcategories';
+  if (!forceRefresh) {
+    const cached = getCachedData<any[]>(CACHE_KEY, CONFIG_CACHE_TTL_MS);
+    if (cached && cached.length > 0) {
+      subcategories = cached;
+      subcategoriesLoadedFromCloud = true;
+      renderSubcategoryPills();
+      return;
+    }
+  }
+
+  try {
+    const snapshot = await getDocs(collection(db, 'subcategories'));
+    subcategoriesLoadedFromCloud = true;
     if (snapshot.empty) {
       subcategories = [];
       renderSubcategoryPills();
@@ -1540,44 +1657,57 @@ function loadSubcategoriesListener() {
       .sort((a: any, b: any) => (a.order || 99) - (b.order || 99));
 
     subcategories = loaded;
+    setCachedData(CACHE_KEY, subcategories);
     try {
       localStorage.setItem('promptsone_cached_subcategories', JSON.stringify(subcategories));
     } catch (_) {}
 
-    // Reset subcategory filter if currently filtered subcategory was removed
     if (currentSubcategoryFilter && !subcategories.some(s => s.name.toLowerCase() === currentSubcategoryFilter?.toLowerCase())) {
       currentSubcategoryFilter = null;
       renderGalleryFromCache();
     }
 
     renderSubcategoryPills();
-
-    if (activeView === '404' && window.location.pathname !== '/' && window.location.pathname !== '/404') {
-      handleAppRouting(false);
-    }
-  }, (err) => {
-    console.warn('Subcategories snapshot notice:', err);
-  });
+  } catch (err) {
+    console.warn('Subcategories fetch notice:', err);
+  }
 }
 
-// Dedicated Firestore query for trending section (not the full gallery)
-function loadTrendingPrompts() {
-  const container = document.getElementById('trending-prompts-container');
-  renderTrendingSkeletons(container, 5);
+// Trending section: skips hidden placeholder containers; reuses cache / bounded getDocs (max 12 -> top 5 ranked)
+async function loadTrendingPrompts(forceRefresh = false): Promise<void> {
+  if (!isVisibleContainer('trending-prompts-container')) return;
 
-  if (unsubscribeTrendingPrompts) {
-    unsubscribeTrendingPrompts();
-    unsubscribeTrendingPrompts = null;
+  const CACHE_KEY = 'promptsone_cache_v1_trending';
+  if (!forceRefresh) {
+    const cached = getCachedData<PromptItem[]>(CACHE_KEY, PROMPTS_CACHE_TTL_MS);
+    if (cached && cached.length > 0) {
+      renderTrendingPromptsUI(cached);
+      return;
+    }
   }
 
-  const q = query(
-    collection(db, 'prompts'),
-    where('status', '==', 'approved'),
-    where('trending', '==', true),
-    limit(10)
-  );
+  if (prompts.filter(p => p.status === 'approved').length >= 10) {
+    renderTrendingPromptsFromCache();
+    return;
+  }
 
-  unsubscribeTrendingPrompts = onSnapshot(q, (snapshot) => {
+  try {
+    let snapshot;
+    try {
+      snapshot = await getDocs(query(
+        collection(db, 'prompts'),
+        where('status', '==', 'approved'),
+        orderBy('likes', 'desc'),
+        limit(12)
+      ));
+    } catch {
+      snapshot = await getDocs(query(
+        collection(db, 'prompts'),
+        where('status', '==', 'approved'),
+        limit(12)
+      ));
+    }
+
     if (snapshot.empty) {
       renderTrendingPromptsFromCache();
       return;
@@ -1585,32 +1715,25 @@ function loadTrendingPrompts() {
 
     const trendingList = snapshot.docs
       .map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem))
-      .map(p => ({ ...p, _score: computeRankScore(p, '') }))
+      .map(p => ({ ...p, _score: computeRankScore(p, '', true) }))
       .sort((a, b) => (b._score ?? 0) - (a._score ?? 0))
       .slice(0, 5);
 
+    setCachedData(CACHE_KEY, trendingList.map(serializePromptForCache));
     renderTrendingPromptsUI(trendingList);
-  }, (err) => {
-    console.warn('Trending listener error, falling back to cache:', err);
+  } catch (err) {
+    console.warn('Trending fetch error, falling back to cache:', err);
     renderTrendingPromptsFromCache();
-  });
+  }
 }
 
 function renderTrendingPromptsFromCache() {
-  let trendingList = [...prompts]
-    .filter(p => p.trending && (p.status === 'approved' || currentUserRole === 'admin'))
-    .map(p => ({ ...p, _score: computeRankScore(p, '') }))
+  // Rank approved prompts by Instagram-style engagement + trending velocity so both flagged & organically hot prompts appear
+  const trendingList = [...prompts]
+    .filter(p => p.status === 'approved' || currentUserRole === 'admin')
+    .map(p => ({ ...p, _score: computeRankScore(p, '', true) }))
     .sort((a, b) => (b._score ?? 0) - (a._score ?? 0))
     .slice(0, 5);
-
-  // Fallback: if no flagged-trending prompts, use top ranked
-  if (trendingList.length === 0) {
-    trendingList = [...prompts]
-      .filter(p => p.status === 'approved' || currentUserRole === 'admin')
-      .map(p => ({ ...p, _score: computeRankScore(p, '') }))
-      .sort((a, b) => (b._score ?? 0) - (a._score ?? 0))
-      .slice(0, 5);
-  }
 
   renderTrendingPromptsUI(trendingList);
 }
@@ -1661,26 +1784,20 @@ function renderTrendingPromptsUI(trendingList: PromptItem[]) {
 // GALLERY RENDERING — CACHE-BASED, RANKED
 // =============================================================================
 
-let galleryDisplayLimit = 24;
+let galleryDisplayLimit = 20;
+let renderedFeedIds = new Set<string>();
 
-function renderGalleryFromCache() {
-  const grid = document.getElementById('prompts-grid');
-  if (!grid) return;
+function filterGalleryPool(source: PromptItem[]): PromptItem[] {
+  let pool = [...source];
 
-  let pool = [...prompts];
-
-  // Apply active category & subcategory filters
   if (currentCategoryFilter && currentSubcategoryFilter) {
     const scf = currentSubcategoryFilter.toLowerCase().trim();
-    const cf = currentCategoryFilter.toLowerCase().trim();
     pool = pool.filter(p => {
       const pSub = (((p as any).subcategory) || '').toLowerCase().trim();
       const pCat = (p.category || '').toLowerCase().trim();
       const pTitle = (p.title || '').toLowerCase();
       const pTags = Array.isArray(p.tags) ? p.tags.map((t: string) => t.toLowerCase()) : [];
-
-      const matchSub = pSub === scf || pCat === scf || pTags.includes(scf) || pTitle.includes(scf);
-      return matchSub;
+      return pSub === scf || pCat === scf || pTags.includes(scf) || pTitle.includes(scf);
     });
   } else if (currentSubcategoryFilter) {
     const scf = currentSubcategoryFilter.toLowerCase().trim();
@@ -1693,7 +1810,6 @@ function renderGalleryFromCache() {
     });
   } else if (currentCategoryFilter) {
     const cf = currentCategoryFilter.toLowerCase().trim();
-    // Subcategories belonging to this category
     const childSubs = subcategories
       .filter(s => {
         const pCat = (s.parentCategory || '').toLowerCase().trim();
@@ -1710,7 +1826,6 @@ function renderGalleryFromCache() {
     });
   }
 
-  // Apply active tool filter (case-insensitive & flexible match for ChatGPT/ChatGpt/Gemini variants)
   if (currentToolFilter !== 'all') {
     const tf = currentToolFilter.toLowerCase().trim();
     pool = pool.filter(p => {
@@ -1720,12 +1835,51 @@ function renderGalleryFromCache() {
     });
   }
 
-  // Apply canonical ranking
-  const scored = pool
-    .map(p => ({ ...p, _score: computeRankScore(p, '') }))
+  return pool;
+}
+
+function sortFeedPool(pool: PromptItem[], sortType: string): PromptItem[] {
+  if (sortType === 'newest') {
+    return [...pool].sort((a, b) => {
+      const diff = (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
+      return diff !== 0 ? diff : computeRankScore(b, '') - computeRankScore(a, '');
+    });
+  }
+  if (sortType === 'likes') {
+    return [...pool].sort((a, b) => {
+      const diff = (b.likes || 0) - (a.likes || 0);
+      return diff !== 0 ? diff : computeRankScore(b, '') - computeRankScore(a, '');
+    });
+  }
+  const trendingMode = sortType === 'trending';
+  return pool
+    .map(p => ({ ...p, _score: computeRankScore(p, '', trendingMode) }))
     .sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
+}
+
+function syncBookmarkIconsInDOM() {
+  document.querySelectorAll('[data-bookmark-btn]').forEach(btn => {
+    const id = btn.getAttribute('data-bookmark-btn');
+    if (!id) return;
+    const isBookmarked = bookmarks.includes(id);
+    const icon = btn.querySelector('svg, i');
+    if (icon) {
+      icon.classList.toggle('text-[#f5c518]', isBookmarked);
+      icon.classList.toggle('fill-[#f5c518]', isBookmarked);
+      icon.classList.toggle('text-slate-400', !isBookmarked);
+    }
+  });
+}
+
+function renderGalleryFromCache() {
+  const grid = document.getElementById('prompts-grid');
+  if (!grid) return;
+
+  const pool = filterGalleryPool(prompts);
+  const scored = sortFeedPool(pool, currentSortType);
 
   if (scored.length === 0) {
+    renderedFeedIds.clear();
     if (prompts.length === 0) {
       renderLoadingSkeleton(grid, 12);
       return;
@@ -1741,15 +1895,43 @@ function renderGalleryFromCache() {
   }
 
   const visiblePrompts = scored.slice(0, galleryDisplayLimit);
+  renderedFeedIds = new Set(visiblePrompts.map(p => p.id));
   grid.innerHTML = visiblePrompts.map(p => createPromptCardHTML(p)).join('');
-  
+
   // Inject sponsored ads & AdSense feed units
-  injectFeedAds('prompts-grid', 8);
-  // Re-run observer to bind the newly injected ad elements
+  injectFeedAds('prompts-grid', 8, false);
   setupAdObservers();
-  
+
   if (typeof lucide !== 'undefined') lucide.createIcons();
   updateLoadMoreButton(scored.length);
+}
+
+/**
+ * Append new Page 2 / Page 3 cards smoothly to the bottom of #prompts-grid
+ * WITHOUT re-sorting or destroying already-rendered cards above (prevents jump/flicker).
+ */
+function appendCardsToGallery(batch: PromptItem[], totalKnownCount: number) {
+  const grid = document.getElementById('prompts-grid');
+  if (!grid || renderedFeedIds.size === 0) {
+    renderGalleryFromCache();
+    return;
+  }
+
+  const filteredBatch = filterGalleryPool(batch).filter(p => !renderedFeedIds.has(p.id));
+  if (filteredBatch.length === 0) {
+    updateLoadMoreButton(totalKnownCount);
+    return;
+  }
+
+  const sortedBatch = sortFeedPool(filteredBatch, currentSortType);
+  sortedBatch.forEach(p => renderedFeedIds.add(p.id));
+  grid.insertAdjacentHTML('beforeend', sortedBatch.map(p => createPromptCardHTML(p)).join(''));
+
+  injectFeedAds('prompts-grid', 8, true);
+  setupAdObservers();
+
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+  updateLoadMoreButton(totalKnownCount);
 }
 
 function updateLoadMoreButton(totalScored?: number) {
@@ -1760,7 +1942,7 @@ function updateLoadMoreButton(totalScored?: number) {
     btn.classList.remove('hidden');
     const remaining = count - galleryDisplayLimit;
     btn.innerHTML = `Load More Prompts (${remaining} remaining)`;
-  } else if (!hasMorePrompts || currentToolFilter !== 'all') {
+  } else if (!hasMorePrompts) {
     btn.classList.add('hidden');
   } else {
     btn.classList.remove('hidden');
@@ -1769,24 +1951,26 @@ function updateLoadMoreButton(totalScored?: number) {
 }
 
 // =============================================================================
-// LOAD MORE — PROGRESSIVE CLIENT + FIRESTORE PAGINATION
+// LOAD MORE — PROGRESSIVE CLIENT + FIRESTORE CURSOR PAGINATION
 // =============================================================================
 
 async function loadMorePrompts() {
   if (isLoadingMore) return;
 
-  // Progressive rendering from in-memory pool first (DOM element optimization)
-  if (galleryDisplayLimit < prompts.length) {
-    galleryDisplayLimit += 24;
-    renderGalleryFromCache();
+  // Progressive rendering from in-memory pool first (0 Firestore reads)
+  const filteredPool = filterGalleryPool(prompts);
+  if (renderedFeedIds.size < filteredPool.length) {
+    const unrendered = filteredPool.filter(p => !renderedFeedIds.has(p.id));
+    const nextBatch = sortFeedPool(unrendered, currentSortType).slice(0, LOAD_MORE_LIMIT);
+    galleryDisplayLimit += nextBatch.length;
+    appendCardsToGallery(nextBatch, filteredPool.length);
     return;
   }
 
-  if (!hasMorePrompts || !lastVisibleDoc) {
+  if (!hasMorePrompts || prompts.length === 0) {
     showToast('All prompts already loaded');
     return;
   }
-  if (currentToolFilter !== 'all') return; // Tool filter disables pagination
 
   isLoadingMore = true;
   const btn = document.getElementById('load-more-btn');
@@ -1797,32 +1981,53 @@ async function loadMorePrompts() {
   }
 
   try {
-    let q;
-    if (currentSortType === 'newest') {
-      q = query(collection(db, 'prompts'), where('status', '==', 'approved'), orderBy('createdAt', 'desc'), startAfter(lastVisibleDoc), limit(LOAD_MORE_LIMIT));
-    } else if (currentSortType === 'likes') {
-      q = query(collection(db, 'prompts'), where('status', '==', 'approved'), orderBy('likes', 'desc'), startAfter(lastVisibleDoc), limit(LOAD_MORE_LIMIT));
-    } else if (currentSortType === 'trending') {
-      q = query(collection(db, 'prompts'), where('status', '==', 'approved'), where('trending', '==', true), orderBy('likes', 'desc'), startAfter(lastVisibleDoc), limit(LOAD_MORE_LIMIT));
-    } else {
-      q = query(collection(db, 'prompts'), where('status', '==', 'approved'), orderBy('views', 'desc'), startAfter(lastVisibleDoc), limit(LOAD_MORE_LIMIT));
+    // Re-acquire Firestore DocumentSnapshot cursor cleanly if page 1 came from localStorage cache
+    let cursorDoc = lastVisibleDoc;
+    if (!cursorDoc) {
+      const tailItem = prompts[prompts.length - 1];
+      if (tailItem?.id) {
+        const tailSnap = await getDoc(doc(db, 'prompts', tailItem.id));
+        if (tailSnap.exists()) {
+          cursorDoc = tailSnap as QueryDocumentSnapshot<DocumentData>;
+        }
+      }
     }
 
-    const snapshot = await getDocs(q);
+    if (!cursorDoc) {
+      hasMorePrompts = false;
+      updateLoadMoreButton();
+      showToast('All prompts loaded!');
+      return;
+    }
+
+    let snapshot;
+    try {
+      snapshot = await getDocs(buildPromptsFeedQuery(cursorDoc, LOAD_MORE_LIMIT, true));
+    } catch {
+      snapshot = await getDocs(buildPromptsFeedQuery(cursorDoc, LOAD_MORE_LIMIT, false));
+    }
+
     const newPrompts = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem));
 
+    let addedItems: PromptItem[] = [];
     if (newPrompts.length > 0) {
       const existingIds = new Set(prompts.map(p => p.id));
-      const unique = newPrompts.filter(p => !existingIds.has(p.id));
-      prompts = [...prompts, ...unique];
-      lastVisibleDoc = snapshot.docs[snapshot.docs.length - 1] ?? lastVisibleDoc;
-      galleryDisplayLimit += 24;
+      addedItems = newPrompts.filter(p => !existingIds.has(p.id));
+      prompts = [...prompts, ...addedItems];
+      lastVisibleDoc = snapshot.docs[snapshot.docs.length - 1] ?? cursorDoc;
+      galleryDisplayLimit += LOAD_MORE_LIMIT;
     }
 
     hasMorePrompts = snapshot.docs.length === LOAD_MORE_LIMIT;
-    renderGalleryFromCache();
+    const scopeKey = getActiveFeedScopeKey();
+    setCachedData(scopeKey, {
+      items: prompts.map(serializePromptForCache),
+      hasMore: hasMorePrompts
+    });
+    mergePromptsIntoPool(newPrompts);
+    appendCardsToGallery(addedItems, filterGalleryPool(prompts).length);
 
-    showToast(newPrompts.length > 0 ? `Loaded ${newPrompts.length} more prompts!` : 'All prompts loaded!');
+    showToast(addedItems.length > 0 ? `Loaded ${addedItems.length} more prompts!` : 'All prompts loaded!');
 
   } catch (err: any) {
     console.warn('Load more failed:', err.message);
@@ -1834,29 +2039,43 @@ async function loadMorePrompts() {
 }
 
 // =============================================================================
-// BOOKMARKS LISTENER
+// BOOKMARKS & LIKES (SESSION-CACHED ONE-TIME READS — NO REAL-TIME SNAPSHOTS)
 // =============================================================================
 
-function listenToUserBookmarks(userId: string) {
-  if (unsubscribeBookmarks) unsubscribeBookmarks();
-  const bookmarksRef = collection(db, 'users', userId, 'bookmarks');
-  unsubscribeBookmarks = onSnapshot(bookmarksRef, (snapshot) => {
+async function loadUserBookmarks(userId: string, forceRefresh = false) {
+  const cacheKey = `promptsone_user_bookmarks_v1_${userId}`;
+  if (!forceRefresh) {
+    const cached = getCachedData<string[]>(cacheKey, USER_CACHE_TTL_MS, true);
+    if (cached) {
+      bookmarks = cached;
+      return;
+    }
+  }
+  try {
+    const snapshot = await getDocs(collection(db, 'users', userId, 'bookmarks'));
     bookmarks = snapshot.docs.map(d => d.id);
-    renderAll();
-  }, (err) => {
-    console.warn(`Bookmarks listener notice for user ${userId}:`, err);
-  });
+    setCachedData(cacheKey, bookmarks, true);
+  } catch (err) {
+    console.warn(`Bookmarks load notice for user ${userId}:`, err);
+  }
 }
 
-function listenToUserLikes(userId: string) {
-  if (unsubscribeLikes) unsubscribeLikes();
-  const likesRef = collection(db, 'users', userId, 'likes');
-  unsubscribeLikes = onSnapshot(likesRef, (snapshot) => {
+async function loadUserLikes(userId: string, forceRefresh = false) {
+  const cacheKey = `promptsone_user_likes_v1_${userId}`;
+  if (!forceRefresh) {
+    const cached = getCachedData<string[]>(cacheKey, USER_CACHE_TTL_MS, true);
+    if (cached) {
+      userLikes = cached;
+      return;
+    }
+  }
+  try {
+    const snapshot = await getDocs(collection(db, 'users', userId, 'likes'));
     userLikes = snapshot.docs.map(d => d.id);
-    renderAll();
-  }, (err) => {
-    console.warn(`Likes listener notice for user ${userId}:`, err);
-  });
+    setCachedData(cacheKey, userLikes, true);
+  } catch (err) {
+    console.warn(`Likes load notice for user ${userId}:`, err);
+  }
 }
 
 // =============================================================================
@@ -2018,7 +2237,24 @@ function renderAuthUI() {
 
 let previousView = 'home';
 
-function navigateToTrending(updateUrl = true) {
+/**
+ * Safely canonicalizes browser path via replaceState while ALWAYS preserving
+ * query parameters (e.g. fbclid, igshid, utm_*, q) and hash fragments on deep links.
+ */
+function canonicalReplacePath(targetPath: string, stateObj: any = {}): void {
+  if (typeof window === 'undefined') return;
+  const cleanCurrent = window.location.pathname.replace(/\/+$/, '') || '/';
+  const cleanTarget = targetPath.replace(/\/+$/, '') || '/';
+  if (cleanCurrent !== cleanTarget || (window.location.pathname !== cleanTarget && window.location.pathname.endsWith('/') && cleanTarget !== '/')) {
+    window.history.replaceState(
+      stateObj,
+      '',
+      `${cleanTarget}${window.location.search}${window.location.hash}`
+    );
+  }
+}
+
+function navigateToTrending(updateUrl = true, skipFetch = false) {
   currentCategoryFilter = null;
   currentSubcategoryFilter = null;
   currentToolFilter = 'all';
@@ -2029,30 +2265,27 @@ function navigateToTrending(updateUrl = true) {
   renderSubcategoryPills();
   renderAIToolsList();
 
-  const sortSelect = document.getElementById('gallery-sort-select') as HTMLSelectElement | null;
+  const sortSelect = (document.getElementById('sort-select') || document.getElementById('gallery-sort-select')) as HTMLSelectElement | null;
   if (sortSelect) sortSelect.value = 'trending';
   const toolFilterSelect = document.getElementById('tool-filter-select') as HTMLSelectElement | null;
   if (toolFilterSelect) toolFilterSelect.value = 'all';
 
-  loadInitialPrompts();
-
-  // Scroll smoothly down to the gallery or trending section
-  setTimeout(() => {
-    const target = document.getElementById('gallery-section') || document.getElementById('trending-section');
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  }, 100);
+  if (!skipFetch) {
+    loadInitialPrompts();
+  }
 
   if (updateUrl) {
+    setTimeout(() => {
+      const target = document.getElementById('gallery-section') || document.getElementById('trending-section');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 100);
+
     window.history.pushState({ view: 'trending' }, '', '/trending');
     updatePageSEO({
       title: 'Trending AI Prompts & Viral Ideas | PromptsOne',
       description: 'Discover trending and viral AI prompts for ChatGPT and Gemini. Copy verified prompts updated daily.',
       canonicalUrl: 'https://promptsone.com/trending'
     });
-    sessionStorage.setItem('promptsone_last_path', '/trending');
-    localStorage.setItem('promptsone_last_path', '/trending');
   }
 }
 
@@ -2074,7 +2307,6 @@ const ROUTE_PATHS: Record<string, string> = {
 };
 
 function handleAppRouting(isInitial = false) {
-  // Client-side fallback for www -> non-www 301 redirection
   if (typeof window !== 'undefined' && window.location.hostname === 'www.promptsone.com') {
     window.location.replace(`https://promptsone.com${window.location.pathname}${window.location.search}${window.location.hash}`);
     return;
@@ -2086,32 +2318,33 @@ function handleAppRouting(isInitial = false) {
   // 0. Root URL '/' or common aliases ALWAYS explicitly default to HOME VIEW
   if (pathname === '/' || pathname === '' || pathname === '/index.html' || pathname === '/home') {
     if (pathname !== '/') {
-      window.history.replaceState({ view: 'home' }, '', '/');
+      canonicalReplacePath('/', { view: 'home' });
     }
-    sessionStorage.removeItem('promptsone_last_path');
-    localStorage.removeItem('promptsone_last_path');
     currentCategoryFilter = null;
     currentSubcategoryFilter = null;
     currentToolFilter = 'all';
-    currentSortType = 'trending';
+    currentSortType = 'popular';
     navigateTo('home', false);
     renderCategoryPills();
     renderSubcategoryPills();
     renderAIToolsList();
-    renderGalleryFromCache();
+    if (!isInitial) ensureHomePromptsLoaded();
     return;
   }
 
-  // Admin panel direct navigation
-  if (pathname === '/admin' || pathname === '/admin.html') {
-    window.location.href = '/admin.html';
+  // Admin panel direct navigation (guard against self-redirect loop)
+  if (pathname === '/admin') {
+    window.location.replace('/admin.html');
+    return;
+  }
+  if (pathname === '/admin.html') {
     return;
   }
 
-  // Canonical redirects for common URL variations & previous legacy category names
+  // Canonical redirects preserving Instagram/tracking query params & hashes
   if (pathname === '/couple-vibes' || pathname === '/couple' || pathname === '/couples') {
-    window.history.replaceState({ category: 'Couple Prompts' }, '', '/couple-prompts');
-    selectCategoryFilter('Couple Prompts', false);
+    canonicalReplacePath('/couple-prompts', { category: 'Couple Prompts' });
+    selectCategoryFilter('Couple Prompts', false, isInitial);
     updatePageSEO({
       title: 'Couple Prompts AI Prompts & Image Ideas | PromptsOne',
       description: 'Discover and copy free Couple Prompts AI prompts for ChatGPT, Gemini, Midjourney and Flux on PromptsOne.',
@@ -2120,8 +2353,8 @@ function handleAppRouting(isInitial = false) {
     return;
   }
   if (pathname === '/boys' || pathname === '/boy' || pathname === '/boysprompts') {
-    window.history.replaceState({ category: 'Boys Prompts' }, '', '/boys-prompts');
-    selectCategoryFilter('Boys Prompts', false);
+    canonicalReplacePath('/boys-prompts', { category: 'Boys Prompts' });
+    selectCategoryFilter('Boys Prompts', false, isInitial);
     updatePageSEO({
       title: 'Boys Prompts AI Prompts & Image Ideas | PromptsOne',
       description: 'Discover and copy free Boys Prompts AI prompts for ChatGPT, Gemini, Midjourney and Flux on PromptsOne.',
@@ -2130,8 +2363,8 @@ function handleAppRouting(isInitial = false) {
     return;
   }
   if (pathname === '/girls' || pathname === '/girl' || pathname === '/girlsprompts') {
-    window.history.replaceState({ category: 'Girls Prompts' }, '', '/girls-prompts');
-    selectCategoryFilter('Girls Prompts', false);
+    canonicalReplacePath('/girls-prompts', { category: 'Girls Prompts' });
+    selectCategoryFilter('Girls Prompts', false, isInitial);
     updatePageSEO({
       title: 'Girls Prompts AI Prompts & Image Ideas | PromptsOne',
       description: 'Discover and copy free Girls Prompts AI prompts for ChatGPT, Gemini, Midjourney and Flux on PromptsOne.',
@@ -2140,66 +2373,74 @@ function handleAppRouting(isInitial = false) {
     return;
   }
 
-  // 1. Backward-compatible hash handling (upgrades old # links to clean URLs)
+  // 1. Backward-compatible hash handling (upgrades old # links while keeping query params)
   if (hash.startsWith('#prompt/')) {
-    const promptId = hash.replace('#prompt/', '');
+    const promptId = decodeURIComponent(hash.replace('#prompt/', ''));
+    window.history.replaceState({ view: 'details', id: promptId }, '', `/prompt/${promptId}${window.location.search}`);
     openPromptDetail(promptId, false);
-    window.history.replaceState({ view: 'details', id: promptId }, '', `/prompt/${promptId}`);
     return;
   }
   if (hash.startsWith('#blog/')) {
-    const blogId = hash.replace('#blog/', '');
-    viewBlogPostDetail(blogId);
-    window.history.replaceState({ view: 'blog-detail', id: blogId }, '', `/blog/${blogId}`);
+    const blogId = decodeURIComponent(hash.replace('#blog/', ''));
+    window.history.replaceState({ view: 'blog-detail', id: blogId }, '', `/blog/${blogId}${window.location.search}`);
+    viewBlogPostDetail(blogId, true);
     return;
   }
   if (hash === '#search') {
+    window.history.replaceState({ view: 'search' }, '', `/search${window.location.search}`);
     navigateTo('search', false);
-    window.history.replaceState({ view: 'search' }, '', '/search');
     return;
   }
   if (hash === '#collections') {
+    window.history.replaceState({ view: 'collections' }, '', `/collections${window.location.search}`);
     navigateTo('collections', false);
-    window.history.replaceState({ view: 'collections' }, '', '/collections');
     return;
   }
   if (hash === '#blog') {
+    window.history.replaceState({ view: 'blog' }, '', `/blog${window.location.search}`);
     navigateTo('blog', false);
-    window.history.replaceState({ view: 'blog' }, '', '/blog');
     return;
   }
   if (hash === '#contact') {
+    window.history.replaceState({ view: 'contact' }, '', `/contact${window.location.search}`);
     navigateTo('contact', false);
-    window.history.replaceState({ view: 'contact' }, '', '/contact');
     return;
   }
   if (hash === '#about' || hash === '#terms' || hash === '#privacy' || hash === '#cookies' || hash === '#docs' || hash === '#dashboard') {
     const v = hash.slice(1);
+    window.history.replaceState({ view: v }, '', `/${v}${window.location.search}`);
     navigateTo(v, false);
-    window.history.replaceState({ view: v }, '', `/${v}`);
     return;
   }
 
-  // 2. Clean HTML5 Path Routing
+  // 2. Clean HTML5 Path Routing (strip trailing slash cleanly via replaceState, keep query/hash)
   if (pathname.startsWith('/prompt/')) {
-    const promptId = pathname.replace('/prompt/', '');
+    const rawId = pathname.replace('/prompt/', '');
+    const promptId = decodeURIComponent(rawId);
     if (promptId) {
+      if (window.location.pathname !== `/prompt/${rawId}`) {
+        canonicalReplacePath(`/prompt/${rawId}`, { view: 'details', id: promptId });
+      }
       openPromptDetail(promptId, false);
       return;
     }
   }
   if (pathname.startsWith('/prompts/')) {
-    const promptId = pathname.replace('/prompts/', '');
+    const promptId = decodeURIComponent(pathname.replace('/prompts/', ''));
     if (promptId) {
-      window.history.replaceState({ view: 'details', id: promptId }, '', `/prompt/${promptId}`);
+      canonicalReplacePath(`/prompt/${promptId}`, { view: 'details', id: promptId });
       openPromptDetail(promptId, false);
       return;
     }
   }
   if (pathname.startsWith('/blog/')) {
-    const blogId = pathname.replace('/blog/', '');
+    const rawSlug = pathname.replace('/blog/', '');
+    const blogId = decodeURIComponent(rawSlug);
     if (blogId) {
-      viewBlogPostDetail(blogId);
+      if (window.location.pathname !== `/blog/${rawSlug}`) {
+        canonicalReplacePath(`/blog/${rawSlug}`, { view: 'blog-detail', slug: blogId });
+      }
+      viewBlogPostDetail(blogId, true);
       return;
     }
   }
@@ -2211,8 +2452,10 @@ function handleAppRouting(isInitial = false) {
       const mainInput = document.getElementById('main-search-page-input') as HTMLInputElement | null;
       if (mainInput) mainInput.value = searchQ;
     }
+    if (window.location.pathname !== '/search') {
+      canonicalReplacePath('/search', { view: 'search' });
+    }
     navigateTo('search', false);
-    triggerSearchFilter();
     return;
   }
 
@@ -2235,14 +2478,8 @@ function handleAppRouting(isInitial = false) {
 
   const matchedView = pathToView[pathname];
   if (matchedView) {
-    if (matchedView === 'home' && pathname === '/') {
-      currentCategoryFilter = null;
-      currentSubcategoryFilter = null;
-      currentToolFilter = 'all';
-      renderCategoryPills();
-      renderSubcategoryPills();
-      renderAIToolsList();
-      renderGalleryFromCache();
+    if (window.location.pathname !== pathname) {
+      canonicalReplacePath(pathname, { view: matchedView });
     }
     navigateTo(matchedView, false);
     return;
@@ -2250,10 +2487,10 @@ function handleAppRouting(isInitial = false) {
 
   // 2.5 Special Landing & Sorting Sections (/trending, /featured, /latest)
   if (pathname === '/trending' || pathname === '/treding') {
-    navigateToTrending(false);
-    if (pathname === '/treding') {
-      window.history.replaceState({ view: 'trending' }, '', '/trending');
+    if (pathname === '/treding' || window.location.pathname !== '/trending') {
+      canonicalReplacePath('/trending', { view: 'trending' });
     }
+    navigateToTrending(false, isInitial);
     updatePageSEO({
       title: 'Trending AI Prompts & Viral Ideas | PromptsOne',
       description: 'Discover trending and viral AI prompts for ChatGPT and Gemini. Copy verified prompts updated daily.',
@@ -2263,6 +2500,7 @@ function handleAppRouting(isInitial = false) {
   }
 
   if (pathname === '/featured') {
+    if (window.location.pathname !== '/featured') canonicalReplacePath('/featured', { view: 'featured' });
     currentCategoryFilter = null;
     currentSubcategoryFilter = null;
     currentToolFilter = 'all';
@@ -2271,20 +2509,19 @@ function handleAppRouting(isInitial = false) {
     renderCategoryPills();
     renderSubcategoryPills();
     renderAIToolsList();
-    const sortSelect = document.getElementById('gallery-sort-select') as HTMLSelectElement | null;
+    const sortSelect = (document.getElementById('sort-select') || document.getElementById('gallery-sort-select')) as HTMLSelectElement | null;
     if (sortSelect) sortSelect.value = 'likes';
-    loadInitialPrompts();
+    if (!isInitial) loadInitialPrompts();
     updatePageSEO({
       title: 'Featured AI Prompts & Staff Selections | PromptsOne',
       description: 'Explore featured AI prompts hand-picked for maximum image quality and creative fidelity on ChatGPT and Gemini.',
       canonicalUrl: 'https://promptsone.com/featured'
     });
-    sessionStorage.setItem('promptsone_last_path', '/featured');
-    localStorage.setItem('promptsone_last_path', '/featured');
     return;
   }
 
   if (pathname === '/latest') {
+    if (window.location.pathname !== '/latest') canonicalReplacePath('/latest', { view: 'latest' });
     currentCategoryFilter = null;
     currentSubcategoryFilter = null;
     currentToolFilter = 'all';
@@ -2293,21 +2530,18 @@ function handleAppRouting(isInitial = false) {
     renderCategoryPills();
     renderSubcategoryPills();
     renderAIToolsList();
-    const sortSelect = document.getElementById('gallery-sort-select') as HTMLSelectElement | null;
+    const sortSelect = (document.getElementById('sort-select') || document.getElementById('gallery-sort-select')) as HTMLSelectElement | null;
     if (sortSelect) sortSelect.value = 'newest';
-    loadInitialPrompts();
+    if (!isInitial) loadInitialPrompts();
     updatePageSEO({
       title: 'Latest AI Prompts & Newly Released Creations | PromptsOne',
       description: 'Discover the latest AI prompts and reference images newly added to PromptsOne. Fresh prompts updated daily.',
       canonicalUrl: 'https://promptsone.com/latest'
     });
-    sessionStorage.setItem('promptsone_last_path', '/latest');
-    localStorage.setItem('promptsone_last_path', '/latest');
     return;
   }
 
   // 3. Dynamic Clean Routing for AI Tools, Categories, and Subcategories
-  // Handles: /chatgpt, /gemini, /anime, /couple-prompts, /boys-prompts, /girls-prompts, /festivals, plus canonicalizes /tool/:slug and /category/:slug
   const rawSegments = pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
 
   if (rawSegments.length > 0) {
@@ -2315,7 +2549,6 @@ function handleAppRouting(isInitial = false) {
     const slug2 = rawSegments.length > 1 ? decodeURIComponent(rawSegments[1]).toLowerCase() : null;
     const normalize = (s: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-    // Case A: AI Tool match (e.g. /chatgpt, /gemini, /tool/chatgpt)
     let matchedTool: any = null;
     const toolsPool = liveAITools.length > 0 ? liveAITools : DEFAULT_AI_TOOLS;
     if (slug1 === 'tool' && slug2) {
@@ -2333,15 +2566,17 @@ function handleAppRouting(isInitial = false) {
     if (matchedTool) {
       const canonicalToolSlug = (matchedTool.slug || matchedTool.name).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       const canonicalToolPath = `/${canonicalToolSlug}`;
-      if (pathname !== canonicalToolPath) {
-        window.history.replaceState({ tool: matchedTool.name }, '', canonicalToolPath);
-      }
+      canonicalReplacePath(canonicalToolPath, { tool: matchedTool.name });
       navigateTo('home', false);
       currentToolFilter = matchedTool.name;
       currentCategoryFilter = null;
       currentSubcategoryFilter = null;
       renderAIToolsList();
-      renderGalleryFromCache();
+      if (!isInitial) {
+        ensureHomePromptsLoaded();
+      } else {
+        renderGalleryFromCache();
+      }
       updateLoadMoreButton();
       const toolFilterSelect = document.getElementById('tool-filter-select') as HTMLSelectElement;
       if (toolFilterSelect) toolFilterSelect.value = matchedTool.name;
@@ -2353,7 +2588,6 @@ function handleAppRouting(isInitial = false) {
       return;
     }
 
-    // Case B: Category match (e.g. /anime, /couple-prompts, /category/anime)
     let matchedCat: any = null;
     const catPool = categories.length > 0 ? categories : DEFAULT_CATEGORIES;
     const subPool = subcategories.length > 0 ? subcategories : DEFAULT_SUBCATEGORIES;
@@ -2369,7 +2603,6 @@ function handleAppRouting(isInitial = false) {
       );
     }
 
-    // Case C: Nested category/subcategory (e.g. /couples/boysprompts, /anime/anime-boy)
     let matchedSubcat: any = null;
     if (rawSegments.length === 2 && slug1 !== 'tool' && slug1 !== 'category') {
       const parentCandidate = catPool.find((c: any) =>
@@ -2384,7 +2617,6 @@ function handleAppRouting(isInitial = false) {
       }
     }
 
-    // Case D: Direct subcategory (e.g. /anime-boy)
     if (!matchedCat && !matchedSubcat && rawSegments.length === 1) {
       matchedSubcat = subPool.find((s: any) =>
         (s.slug && normalize(s.slug) === normalize(slug1)) || normalize(s.name) === normalize(slug1)
@@ -2406,9 +2638,7 @@ function handleAppRouting(isInitial = false) {
         ? (catSlugFinal ? `/${catSlugFinal}/${subSlugFinal}` : `/${subSlugFinal}`)
         : `/${catSlugFinal}`;
 
-      if (pathname !== canonicalCatPath) {
-        window.history.replaceState({ category: matchedCat?.name, subcategory: matchedSubcat?.name }, '', canonicalCatPath);
-      }
+      canonicalReplacePath(canonicalCatPath, { category: matchedCat?.name, subcategory: matchedSubcat?.name });
 
       navigateTo('home', false);
       currentToolFilter = 'all';
@@ -2416,7 +2646,11 @@ function handleAppRouting(isInitial = false) {
       if (matchedSubcat) currentSubcategoryFilter = matchedSubcat.name;
       renderCategoryPills();
       renderSubcategoryPills();
-      renderGalleryFromCache();
+      if (!isInitial) {
+        ensureHomePromptsLoaded();
+      } else {
+        renderGalleryFromCache();
+      }
       const pageTitle = matchedSubcat 
         ? `${matchedSubcat.name} ${matchedCat ? matchedCat.name : ''} AI Prompts | PromptsOne`
         : `${matchedCat.name} AI Prompts & Image Ideas | PromptsOne`;
@@ -2432,7 +2666,7 @@ function handleAppRouting(isInitial = false) {
     }
   }
 
-  // 4. Unmatched path fallback: render true 404 view with noindex (eliminates GSC Soft 404)
+  // 4. Unmatched path fallback: render true 404 view with noindex
   navigateTo('404', false);
 }
 
@@ -2593,13 +2827,9 @@ function navigateTo(viewName: string, updateUrl = true) {
     }
   }
 
-  // Save current path for return session restoration (cleared on home view)
-  if (viewName === 'home' || targetPath === '/') {
-    sessionStorage.removeItem('promptsone_last_path');
-    localStorage.removeItem('promptsone_last_path');
-  } else if (targetPath && targetPath !== '/404') {
-    sessionStorage.setItem('promptsone_last_path', targetPath);
-    localStorage.setItem('promptsone_last_path', targetPath);
+  // Save current path check removed (never override deep-link URLs)
+  if (viewName === 'home') {
+    ensureHomePromptsLoaded();
   }
 
   document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -2699,20 +2929,25 @@ function navigateTo(viewName: string, updateUrl = true) {
     } catch (_) {}
   }
 
-  // Trigger dynamic data loaders
+  // Trigger dynamic data loaders (lazy — only fetch when user visits that view)
   if (viewName === 'dashboard') {
-    loadUserPrompts();
+    if (!isAuthLoading) {
+      loadUserPrompts();
+    }
   } else if (viewName === 'categories') {
-    renderCategoriesDirectory();
+    if (!homeFeedLoaded) ensureHomePromptsLoaded().then(() => renderCategoriesDirectory());
+    else renderCategoriesDirectory();
   } else if (viewName === 'collections') {
-    renderCollectionsPage();
+    if (!homeFeedLoaded) ensureHomePromptsLoaded().then(() => renderCollectionsPage());
+    else renderCollectionsPage();
   } else if (viewName === 'blog') {
     loadBlogs();
   } else if (viewName === 'docs' || ['about', 'privacy', 'terms', 'cookies', 'disclaimer'].includes(viewName)) {
     loadDocs();
   } else if (viewName === 'search') {
     populateFormCategoryOptions();
-    triggerSearchFilter();
+    if (!homeFeedLoaded) ensureHomePromptsLoaded().then(() => triggerSearchFilter());
+    else triggerSearchFilter();
   }
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2725,6 +2960,7 @@ function navigateTo(viewName: string, updateUrl = true) {
 let userPrompts: any[] = [];
 
 async function loadUserPrompts() {
+  if (isAuthLoading) return;
   if (!currentUser) {
     navigateTo('home');
     openAuthModal('login');
@@ -3001,6 +3237,7 @@ async function handleSavePromptForm(e: Event) {
       }
     }
 
+    invalidateAllFeedCaches();
     closeModal('add-prompt-modal');
     loadUserPrompts();
   } catch (err: any) {
@@ -3053,24 +3290,50 @@ function deleteUserPromptConfirm(id: string) {
 // BLOG CMS RENDERERS
 // =============================================================================
 
-async function loadBlogs() {
+function filterPublishedBlogs(allPosts: any[]): any[] {
+  const now = new Date();
+  return allPosts.filter((p: any) => {
+    if (p.status === 'published') return true;
+    if (p.status === 'scheduled' && p.publishDate) {
+      const pubDate = p.publishDate.seconds ? new Date(p.publishDate.seconds * 1000) : new Date(p.publishDate);
+      return pubDate <= now;
+    }
+    return false;
+  });
+}
+
+function serializeBlogForCache(b: any): any {
+  const { timestamp, publishDate, ...rest } = b;
+  return {
+    ...rest,
+    timestamp: timestamp?.seconds ? { seconds: timestamp.seconds } : (timestamp ?? null),
+    publishDate: publishDate?.seconds ? { seconds: publishDate.seconds } : (publishDate ?? null)
+  };
+}
+
+async function fetchBlogsCached(forceRefresh = false): Promise<any[]> {
+  const CACHE_KEY = 'promptsone_cache_v1_blogs';
+  if (!forceRefresh) {
+    const cached = getCachedData<any[]>(CACHE_KEY, PROMPTS_CACHE_TTL_MS);
+    if (cached) return cached;
+  }
+  const q = query(collection(db, 'blogs'), orderBy('timestamp', 'desc'), limit(40));
+  const snap = await getDocs(q);
+  const allPosts = snap.docs.map(d => serializeBlogForCache({ id: d.id, ...(d.data() as any) }));
+  setCachedData(CACHE_KEY, allPosts);
+  return allPosts;
+}
+
+async function loadBlogs(forceRefresh = false) {
   const grid = document.getElementById('blog-posts-grid');
   const homeFeaturedGrid = document.getElementById('homepage-featured-blogs');
+  const hasVisibleHomeWidget = isVisibleContainer('homepage-featured-blogs');
+  if (activeView !== 'blog' && !hasVisibleHomeWidget && !forceRefresh) {
+    return;
+  }
   try {
-    const q = query(collection(db, 'blogs'), orderBy('timestamp', 'desc'));
-    const snap = await getDocs(q);
-    const allPosts = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
-    
-    // Filter client-side for published or scheduled posts whose date has passed
-    const now = new Date();
-    const posts = allPosts.filter((p: any) => {
-      if (p.status === 'published') return true;
-      if (p.status === 'scheduled' && p.publishDate) {
-        const pubDate = p.publishDate.seconds ? new Date(p.publishDate.seconds * 1000) : new Date(p.publishDate);
-        return pubDate <= now;
-      }
-      return false;
-    });
+    const allPosts = await fetchBlogsCached(forceRefresh);
+    const posts = filterPublishedBlogs(allPosts);
     
     // Render on main blog page grid
     if (grid) {
@@ -3107,8 +3370,8 @@ async function loadBlogs() {
       }
     }
 
-    // Render on homepage sidebar featured blogs widget (top 3)
-    if (homeFeaturedGrid) {
+    // Render on homepage sidebar featured blogs widget only if visible
+    if (homeFeaturedGrid && hasVisibleHomeWidget) {
       const featured = posts.slice(0, 3);
       if (featured.length === 0) {
         homeFeaturedGrid.innerHTML = `<div class="text-slate-400 text-[11px] text-center py-2">No featured articles yet.</div>`;
@@ -3142,10 +3405,10 @@ async function loadBlogs() {
   }
 }
 
-async function viewBlogPostDetail(idOrSlug: string) {
-  const cleanIdOrSlug = (idOrSlug || '').replace(/\/+$/, '').trim();
+async function viewBlogPostDetail(idOrSlug: string, fromRouteHandler = false) {
+  const cleanIdOrSlug = decodeURIComponent(idOrSlug || '').replace(/\/+$/, '').trim();
   const blogSlugPath = `/blog/${cleanIdOrSlug}`;
-  if (window.location.pathname.replace(/\/+$/, '') !== blogSlugPath) {
+  if (!fromRouteHandler && window.location.pathname.replace(/\/+$/, '') !== blogSlugPath) {
     window.history.pushState({ view: 'blog-detail', slug: cleanIdOrSlug }, '', blogSlugPath);
   }
   navigateTo('blog-detail', false);
@@ -3163,19 +3426,40 @@ async function viewBlogPostDetail(idOrSlug: string) {
     let p: any = null;
     let actualDocId = cleanIdOrSlug;
 
-    // Check direct doc ID
-    const d = await getDoc(doc(db, 'blogs', cleanIdOrSlug));
-    if (d.exists()) {
-      p = d.data();
-      actualDocId = d.id;
-    } else {
-      // Fallback: check by slug
-      const slugQuery = query(collection(db, 'blogs'), where('slug', '==', cleanIdOrSlug), limit(1));
-      const slugSnap = await getDocs(slugQuery);
-      if (!slugSnap.empty) {
-        const found = slugSnap.docs[0];
-        p = found.data();
-        actualDocId = found.id;
+    // 1. Check cached blogs list & per-slug cache first (0 Firestore reads)
+    const cachedBlogsList = getCachedData<any[]>('promptsone_cache_v1_blogs', PROMPTS_CACHE_TTL_MS);
+    if (cachedBlogsList) {
+      const hit = cachedBlogsList.find(b => b.id === cleanIdOrSlug || (b.slug && b.slug.toLowerCase() === cleanIdOrSlug.toLowerCase()));
+      if (hit) {
+        p = hit;
+        actualDocId = hit.id;
+      }
+    }
+    if (!p) {
+      const perBlogCached = getCachedData<any>(`promptsone_blog_v1_${cleanIdOrSlug.toLowerCase()}`, PROMPTS_CACHE_TTL_MS);
+      if (perBlogCached) {
+        p = perBlogCached;
+        actualDocId = perBlogCached.id || cleanIdOrSlug;
+      }
+    }
+
+    // 2. Fallback to bounded Firestore lookup on cache miss
+    if (!p) {
+      const d = await getDoc(doc(db, 'blogs', cleanIdOrSlug));
+      if (d.exists()) {
+        p = serializeBlogForCache({ id: d.id, ...(d.data() as any) });
+        actualDocId = d.id;
+      } else {
+        const slugQuery = query(collection(db, 'blogs'), where('slug', '==', cleanIdOrSlug), limit(1));
+        const slugSnap = await getDocs(slugQuery);
+        if (!slugSnap.empty) {
+          const found = slugSnap.docs[0];
+          p = serializeBlogForCache({ id: found.id, ...(found.data() as any) });
+          actualDocId = found.id;
+        }
+      }
+      if (p) {
+        setCachedData(`promptsone_blog_v1_${(p.slug || actualDocId).toLowerCase()}`, p);
       }
     }
 
@@ -3187,10 +3471,8 @@ async function viewBlogPostDetail(idOrSlug: string) {
     const cleanSlug = p.slug || actualDocId;
     const blogUrl = `https://promptsone.com/blog/${encodeURIComponent(cleanSlug)}`;
 
-    // Update browser history with clean canonical path
-    if (window.location.pathname !== `/blog/${cleanSlug}`) {
-      window.history.pushState({ view: 'blog-detail', id: actualDocId }, '', `/blog/${cleanSlug}`);
-    }
+    // Canonicalize URL without losing query parameters (preserve fbclid/igshid/utm_* on Instagram links)
+    canonicalReplacePath(`/blog/${cleanSlug}`, { view: 'blog-detail', id: actualDocId });
 
     // SEO optimizations: set Page Title & Meta tags dynamically
     updatePageSEO({
@@ -3272,21 +3554,13 @@ async function viewBlogPostDetail(idOrSlug: string) {
       </div>
     `;
 
-    // Render Related Articles Sidebar Widget (filter posts by same category/tags excluding current post)
+    // Render Related Articles Sidebar Widget from cached blogs list (avoids re-reading entire blogs collection)
     if (relatedEl) {
       try {
-        const relatedSnap = await getDocs(query(collection(db, 'blogs'), orderBy('timestamp', 'desc')));
-        const allRelated = relatedSnap.docs.map(docDoc => ({ id: docDoc.id, ...docDoc.data() as any }));
-        const now = new Date();
-        const filteredRelated = allRelated.filter(item => {
-          if (item.id === actualDocId) return false;
-          if (item.status === 'published') return true;
-          if (item.status === 'scheduled' && item.publishDate) {
-            const pubDate = item.publishDate.seconds ? new Date(item.publishDate.seconds * 1000) : new Date(item.publishDate);
-            return pubDate <= now;
-          }
-          return false;
-        }).filter(item => item.category === p.category).slice(0, 4);
+        const allRelated = await fetchBlogsCached(false);
+        const filteredRelated = filterPublishedBlogs(allRelated)
+          .filter(item => item.id !== actualDocId && item.category === p.category)
+          .slice(0, 4);
 
         if (filteredRelated.length === 0) {
           relatedEl.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">No related articles yet.</div>`;
@@ -3512,8 +3786,13 @@ async function loadDocs() {
   };
 
   try {
-    const snap = await getDocs(collection(db, 'staticPages'));
-    const pages = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+    const CACHE_KEY = 'promptsone_cache_v1_static_pages';
+    let pages = getCachedData<any[]>(CACHE_KEY, CONFIG_CACHE_TTL_MS);
+    if (!pages) {
+      const snap = await getDocs(collection(db, 'staticPages'));
+      pages = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+      setCachedData(CACHE_KEY, pages);
+    }
     
     // Inject fetched page content or use default values if pages are not found, empty, or outdated
     const pageKeys: Array<'about' | 'privacy' | 'terms' | 'cookies' | 'disclaimer'> = ['about', 'privacy', 'terms', 'cookies', 'disclaimer'];
@@ -3653,9 +3932,16 @@ async function handleContactSubmit(e: Event) {
 
 async function injectThirdPartyScripts() {
   try {
-    const snap = await getDoc(doc(db, 'settings', 'site'));
-    if (!snap.exists()) return;
-    const data = snap.data();
+    let data = cachedSiteSettingsData;
+    if (!data) {
+      const cached = getCachedData<any>('promptsone_cache_v1_site_configs', CONFIG_CACHE_TTL_MS);
+      data = cached?.site || null;
+    }
+    if (!data) {
+      const snap = await getDoc(doc(db, 'settings', 'site'));
+      if (!snap.exists()) return;
+      data = snap.data();
+    }
     
     // 1. Google Analytics (GA4)
     if (data.ga4Id) {
@@ -3720,10 +4006,7 @@ function renderAll() {
   renderAIToolsList();
   renderTrendingPromptsFromCache();
   renderGalleryFromCache();
-  renderPopularSearches();
-  renderCollections();
   populateFormCategoryOptions();
-  loadBlogs();
   renderGalleryTagPills();
 }
 
@@ -3854,7 +4137,7 @@ function renderSubcategoryPills() {
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
-function selectCategoryFilter(categoryName: string | null, updateUrl = true) {
+function selectCategoryFilter(categoryName: string | null, updateUrl = true, skipFetch = false) {
   if (activeView !== 'home') {
     navigateTo('home', false);
   }
@@ -3875,8 +4158,6 @@ function selectCategoryFilter(categoryName: string | null, updateUrl = true) {
       if (metaDesc) metaDesc.setAttribute('content', 'Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create.');
       const ogDesc = document.querySelector("meta[property='og:description']");
       if (ogDesc) ogDesc.setAttribute('content', 'Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create.');
-      sessionStorage.removeItem('promptsone_last_path');
-      localStorage.removeItem('promptsone_last_path');
       const catLd = document.getElementById('category-dynamic-ld');
       if (catLd) catLd.remove();
     }
@@ -3901,8 +4182,6 @@ function selectCategoryFilter(categoryName: string | null, updateUrl = true) {
       if (metaDesc) metaDesc.setAttribute('content', catDesc);
       const ogDesc = document.querySelector("meta[property='og:description']");
       if (ogDesc) ogDesc.setAttribute('content', catDesc);
-      sessionStorage.setItem('promptsone_last_path', targetUrl);
-      localStorage.setItem('promptsone_last_path', targetUrl);
 
       let catLd = document.getElementById('category-dynamic-ld') as HTMLScriptElement | null;
       if (!catLd) {
@@ -3942,7 +4221,11 @@ function selectCategoryFilter(categoryName: string | null, updateUrl = true) {
 
   renderCategoryPills();
   renderSubcategoryPills();
-  renderGalleryFromCache();
+  if (!skipFetch) {
+    loadInitialPrompts(false);
+  } else {
+    renderGalleryFromCache();
+  }
 }
 
 function selectSubcategoryFilter(subcategoryName: string | null, updateUrl = true) {
@@ -3961,8 +4244,6 @@ function selectSubcategoryFilter(subcategoryName: string | null, updateUrl = tru
         document.title = `${currentCategoryFilter} AI Prompts & Reference Images – PromptsOne`;
         const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
         if (canonicalEl) canonicalEl.href = `https://promptsone.com${targetUrl}`;
-        sessionStorage.setItem('promptsone_last_path', targetUrl);
-        localStorage.setItem('promptsone_last_path', targetUrl);
       }
     } else {
       if (updateUrl) {
@@ -3970,8 +4251,6 @@ function selectSubcategoryFilter(subcategoryName: string | null, updateUrl = tru
         document.title = 'Free AI Prompts & Reference Images for ChatGPT, Gemini & More – PromptsOne';
         const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
         if (canonicalEl) canonicalEl.href = 'https://promptsone.com/';
-        sessionStorage.removeItem('promptsone_last_path');
-        localStorage.removeItem('promptsone_last_path');
       }
     }
   } else {
@@ -3990,8 +4269,6 @@ function selectSubcategoryFilter(subcategoryName: string | null, updateUrl = tru
       document.title = `${subcategoryName} ${currentCategoryFilter ? currentCategoryFilter : ''} AI Prompts – PromptsOne`;
       const canonicalEl = document.querySelector("link[rel='canonical']") as HTMLLinkElement | null;
       if (canonicalEl) canonicalEl.href = `https://promptsone.com${targetUrl}`;
-      sessionStorage.setItem('promptsone_last_path', targetUrl);
-      localStorage.setItem('promptsone_last_path', targetUrl);
     }
   }
 
@@ -4179,7 +4456,7 @@ function createPromptCardHTML(p: PromptItem): string {
   const imageCount = (p.images && Array.isArray(p.images) && p.images.length > 0) ? p.images.length : (p.image ? 1 : 0);
 
   return `
-    <div role="button" tabindex="0" aria-label="View prompt details for ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' ')openPromptDetail('${p.id}')" class="bg-white rounded-2xl border border-[#dde8df] shadow-card hover:shadow-card-hover hover:-translate-y-1 transition duration-300 overflow-hidden group flex flex-col justify-between cursor-pointer" onclick="openPromptDetail('${p.id}')">
+    <div data-prompt-id="${p.id}" role="button" tabindex="0" aria-label="View prompt details for ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' ')openPromptDetail('${p.id}')" class="bg-white rounded-2xl border border-[#dde8df] shadow-card hover:shadow-card-hover hover:-translate-y-1 transition duration-300 overflow-hidden group flex flex-col justify-between cursor-pointer" onclick="openPromptDetail('${p.id}')">
       <div>
         <a href="/prompt/${p.slug || p.id}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); event.stopPropagation(); openPromptDetail('${p.id}');}" class="block">
         <div class="relative w-full aspect-[4/3] sm:h-64 overflow-hidden bg-[#eef3f0] border-b border-[#dde8df] group/img">
@@ -4196,7 +4473,7 @@ function createPromptCardHTML(p: PromptItem): string {
               ${p.category}
             </span>
           </div>
-          <button onclick="event.stopPropagation(); toggleBookmarkCard('${p.id}', event)" class="absolute top-2.5 right-2.5 z-20 p-1.5 rounded-lg bg-white/90 hover:bg-white text-slate-700 shadow-sm transition backdrop-blur-sm" title="Bookmark Prompt">
+          <button data-bookmark-btn="${p.id}" onclick="event.stopPropagation(); toggleBookmarkCard('${p.id}', event)" class="absolute top-2.5 right-2.5 z-20 p-1.5 rounded-lg bg-white/90 hover:bg-white text-slate-700 shadow-sm transition backdrop-blur-sm" title="Bookmark Prompt">
             <i data-lucide="bookmark" class="w-3.5 h-3.5 ${isBookmarked ? 'text-[#f5c518] fill-[#f5c518]' : 'text-slate-400'}"></i>
           </button>
           ${imageCount > 1 ? `
@@ -4240,34 +4517,36 @@ function createPromptCardHTML(p: PromptItem): string {
 // =============================================================================
 
 async function renderPopularSearches() {
+  if (!isVisibleContainer('popular-searches-list')) return;
   const container = document.getElementById('popular-searches-list');
   if (!container) return;
+  const CACHE_KEY = 'promptsone_cache_v1_popular_searches';
   try {
-    // Try to load from Firestore searchAnalytics collection (top search terms)
-    const snap = await getDocs(query(
-      collection(db, 'searchAnalytics'),
-      orderBy('count', 'desc'),
-      limit(6)
-    ));
-    if (!snap.empty) {
-      const searches = snap.docs.map(d => d.data().query as string).filter(Boolean);
-      if (searches.length > 0) {
-        container.innerHTML = searches.map((s, idx) => `
-          <div role="button" tabindex="0" aria-label="Search ${s}" onkeydown="if(event.key==='Enter'||event.key===' ')quickSearch('${s.replace(/'/g, "\\'")}')" onclick="quickSearch('${s.replace(/'/g, "\\'")}')"
-               class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
-            <div class="flex items-center gap-3">
-              <span class="w-5 h-5 rounded-full bg-slate-100 text-slate-500 text-xs font-bold flex items-center justify-center">${idx + 1}</span>
-              <span class="font-semibold text-slate-700 text-xs">${s}</span>
-            </div>
-            <i data-lucide="trending-up" class="w-3.5 h-3.5 text-emerald-500"></i>
+    let searches = getCachedData<string[]>(CACHE_KEY, CONFIG_CACHE_TTL_MS);
+    if (!searches) {
+      const snap = await getDocs(query(
+        collection(db, 'searchAnalytics'),
+        orderBy('count', 'desc'),
+        limit(6)
+      ));
+      searches = snap.docs.map(d => d.data().query as string).filter(Boolean);
+      setCachedData(CACHE_KEY, searches);
+    }
+    if (searches.length > 0) {
+      container.innerHTML = searches.map((s, idx) => `
+        <div role="button" tabindex="0" aria-label="Search ${s}" onkeydown="if(event.key==='Enter'||event.key===' ')quickSearch('${s.replace(/'/g, "\\'")}')" onclick="quickSearch('${s.replace(/'/g, "\\'")}')"
+             class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
+          <div class="flex items-center gap-3">
+            <span class="w-5 h-5 rounded-full bg-slate-100 text-slate-500 text-xs font-bold flex items-center justify-center">${idx + 1}</span>
+            <span class="font-semibold text-slate-700 text-xs">${s}</span>
           </div>
-        `).join('');
-        if (typeof lucide !== 'undefined') lucide.createIcons();
-        return;
-      }
+          <i data-lucide="trending-up" class="w-3.5 h-3.5 text-emerald-500"></i>
+        </div>
+      `).join('');
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+      return;
     }
   } catch (_) { /* no analytics yet */ }
-  // Empty state if no search data
   container.innerHTML = `
     <div class="py-4 text-center text-slate-400">
       <i data-lucide="search" class="w-6 h-6 mx-auto mb-1"></i>
@@ -4278,17 +4557,20 @@ async function renderPopularSearches() {
 }
 
 async function renderCollections() {
+  if (!isVisibleContainer('featured-collections-list')) return;
   const container = document.getElementById('featured-collections-list');
   if (!container) return;
+  const CACHE_KEY = 'promptsone_cache_v1_collections_all';
   try {
-    const snap = await getDocs(query(
-      collection(db, 'collections'),
-      orderBy('order', 'asc'),
-      limit(4)
-    ));
-    if (!snap.empty) {
-      container.innerHTML = snap.docs.map(d => {
-        const c = d.data() as any;
+    let cols = getCachedData<any[]>(CACHE_KEY, CONFIG_CACHE_TTL_MS);
+    if (!cols) {
+      const snap = await getDocs(query(collection(db, 'collections'), orderBy('order', 'asc'), limit(15)));
+      cols = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+      setCachedData(CACHE_KEY, cols);
+    }
+    const top4 = cols.slice(0, 4);
+    if (top4.length > 0) {
+      container.innerHTML = top4.map(c => {
         const imgHtml = c.imageUrl
           ? `<img src="${c.imageUrl}" alt="${c.name || 'Collection'}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0" />`
           : `<div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center shrink-0"><i data-lucide="layers" class="w-5 h-5 text-blue-400"></i></div>`;
@@ -4336,12 +4618,31 @@ function executeSearch() {
   triggerSearchFilter();
 }
 
+let searchPoolFetchInFlight = false;
+
 function triggerSearchFilter() {
   const mainInput = document.getElementById('main-search-page-input') as HTMLInputElement;
   const catSelect = document.getElementById('search-category-select') as HTMLSelectElement;
   const toolSelect = document.getElementById('search-tool-select') as HTMLSelectElement;
   const grid = document.getElementById('search-results-grid');
   const countEl = document.getElementById('search-results-count');
+
+  // Lazily hydrate cached broader search pool ONLY when user is actively on /search
+  const cachedSearchPool = getCachedData<PromptItem[]>('promptsone_cache_v1_search_pool', PROMPTS_CACHE_TTL_MS);
+  if (cachedSearchPool && cachedSearchPool.length > 0 && prompts.length <= HOME_PAGE_LIMIT) {
+    mergePromptsIntoPool(cachedSearchPool);
+  } else if (!cachedSearchPool && !searchPoolFetchInFlight && activeView === 'search') {
+    searchPoolFetchInFlight = true;
+    getDocs(query(collection(db, 'prompts'), where('status', '==', 'approved'), limit(100)))
+      .then(snap => {
+        const fetched = snap.docs.map(d => serializePromptForCache({ id: d.id, ...(d.data() as any) } as PromptItem));
+        setCachedData('promptsone_cache_v1_search_pool', fetched);
+        mergePromptsIntoPool(fetched);
+        if (activeView === 'search') triggerSearchFilter();
+      })
+      .catch(() => {})
+      .finally(() => { searchPoolFetchInFlight = false; });
+  }
 
   if (prompts.length === 0) {
     if (countEl) countEl.innerText = 'Loading AI prompts...';
@@ -4416,8 +4717,6 @@ function filterByTool(toolName: string, updateUrl = true) {
       if (ogUrl) ogUrl.setAttribute('content', 'https://promptsone.com/');
       const ogTitle = document.querySelector("meta[property='og:title']");
       if (ogTitle) ogTitle.setAttribute('content', 'Free AI Prompts & Image Ideas | PromptsOne');
-      sessionStorage.removeItem('promptsone_last_path');
-      localStorage.removeItem('promptsone_last_path');
     }
   } else {
     const toolObj = liveAITools.find(t => t.name.toLowerCase() === toolName.toLowerCase()) ||
@@ -4439,20 +4738,16 @@ function filterByTool(toolName: string, updateUrl = true) {
       if (metaDesc) metaDesc.setAttribute('content', toolDesc);
       const ogDesc = document.querySelector("meta[property='og:description']");
       if (ogDesc) ogDesc.setAttribute('content', toolDesc);
-      sessionStorage.setItem('promptsone_last_path', targetUrl);
-      localStorage.setItem('promptsone_last_path', targetUrl);
     }
   }
 
-  renderAIToolsList(); // Update active highlight
-  renderGalleryFromCache();
-  updateLoadMoreButton();
+  renderAIToolsList();
+  loadInitialPrompts(false);
 
   // Sync gallery tool filter dropdown
   const toolFilterSelect = document.getElementById('tool-filter-select') as HTMLSelectElement;
   if (toolFilterSelect) toolFilterSelect.value = toolName;
 
-  // Smooth scroll to gallery prompts grid
   setTimeout(() => {
     const target = document.getElementById('prompts-grid') || document.getElementById('gallery-section');
     if (target) {
@@ -4463,11 +4758,10 @@ function filterByTool(toolName: string, updateUrl = true) {
 
 async function filterBySort(sortType: string) {
   currentSortType = sortType;
-  currentToolFilter = 'all'; // Reset tool filter on sort change
-  // Sync the tool filter dropdown in gallery UI
+  currentToolFilter = 'all';
   const toolFilterSelect = document.getElementById('tool-filter-select') as HTMLSelectElement;
   if (toolFilterSelect) toolFilterSelect.value = 'all';
-  await loadInitialPrompts(); // Re-query Firestore with new sort
+  await loadInitialPrompts(false);
 }
 
 // =============================================================================
@@ -4604,15 +4898,19 @@ function buildPromptGuideHTML(p: PromptItem, catSlug: string): string {
 }
 
 async function openPromptDetail(idOrSlug: string, updateHash = true) {
-  const cleanLookup = (idOrSlug || '').replace(/\/+$/, '').trim();
-  // Immediately reveal details view if we're navigating to a prompt URL so homepage never flashes during Firestore lookup
+  const cleanLookup = decodeURIComponent(idOrSlug || '').replace(/\/+$/, '').trim();
+  // Immediately reveal details view if we're navigating to a prompt URL so homepage never flashes during lookup
   if (cleanLookup && activeView !== 'details') {
     navigateTo('details', false);
   }
-  // Look up in cache first (fast path)
+  // 1. Check in-memory & TTL localStorage cache first (0 Firestore reads)
   let p = findPromptById(cleanLookup);
+  if (!p && cleanLookup) {
+    p = getCachedData<PromptItem>(`promptsone_prompt_v1_${cleanLookup.toLowerCase()}`, PROMPTS_CACHE_TTL_MS) ?? undefined;
+    if (p) mergePromptsIntoPool([p]);
+  }
 
-  // If not in cache, fetch directly from Firestore (supports both doc ID and slug)
+  // 2. If not in cache, fetch directly from Firestore (1 doc/slug read, cached for 20 min)
   if (!p && cleanLookup) {
     try {
       const docSnap = await getDoc(doc(db, 'prompts', cleanLookup));
@@ -4630,6 +4928,12 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
           p = { id: firstDoc.id, ...firstDoc.data() } as PromptItem;
         }
       }
+      if (p) {
+        const serialized = serializePromptForCache(p);
+        setCachedData(`promptsone_prompt_v1_${cleanLookup.toLowerCase()}`, serialized);
+        if (p.slug) setCachedData(`promptsone_prompt_v1_${p.slug.toLowerCase()}`, serialized);
+        mergePromptsIntoPool([p]);
+      }
     } catch (err) {
       console.warn('Could not fetch prompt from Firestore:', err);
     }
@@ -4643,18 +4947,37 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
 
   currentSelectedPrompt = p;
 
-  // Increment views asynchronously (fire-and-forget)
-  updateDoc(doc(db, 'prompts', p.id), { views: increment(1) })
-    .then(() => { if (p) p.views = (p.views || 0) + 1; })
-    .catch(() => {});
+  // Increment views at most once per prompt per session (Spark write optimization + live rankScore)
+  try {
+    const VIEWED_SESSION_KEY = 'promptsone_viewed_prompts_v1';
+    const rawViewed = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(VIEWED_SESSION_KEY) : null;
+    const viewedList: string[] = rawViewed ? JSON.parse(rawViewed) : [];
+    if (!viewedList.includes(p.id)) {
+      viewedList.push(p.id);
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(VIEWED_SESSION_KEY, JSON.stringify(viewedList.slice(-150)));
+      }
+      const nextViews = (p.views || 0) + 1;
+      const nextScore = computeBaseScore({ ...p, views: nextViews });
+      updateDoc(doc(db, 'prompts', p.id), { views: increment(1), rankScore: nextScore })
+        .then(() => {
+          if (p) {
+            p.views = nextViews;
+            p.rankScore = nextScore;
+          }
+        })
+        .catch(() => {});
+    }
+  } catch (_) {}
 
   const promptSlug = p.slug || p.id;
   const promptUrl = `https://promptsone.com/prompt/${promptSlug}`;
 
-  sessionStorage.setItem('promptsone_last_path', `/prompt/${promptSlug}`);
-  localStorage.setItem('promptsone_last_path', `/prompt/${promptSlug}`);
-
-  navigateTo('details', updateHash);
+  if (updateHash) {
+    navigateTo('details', true);
+  } else {
+    canonicalReplacePath(`/prompt/${promptSlug}`, { view: 'details', id: p.id });
+  }
 
   // Dynamic SEO metadata for current prompt (Clean Canonical URL & Unique Title)
   const toolName = p.tool || 'AI';
@@ -4951,11 +5274,15 @@ async function toggleBookmarkCard(id: string, e?: Event) {
   try {
     if (isBookmarked) {
       await deleteDoc(bookmarkRef);
+      bookmarks = bookmarks.filter(b => b !== id);
       showToast('Removed from Bookmarks');
     } else {
       await setDoc(bookmarkRef, { promptId: id, createdAt: serverTimestamp() });
+      if (!bookmarks.includes(id)) bookmarks = [...bookmarks, id];
       showToast('Saved to Cloud Bookmarks!');
     }
+    setCachedData(`promptsone_user_bookmarks_v1_${currentUser.uid}`, bookmarks, true);
+    syncBookmarkIconsInDOM();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `users/${currentUser.uid}/bookmarks/${id}`);
   }
@@ -4974,19 +5301,31 @@ async function toggleLikeCard(id: string, e?: Event) {
   const promptRef = doc(db, 'prompts', id);
 
   try {
+    const targetPrompt = findPromptById(id);
     if (isLiked) {
+      const nextLikes = Math.max(0, (targetPrompt?.likes || 1) - 1);
+      const nextScore = computeBaseScore({ ...(targetPrompt || {}), likes: nextLikes });
       await deleteDoc(likeRef);
-      await updateDoc(promptRef, { likes: increment(-1) }).catch(() => {});
-      const p = findPromptById(id);
-      if (p) p.likes = Math.max(0, (p.likes || 1) - 1);
+      await updateDoc(promptRef, { likes: increment(-1), rankScore: nextScore }).catch(() => {});
+      userLikes = userLikes.filter(l => l !== id);
+      if (targetPrompt) {
+        targetPrompt.likes = nextLikes;
+        targetPrompt.rankScore = nextScore;
+      }
       showToast('Unliked prompt');
     } else {
+      const nextLikes = (targetPrompt?.likes || 0) + 1;
+      const nextScore = computeBaseScore({ ...(targetPrompt || {}), likes: nextLikes });
       await setDoc(likeRef, { promptId: id, createdAt: serverTimestamp() });
-      await updateDoc(promptRef, { likes: increment(1) }).catch(() => {});
-      const p = findPromptById(id);
-      if (p) p.likes = (p.likes || 0) + 1;
+      await updateDoc(promptRef, { likes: increment(1), rankScore: nextScore }).catch(() => {});
+      if (!userLikes.includes(id)) userLikes = [...userLikes, id];
+      if (targetPrompt) {
+        targetPrompt.likes = nextLikes;
+        targetPrompt.rankScore = nextScore;
+      }
       showToast('Liked prompt! ❤️');
     }
+    setCachedData(`promptsone_user_likes_v1_${currentUser.uid}`, userLikes, true);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `users/${currentUser.uid}/likes/${id}`);
   }
@@ -5042,9 +5381,10 @@ ${(p.tags || []).join(', ')}
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
 
-  // Increment download count in Firestore
-  updateDoc(doc(db, 'prompts', p.id), { downloads: increment(1) }).catch(() => {});
+  // Increment download count & rankScore in Firestore (single write)
   p.downloads = (p.downloads || 0) + 1;
+  p.rankScore = computeBaseScore(p);
+  updateDoc(doc(db, 'prompts', p.id), { downloads: increment(1), rankScore: p.rankScore }).catch(() => {});
   const detailDownloads = document.getElementById('detail-downloads');
   if (detailDownloads) detailDownloads.innerHTML = `<i data-lucide="download" class="w-3.5 h-3.5 text-emerald-500"></i> ${formatNumber(p.downloads)}`;
   showToast('Prompt downloaded!');
@@ -5804,55 +6144,43 @@ async function renderRelatedPromptsAsync(currentPrompt: PromptItem) {
   }
 
   try {
-    // 1. Fetch same-category approved prompts
-    const catQ = query(
-      collection(db, 'prompts'),
-      where('status', '==', 'approved'),
-      where('category', '==', currentPrompt.category),
-      limit(24)
-    );
-    const catSnap = await getDocs(catQ);
-    let candidates = catSnap.docs
-      .map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem))
-      .filter(p => p.id !== currentPrompt.id);
+    const catSlug = (currentPrompt.category || 'general').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const relCacheKey = `promptsone_rel_v1_${catSlug}`;
+    const cachedRel = getCachedData<PromptItem[]>(relCacheKey, PROMPTS_CACHE_TTL_MS) || [];
 
-    // 2. Also fetch same-tool prompts if we need more candidates
-    if (candidates.length < 12) {
-      try {
-        const toolQ = query(
-          collection(db, 'prompts'),
-          where('status', '==', 'approved'),
-          where('tool', '==', currentPrompt.tool),
-          limit(24)
-        );
-        const toolSnap = await getDocs(toolQ);
-        const toolCandidates = toolSnap.docs
-          .map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem))
-          .filter(p => p.id !== currentPrompt.id && !candidates.some(c => c.id === p.id));
-        candidates = [...candidates, ...toolCandidates];
-      } catch { /* use what we have */ }
+    let candidates = dedupePrompts([...cachedRel, ...prompts])
+      .filter(p => p.id !== currentPrompt.id && (p.status === 'approved' || currentUserRole === 'admin'));
+
+    const sameCatCached = candidates.filter(p => p.category === currentPrompt.category);
+
+    // Fetch from Firestore ONLY if cache doesn't already hold enough same-category candidates (max 12 docs)
+    if (sameCatCached.length < 6) {
+      const catQ = query(
+        collection(db, 'prompts'),
+        where('status', '==', 'approved'),
+        where('category', '==', currentPrompt.category),
+        limit(12)
+      );
+      const catSnap = await getDocs(catQ);
+      const fetchedCat = catSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem));
+      if (fetchedCat.length > 0) {
+        setCachedData(relCacheKey, fetchedCat.map(serializePromptForCache));
+        mergePromptsIntoPool(fetchedCat);
+        candidates = dedupePrompts([...fetchedCat, ...candidates]).filter(p => p.id !== currentPrompt.id);
+      }
     }
 
-    // 3. If still thin, backfill with general approved prompts from Firestore
-    if (candidates.length < 12) {
-      try {
-        const backfillQ = query(
-          collection(db, 'prompts'),
-          where('status', '==', 'approved'),
-          limit(36)
-        );
-        const backfillSnap = await getDocs(backfillQ);
-        const backfillCandidates = backfillSnap.docs
-          .map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem))
-          .filter(p => p.id !== currentPrompt.id && !candidates.some(c => c.id === p.id));
-        candidates = [...candidates, ...backfillCandidates];
-      } catch { /* use what we have */ }
+    // Only if still under 4 total candidates, fetch 1 bounded general batch (max 12 docs) cached
+    if (candidates.length < 4) {
+      let generalCached = getCachedData<PromptItem[]>('promptsone_rel_v1_general', PROMPTS_CACHE_TTL_MS);
+      if (!generalCached) {
+        const backfillSnap = await getDocs(query(collection(db, 'prompts'), where('status', '==', 'approved'), limit(12)));
+        generalCached = backfillSnap.docs.map(d => serializePromptForCache({ id: d.id, ...(d.data() as any) } as PromptItem));
+        setCachedData('promptsone_rel_v1_general', generalCached);
+        mergePromptsIntoPool(generalCached);
+      }
+      candidates = dedupePrompts([...candidates, ...generalCached]).filter(p => p.id !== currentPrompt.id);
     }
-
-    // Extend with local cache if available
-    const seenIds = new Set([currentPrompt.id, ...candidates.map(c => c.id)]);
-    const cacheExtras = prompts.filter(p => !seenIds.has(p.id) && p.status === 'approved');
-    candidates = dedupePrompts([...candidates, ...cacheExtras]);
 
     // Score by multi-factor relevance
     const seasonalKeywords = getSeasonalKeywords(currentEventTheme);
@@ -5860,26 +6188,22 @@ async function renderRelatedPromptsAsync(currentPrompt: PromptItem) {
 
     const scored = candidates.map(p => {
       let score = 0;
-      if (p.category === currentPrompt.category) score += 100; // Same category
-      if (p.tool === currentPrompt.tool) score += 80;          // Same AI tool
+      if (p.category === currentPrompt.category) score += 100;
+      if (p.tool === currentPrompt.tool) score += 80;
 
-      // Shared tags / seasonal tags overlap
       const pTags = [...(p.tags || []), ...(p.seasonalTags || [])];
       const sharedTagCount = currentTags.filter(t => pTags.includes(t)).length;
       score += sharedTagCount * 40;
 
-      // Seasonal keyword match
       const textToSearch = `${p.title} ${p.category} ${p.prompt} ${pTags.join(' ')}`.toLowerCase();
       const seasonalMatchCount = seasonalKeywords.filter(k => textToSearch.includes(k)).length;
       if (seasonalMatchCount > 0) score += 60 + (seasonalMatchCount - 1) * 20;
 
-      // Popularity boost (normalized)
       score += Math.min(50, computeBaseScore(p) / 200);
 
       return { ...p, _score: score };
     }).sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
 
-    // Clean 4 or 8 cards to neatly fill 4-column responsive grid
     const topRelated = scored.slice(0, scored.length >= 8 ? 8 : (scored.length >= 4 ? 4 : scored.length));
     if (topRelated.length === 0) {
       renderEmptyState(container, 'No related prompts found', 'Explore other categories for inspiration');
@@ -5901,12 +6225,11 @@ function renderRelatedPromptsFromCache(currentPrompt: PromptItem) {
   const candidates = dedupePrompts([...prompts])
     .filter(p => p.id !== currentPrompt.id && p.status === 'approved');
 
-  if (candidates.length < 12) {
-    renderRelatedPromptsAsync(currentPrompt);
+  if (candidates.length === 0) {
+    renderEmptyState(container, 'No related prompts found');
     return;
   }
 
-  const seasonalKeywords = getSeasonalKeywords(currentEventTheme);
   const currentTags = [...(currentPrompt.tags || []), ...(currentPrompt.seasonalTags || [])];
 
   const scored = candidates.map(p => {
@@ -5930,19 +6253,21 @@ function renderRelatedPromptsFromCache(currentPrompt: PromptItem) {
 }
 
 // =============================================================================
-// RECOMMENDATION SECTIONS — CANONICAL RANKING
+// RECOMMENDATION SECTIONS — CANONICAL RANKING (CACHE-FIRST)
 // =============================================================================
 
 async function renderRecommendationSections(currentPrompt: PromptItem) {
-  let allAvailable = dedupePrompts([...prompts])
+  const cachedGeneral = getCachedData<PromptItem[]>('promptsone_rel_v1_general', PROMPTS_CACHE_TTL_MS) || [];
+  let allAvailable = dedupePrompts([...prompts, ...cachedGeneral])
     .filter(p => p.id !== currentPrompt.id && (p.status === 'approved' || currentUserRole === 'admin'));
 
-  if (allAvailable.length < 12) {
+  if (allAvailable.length < 8) {
     try {
-      const qSnap = await getDocs(query(collection(db, 'prompts'), where('status', '==', 'approved'), limit(48)));
-      const fetched = qSnap.docs.map(d => ({ id: d.id, ...(d.data() as any) } as PromptItem))
-        .filter(p => p.id !== currentPrompt.id);
-      allAvailable = dedupePrompts([...allAvailable, ...fetched]);
+      const qSnap = await getDocs(query(collection(db, 'prompts'), where('status', '==', 'approved'), limit(12)));
+      const fetched = qSnap.docs.map(d => serializePromptForCache({ id: d.id, ...(d.data() as any) } as PromptItem));
+      setCachedData('promptsone_rel_v1_general', fetched);
+      mergePromptsIntoPool(fetched);
+      allAvailable = dedupePrompts([...allAvailable, ...fetched]).filter(p => p.id !== currentPrompt.id);
     } catch { /* use in-memory */ }
   }
 
@@ -5957,23 +6282,19 @@ async function renderRecommendationSections(currentPrompt: PromptItem) {
     }
   };
 
-  // Trending Today — 4 or 8 cards for clean grid
   const trending = allAvailable
     .filter(p => p.trending)
     .map(p => ({ ...p, _score: computeRankScore(p, '') }))
     .sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
   fillSection('rec-trending-today', trending);
 
-  // People Also Viewed — highest views
   const byViews = [...allAvailable].sort((a, b) => (b.views || 0) - (a.views || 0));
   fillSection('rec-people-viewed', byViews);
 
-  // Recently Added — by createdAt timestamp desc
   const byRecent = [...allAvailable]
     .sort((a, b) => ((b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)));
   fillSection('rec-recently-added', byRecent);
 
-  // Recommended For You — full canonical ranking
   const recommended = allAvailable
     .map(p => ({ ...p, _score: computeRankScore(p, '') }))
     .sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
@@ -5983,11 +6304,10 @@ async function renderRecommendationSections(currentPrompt: PromptItem) {
 }
 
 // =============================================================================
-// SIDEBAR WIDGETS (DETAIL PAGE) — Firestore-driven
+// SIDEBAR WIDGETS (DETAIL PAGE) — Reuse cached taxonomies & collections
 // =============================================================================
 
 async function renderSidebarWidgets() {
-  // 1. Trending Categories — from in-memory Firestore cache
   const catContainer = document.getElementById('sidebar-trending-categories');
   if (catContainer) {
     if (categories.length > 0) {
@@ -6008,36 +6328,30 @@ async function renderSidebarWidgets() {
     }
   }
 
-  // 2. Popular AI Tools — from Firestore aiTools collection
+  // 2. Popular AI Tools — reuse already-loaded liveAITools (0 extra Firestore reads)
   const toolsContainer = document.getElementById('sidebar-popular-tools');
   if (toolsContainer) {
-    try {
-      const toolsSnap = await getDocs(query(collection(db, 'aiTools'), orderBy('name'), limit(6)));
-      if (!toolsSnap.empty) {
-        toolsContainer.innerHTML = toolsSnap.docs.map(d => {
-          const t = d.data() as any;
-          // Count matching prompts from in-memory cache
-          const matchCount = prompts.filter(p => p.tool === t.name).length;
-          return `
-            <div role="button" tabindex="0" aria-label="Search AI tool ${t.name}" onkeydown="if(event.key==='Enter'||event.key===' ')quickSearch('${(t.name || '').replace(/'/g, "\\'")}')" onclick="quickSearch('${(t.name || '').replace(/'/g, "\\'")}')"
-                 class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
-              <div class="flex items-center gap-2.5">
-                <i data-lucide="${t.icon || 'cpu'}" class="w-4 h-4 text-blue-600"></i>
-                <span class="text-xs font-bold text-slate-800">${t.name}</span>
-              </div>
-              ${matchCount > 0 ? `<span class="text-[10px] font-semibold text-slate-400">${matchCount} prompts</span>` : ''}
+    const toolsList = (liveAITools.length > 0 ? liveAITools : DEFAULT_AI_TOOLS).slice(0, 6);
+    if (toolsList.length > 0) {
+      toolsContainer.innerHTML = toolsList.map((t: any) => {
+        const matchCount = prompts.filter(p => p.tool === t.name).length;
+        return `
+          <div role="button" tabindex="0" aria-label="Search AI tool ${t.name}" onkeydown="if(event.key==='Enter'||event.key===' ')quickSearch('${(t.name || '').replace(/'/g, "\\'")}')" onclick="quickSearch('${(t.name || '').replace(/'/g, "\\'")}')"
+               class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
+            <div class="flex items-center gap-2.5">
+              <i data-lucide="${t.icon || 'cpu'}" class="w-4 h-4 text-blue-600"></i>
+              <span class="text-xs font-bold text-slate-800">${t.name}</span>
             </div>
-          `;
-        }).join('');
-      } else {
-        toolsContainer.innerHTML = `<div class="py-4 text-center text-slate-400"><i data-lucide="cpu" class="w-6 h-6 mx-auto mb-1"></i><p class="text-xs">No AI tools configured</p></div>`;
-      }
-    } catch (_) {
-      toolsContainer.innerHTML = `<div class="py-3 text-center text-slate-400 text-xs">Tools unavailable</div>`;
+            ${matchCount > 0 ? `<span class="text-[10px] font-semibold text-slate-400">${matchCount} prompts</span>` : ''}
+          </div>
+        `;
+      }).join('');
+    } else {
+      toolsContainer.innerHTML = `<div class="py-4 text-center text-slate-400"><i data-lucide="cpu" class="w-6 h-6 mx-auto mb-1"></i><p class="text-xs">No AI tools configured</p></div>`;
     }
   }
 
-  // 3. Top Creators — derived from real Firestore prompt data only
+  // 3. Top Creators — derived from in-memory prompt cache
   const creatorsContainer = document.getElementById('sidebar-top-creators');
   if (creatorsContainer) {
     const creatorMap: Record<string, number> = {};
@@ -6070,18 +6384,26 @@ async function renderSidebarWidgets() {
     }
   }
 
-  // 4. & 5. Collections — from Firestore, split by category type
-  const renderCollectionSidebar = async (containerId: string, categoryFilter?: string) => {
-    const containerEl = document.getElementById(containerId);
-    if (!containerEl) return;
-    try {
-      let q = categoryFilter
-        ? query(collection(db, 'collections'), where('category', '==', categoryFilter), orderBy('order', 'asc'), limit(3))
-        : query(collection(db, 'collections'), orderBy('order', 'asc'), limit(3));
-      const snap = await getDocs(q);
-      if (!snap.empty) {
-        containerEl.innerHTML = snap.docs.map(d => {
-          const col = d.data() as any;
+  // 4. & 5. Collections — single cached fetch shared by both sidebars
+  const festEl = document.getElementById('sidebar-festival-collections');
+  const bizEl = document.getElementById('sidebar-business-collections');
+  if (festEl || bizEl) {
+    let allCols = getCachedData<any[]>('promptsone_cache_v1_collections_all', CONFIG_CACHE_TTL_MS);
+    if (!allCols) {
+      try {
+        const snap = await getDocs(query(collection(db, 'collections'), orderBy('order', 'asc'), limit(15)));
+        allCols = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+        setCachedData('promptsone_cache_v1_collections_all', allCols);
+      } catch {
+        allCols = [];
+      }
+    }
+
+    const paintCollectionWidget = (containerEl: HTMLElement | null, categoryFilter: string) => {
+      if (!containerEl) return;
+      const filtered = (allCols || []).filter(c => c.category === categoryFilter).slice(0, 3);
+      if (filtered.length > 0) {
+        containerEl.innerHTML = filtered.map(col => {
           const imgHtml = col.imageUrl
             ? `<img src="${col.imageUrl}" alt="${col.name || 'Collection'}" width="36" height="36" loading="lazy" decoding="async" class="w-9 h-9 rounded-lg object-cover shrink-0" />`
             : `<div class="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center shrink-0"><i data-lucide="layers" class="w-4 h-4 text-blue-400"></i></div>`;
@@ -6097,16 +6419,14 @@ async function renderSidebarWidgets() {
             </div>
           `;
         }).join('');
-        if (typeof lucide !== 'undefined') lucide.createIcons();
-        return;
+      } else {
+        containerEl.innerHTML = `<div class="py-4 text-center text-slate-400"><i data-lucide="layers" class="w-6 h-6 mx-auto mb-1"></i><p class="text-xs">No collections yet</p></div>`;
       }
-    } catch (_) {}
-    containerEl.innerHTML = `<div class="py-4 text-center text-slate-400"><i data-lucide="layers" class="w-6 h-6 mx-auto mb-1"></i><p class="text-xs">No collections yet</p></div>`;
-    if (typeof lucide !== 'undefined') lucide.createIcons();
-  };
+    };
 
-  await renderCollectionSidebar('sidebar-festival-collections', 'Festivals');
-  await renderCollectionSidebar('sidebar-business-collections', 'Business');
+    paintCollectionWidget(festEl, 'Festivals');
+    paintCollectionWidget(bizEl, 'Business');
+  }
 
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
@@ -6140,6 +6460,7 @@ function attachWindowGlobalFunctions() {
   w.toggleMobileMenu = toggleMobileMenu;
   w.handleLiveSearchInput = handleLiveSearchInput;
   w.loadMorePrompts = loadMorePrompts;
+  w.refreshPromptsFeed = refreshPromptsFeed;
   w.resetSearchFilters = resetSearchFilters;
   w.copyModalPrompt = copyModalPrompt;
   w.openAuthModal = openAuthModal;
@@ -6181,8 +6502,9 @@ function attachWindowGlobalFunctions() {
     const p = findPromptById(id);
     if (p) {
       navigator.clipboard.writeText(p.prompt);
-      updateDoc(doc(db, 'prompts', p.id), { copyCount: increment(1) }).catch(() => {});
-      incrementCopiedTodayCounter();
+      p.copyCount = (p.copyCount || 0) + 1;
+      p.rankScore = computeBaseScore(p);
+      updateDoc(doc(db, 'prompts', p.id), { copyCount: increment(1), rankScore: p.rankScore }).catch(() => {});
       showToast('Prompt copied!');
     }
   };
@@ -6211,17 +6533,18 @@ function attachWindowGlobalFunctions() {
       document.body.removeChild(ta);
     }
     currentSelectedPrompt.copyCount = (currentSelectedPrompt.copyCount || 0) + 1;
-    updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), { copyCount: increment(1) }).catch(() => {});
-    incrementCopiedTodayCounter();
+    currentSelectedPrompt.rankScore = computeBaseScore(currentSelectedPrompt);
+    updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), { copyCount: increment(1), rankScore: currentSelectedPrompt.rankScore }).catch(() => {});
     showToast('Full Prompt + Negative Copied!');
   };
 
-  // Copy full prompt from detail page — also increments copyCount and copiedToday
+  // Copy full prompt from detail page — also increments copyCount and rankScore
   w.copyCurrentDetailPrompt = () => {
     if (currentSelectedPrompt) {
       navigator.clipboard.writeText(currentSelectedPrompt.prompt);
-      updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), { copyCount: increment(1) }).catch(() => {});
-      incrementCopiedTodayCounter();
+      currentSelectedPrompt.copyCount = (currentSelectedPrompt.copyCount || 0) + 1;
+      currentSelectedPrompt.rankScore = computeBaseScore(currentSelectedPrompt);
+      updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), { copyCount: increment(1), rankScore: currentSelectedPrompt.rankScore }).catch(() => {});
       showToast('Prompt copied to clipboard!');
     }
   };
@@ -6365,14 +6688,11 @@ function attachWindowGlobalFunctions() {
       currentSelectedPrompt.geminiClicks = (currentSelectedPrompt.geminiClicks || 0) + 1;
     }
     currentSelectedPrompt.copyCount = (currentSelectedPrompt.copyCount || 0) + 1;
+    currentSelectedPrompt.rankScore = computeBaseScore(currentSelectedPrompt);
+    metricUpdates.rankScore = currentSelectedPrompt.rankScore;
     updateDoc(doc(db, 'prompts', currentSelectedPrompt.id), metricUpdates).catch(() => {});
-    incrementCopiedTodayCounter();
 
     showToast(`Prompt copied! Opening ${toolDisplayName}...`, 'success');
-    const promptSlug = currentSelectedPrompt.slug || currentSelectedPrompt.id;
-    const returnPath = window.location.pathname || `/prompt/${promptSlug}`;
-    sessionStorage.setItem('promptsone_last_path', returnPath);
-    localStorage.setItem('promptsone_last_path', returnPath);
     window.open(url, '_blank');
   };
 

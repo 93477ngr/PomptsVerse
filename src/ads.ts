@@ -9,6 +9,13 @@ import {
   optimizeCloudinaryUrl,
 } from './firebase';
 import {
+  CONFIG_CACHE_TTL_MS,
+  PROMPTS_CACHE_TTL_MS,
+  getCachedData,
+  setCachedData,
+  removeCachedData,
+} from './utils/firestoreCache';
+import {
   collection,
   doc,
   getDoc,
@@ -69,8 +76,29 @@ let sponsoredAdsCache: SponsoredAd[] = [];
 let adsenseScriptLoaded = false;
 let adObserver: IntersectionObserver | null = null;
 const trackedImpressions = new Set<string>(); // Prevent duplicate impression tracking
+const SESSION_IMPRESSIONS_KEY = 'promptsone_ad_impressions_v1';
+let impressionsHydrated = false;
 const pendingImpressionWrites: { adId: string; timestamp: number }[] = [];
 let impressionFlushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function hydrateSessionImpressions(): void {
+  if (impressionsHydrated || typeof sessionStorage === 'undefined') return;
+  impressionsHydrated = true;
+  try {
+    const raw = sessionStorage.getItem(SESSION_IMPRESSIONS_KEY);
+    if (raw) {
+      const list = JSON.parse(raw);
+      if (Array.isArray(list)) list.forEach(id => typeof id === 'string' && trackedImpressions.add(id));
+    }
+  } catch (_) {}
+}
+
+function persistSessionImpression(adId: string): void {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.setItem(SESSION_IMPRESSIONS_KEY, JSON.stringify(Array.from(trackedImpressions).slice(-100)));
+  } catch (_) {}
+}
 
 // =============================================================================
 // ADSENSE INITIALIZATION
@@ -80,14 +108,51 @@ let impressionFlushTimer: ReturnType<typeof setTimeout> | null = null;
  * Loads AdSense config from Firestore settings/adsense and initializes.
  * Uses requestIdleCallback/setTimeout for deferred loading to avoid blocking paint.
  */
+const ADSENSE_CACHE_KEY = 'promptsone_cache_v1_adsense';
+const SPONSORED_ADS_CACHE_KEY = 'promptsone_cache_v1_sponsored_ads';
+
+function filterActiveSponsoredAds(rawAds: SponsoredAd[]): SponsoredAd[] {
+  const now = new Date();
+  return rawAds
+    .filter(ad => {
+      if (!ad.isActive) return false;
+      if (ad.startDate && ad.endDate) {
+        const start = ad.startDate?.toDate
+          ? ad.startDate.toDate()
+          : (ad.startDate?.seconds ? new Date(ad.startDate.seconds * 1000) : new Date(ad.startDate));
+        const end = ad.endDate?.toDate
+          ? ad.endDate.toDate()
+          : (ad.endDate?.seconds ? new Date(ad.endDate.seconds * 1000) : new Date(ad.endDate));
+        if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
+          return start <= now && end >= now;
+        }
+      }
+      return true;
+    })
+    .sort((a, b) => (b.priority || 0) - (a.priority || 0));
+}
+
 export async function initAdSense(): Promise<void> {
-  try {
-    const configSnap = await getDoc(doc(db, 'settings', 'adsense'));
-    if (configSnap.exists()) {
-      adsenseConfig = configSnap.data() as AdSenseConfig;
+  const cachedConfig = getCachedData<{ exists: boolean; data?: AdSenseConfig }>(
+    ADSENSE_CACHE_KEY,
+    CONFIG_CACHE_TTL_MS
+  );
+
+  if (cachedConfig) {
+    adsenseConfig = cachedConfig.exists && cachedConfig.data ? cachedConfig.data : null;
+  } else {
+    try {
+      const configSnap = await getDoc(doc(db, 'settings', 'adsense'));
+      if (configSnap.exists()) {
+        adsenseConfig = configSnap.data() as AdSenseConfig;
+        setCachedData(ADSENSE_CACHE_KEY, { exists: true, data: adsenseConfig });
+      } else {
+        adsenseConfig = null;
+        setCachedData(ADSENSE_CACHE_KEY, { exists: false });
+      }
+    } catch (err) {
+      console.warn('[Ads] Could not load AdSense config:', err);
     }
-  } catch (err) {
-    console.warn('[Ads] Could not load AdSense config:', err);
   }
 
   if (!adsenseConfig?.publisherId) {
@@ -135,28 +200,34 @@ export async function initAdSense(): Promise<void> {
  * Loads all active, currently-scheduled sponsored ads from Firestore.
  * Results are cached for the session to minimize reads.
  */
-export async function loadActiveAds(): Promise<SponsoredAd[]> {
-  if (sponsoredAdsCache.length > 0) return sponsoredAdsCache;
+export async function loadActiveAds(forceRefresh = false): Promise<SponsoredAd[]> {
+  if (!forceRefresh && sponsoredAdsCache.length > 0) return sponsoredAdsCache;
+
+  if (!forceRefresh) {
+    const cachedRaw = getCachedData<SponsoredAd[]>(SPONSORED_ADS_CACHE_KEY, PROMPTS_CACHE_TTL_MS);
+    if (cachedRaw) {
+      sponsoredAdsCache = filterActiveSponsoredAds(cachedRaw);
+      return sponsoredAdsCache;
+    }
+  }
 
   try {
-    // Resilient in-memory query to avoid Firestore composite index requirement
+    // Resilient one-time query cached in localStorage for 20m to avoid repeated reads
     const snap = await getDocs(collection(db, 'sponsoredAds'));
-    const now = new Date();
+    const rawAds = snap.docs.map(d => {
+      const data = d.data() as any;
+      return {
+        id: d.id,
+        ...data,
+        startDate: data.startDate?.seconds ? { seconds: data.startDate.seconds } : data.startDate ?? null,
+        endDate: data.endDate?.seconds ? { seconds: data.endDate.seconds } : data.endDate ?? null,
+        createdAt: data.createdAt?.seconds ? { seconds: data.createdAt.seconds } : null,
+        updatedAt: data.updatedAt?.seconds ? { seconds: data.updatedAt.seconds } : null,
+      } as SponsoredAd;
+    });
 
-    sponsoredAdsCache = snap.docs
-      .map(d => ({ id: d.id, ...d.data() } as SponsoredAd))
-      .filter(ad => {
-        if (!ad.isActive) return false;
-        if (ad.startDate && ad.endDate) {
-          const start = ad.startDate?.toDate ? ad.startDate.toDate() : (ad.startDate?.seconds ? new Date(ad.startDate.seconds * 1000) : new Date(ad.startDate));
-          const end = ad.endDate?.toDate ? ad.endDate.toDate() : (ad.endDate?.seconds ? new Date(ad.endDate.seconds * 1000) : new Date(ad.endDate));
-          if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-            return start <= now && end >= now;
-          }
-        }
-        return true;
-      })
-      .sort((a, b) => (b.priority || 0) - (a.priority || 0));
+    setCachedData(SPONSORED_ADS_CACHE_KEY, rawAds);
+    sponsoredAdsCache = filterActiveSponsoredAds(rawAds);
 
     return sponsoredAdsCache;
   } catch (err) {
@@ -170,6 +241,8 @@ export async function loadActiveAds(): Promise<SponsoredAd[]> {
  */
 export function invalidateAdCache(): void {
   sponsoredAdsCache = [];
+  removeCachedData(SPONSORED_ADS_CACHE_KEY);
+  removeCachedData(ADSENSE_CACHE_KEY);
 }
 
 /**
@@ -319,8 +392,10 @@ export function renderAdSenseUnit(
  * Uses debounced batch writes to avoid excessive Firestore calls.
  */
 export function trackImpression(adId: string): void {
+  hydrateSessionImpressions();
   if (trackedImpressions.has(adId)) return;
   trackedImpressions.add(adId);
+  persistSessionImpression(adId);
 
   pendingImpressionWrites.push({ adId, timestamp: Date.now() });
 
@@ -469,23 +544,26 @@ async function loadAdForPlacement(placement: string, containerId: string): Promi
  * @param containerId — ID of the grid container (e.g., 'prompts-grid')
  * @param interval — Insert an ad every N cards (default: 8)
  */
-export async function injectFeedAds(containerId: string, interval = 8): Promise<void> {
+export async function injectFeedAds(containerId: string, interval = 8, preserveExisting = false): Promise<void> {
   const container = document.getElementById(containerId);
   if (!container) return;
 
-  const cards = container.querySelectorAll(':scope > .break-inside-avoid:not(.ad-sponsored-card)');
+  const cards = container.querySelectorAll(':scope > div:not(.ad-sponsored-card):not(.ad-feed-adsense)');
   if (cards.length < interval) return; // Not enough cards for ad insertion
 
   const ads = await loadActiveAds();
   const feedAds = ads.filter(a => a.placement === 'feed-inline' || a.type === 'prompt-card');
 
-  let adIndex = 0;
+  const existingAds = container.querySelectorAll(':scope > .ad-sponsored-card, :scope > .ad-feed-adsense');
+  if (!preserveExisting) {
+    existingAds.forEach(el => el.remove());
+  }
 
-  // Remove any previously injected feed ads
-  container.querySelectorAll('.ad-sponsored-card, .ad-feed-adsense').forEach(el => el.remove());
+  let adIndex = preserveExisting ? existingAds.length : 0;
+  const startOffset = preserveExisting ? interval * (existingAds.length + 1) : interval;
 
-  // Insert ads after every `interval` cards
-  for (let i = interval; i < cards.length; i += interval + 1) {
+  // Insert ads after every `interval` prompt cards without disturbing earlier DOM nodes
+  for (let i = startOffset; i < cards.length; i += interval) {
     const referenceCard = cards[i];
     if (!referenceCard) break;
 
@@ -501,13 +579,15 @@ export async function injectFeedAds(containerId: string, interval = 8): Promise<
       }
       adIndex++;
     } else if (adsenseConfig?.manualSlots?.feedInline) {
-      // Insert AdSense unit
-      const adsenseContainer = document.createElement('div');
-      adsenseContainer.className = 'break-inside-avoid mb-5 ad-feed-adsense';
-      adsenseContainer.id = `ad-feed-adsense-${i}`;
-      adsenseContainer.style.minHeight = '250px';
-      referenceCard.parentNode?.insertBefore(adsenseContainer, referenceCard);
-      renderAdSenseUnit(adsenseConfig.manualSlots.feedInline, adsenseContainer.id, 'fluid', 250);
+      const slotId = `ad-feed-adsense-${i}`;
+      if (!document.getElementById(slotId)) {
+        const adsenseContainer = document.createElement('div');
+        adsenseContainer.className = 'break-inside-avoid mb-5 ad-feed-adsense';
+        adsenseContainer.id = slotId;
+        adsenseContainer.style.minHeight = '250px';
+        referenceCard.parentNode?.insertBefore(adsenseContainer, referenceCard);
+        renderAdSenseUnit(adsenseConfig.manualSlots.feedInline, adsenseContainer.id, 'fluid', 250);
+      }
     }
   }
 
