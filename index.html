@@ -89,6 +89,22 @@
           "price": "0",
           "priceCurrency": "USD"
         }
+      },
+      {
+        "@type": [
+          "CollectionPage",
+          "ImageGallery"
+        ],
+        "@id": "https://promptsone.com/#gallery",
+        "name": "Free AI Prompts & Image Inspiration Gallery",
+        "url": "https://promptsone.com/",
+        "description": "Browse curated AI image prompts and visual reference galleries for ChatGPT, Gemini, Midjourney, and Flux.",
+        "isPartOf": {
+          "@id": "https://promptsone.com/#website"
+        },
+        "publisher": {
+          "@id": "https://promptsone.com/#organization"
+        }
       }
     ]
   }
@@ -1045,9 +1061,9 @@
             <!-- Widget 1: Trending Categories -->
             <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-card space-y-3">
               <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <div class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <i data-lucide="layout-grid" class="w-4 h-4 text-blue-600"></i> Trending Categories
-                </h2>
+                </div>
                 <span role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')scrollToSection('categories-section')" class="text-xs font-semibold text-blue-600 cursor-pointer hover:underline" onclick="scrollToSection('categories-section')">View All</span>
               </div>
               <div id="sidebar-trending-categories" class="space-y-1.5">
@@ -1058,9 +1074,9 @@
             <!-- Widget 2: Popular AI Tools -->
             <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-card space-y-3">
               <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <div class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <i data-lucide="cpu" class="w-4 h-4 text-indigo-600"></i> Popular AI Tools
-                </h2>
+                </div>
               </div>
               <div id="sidebar-popular-tools" class="space-y-1.5">
                 <!-- Populated via JS -->
@@ -1070,9 +1086,9 @@
             <!-- Widget 3: Top Prompt Creators -->
             <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-card space-y-3">
               <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <div class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <i data-lucide="award" class="w-4 h-4 text-amber-500"></i> Top Prompt Creators
-                </h2>
+                </div>
               </div>
               <div id="sidebar-top-creators" class="space-y-2.5">
                 <!-- Populated via JS -->
@@ -1082,9 +1098,9 @@
             <!-- Widget 4: Festival & Event Collections -->
             <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-card space-y-3">
               <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <div class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <i data-lucide="sparkles" class="w-4 h-4 text-rose-500"></i> Festival Collections
-                </h2>
+                </div>
               </div>
               <div id="sidebar-festival-collections" class="space-y-2">
                 <!-- Populated via JS -->
@@ -1094,9 +1110,9 @@
             <!-- Widget 5: Business & Marketing Collections -->
             <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-card space-y-3">
               <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                <div class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                   <i data-lucide="briefcase" class="w-4 h-4 text-emerald-600"></i> Business Collections
-                </h2>
+                </div>
               </div>
               <div id="sidebar-business-collections" class="space-y-2">
                 <!-- Populated via JS -->
@@ -1145,33 +1161,33 @@
           <div class="space-y-10">
             <!-- Section 1: Trending Today -->
             <div class="space-y-4">
-              <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <div class="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="flame" class="w-5 h-5 text-orange-500"></i> Trending Today
-              </h2>
+              </div>
               <div id="rec-trending-today" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"></div>
             </div>
 
             <!-- Section 2: People Also Viewed -->
             <div class="space-y-4">
-              <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <div class="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="users" class="w-5 h-5 text-indigo-500"></i> People Also Viewed
-              </h2>
+              </div>
               <div id="rec-people-viewed" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"></div>
             </div>
 
             <!-- Section 3: Recently Added -->
             <div class="space-y-4">
-              <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <div class="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="clock" class="w-5 h-5 text-emerald-500"></i> Recently Added
-              </h2>
+              </div>
               <div id="rec-recently-added" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"></div>
             </div>
 
             <!-- Section 4: Recommended For You -->
             <div class="space-y-4">
-              <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <div class="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <i data-lucide="thumbs-up" class="w-5 h-5 text-blue-500"></i> Recommended For You
-              </h2>
+              </div>
               <div id="rec-recommended-for-you" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5"></div>
             </div>
           </div>
@@ -1439,7 +1455,7 @@
           <span class="text-xs font-bold uppercase tracking-widest text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200/60">
             Discover Prompts
           </span>
-          <h2 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Looking for AI Prompts?</h2>
+          <div class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Looking for AI Prompts?</div>
           <p class="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
             The page or prompt you are looking for has been updated or moved. Discover 100+ free trending AI prompts.
           </p>
@@ -1533,12 +1549,8 @@
       <div class="max-w-[1536px] mx-auto mt-10 pt-6 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-[10px] text-slate-500 font-bold uppercase tracking-wider">
         <p id="footer-copyright">&copy; 2026 PromptsOne. All rights reserved.</p>
         <div class="flex flex-wrap gap-4">
-          <a href="/about" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('about');}" class="hover:text-slate-400 transition">About</a>
-          <a href="/privacy" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('privacy');}" class="hover:text-slate-400 transition">Privacy</a>
-          <a href="/terms" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('terms');}" class="hover:text-slate-400 transition">Terms</a>
-          <a href="/disclaimer" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('disclaimer');}" class="hover:text-slate-400 transition">Disclaimer</a>
-          <a href="/cookies" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('cookies');}" class="hover:text-slate-400 transition">Cookies</a>
-          <a href="/contact" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); navigateTo('contact');}" class="hover:text-slate-400 transition">Support</a>
+          <a href="/sitemap.xml" class="hover:text-slate-400 transition">XML Sitemap</a>
+          <a href="/robots.txt" class="hover:text-slate-400 transition">Robots.txt</a>
         </div>
       </div>
     </footer>
@@ -1584,7 +1596,7 @@
               <span id="modal-tool" class="px-2.5 py-1 rounded-md text-xs font-bold bg-blue-100 text-blue-700"></span>
               <span id="modal-category" class="px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-slate-700"></span>
             </div>
-            <h2 id="modal-title" class="text-xl font-extrabold text-slate-900 leading-snug">AI Prompt Quick View</h2>
+            <div id="modal-title" class="text-xl font-extrabold text-slate-900 leading-snug">AI Prompt Quick View</div>
           </div>
 
           <!-- Prompt Box -->
@@ -1635,7 +1647,7 @@
   <div id="add-prompt-modal" role="dialog" aria-modal="true" aria-labelledby="add-modal-title" class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" hidden aria-hidden="true">
     <div class="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4">
       <div class="flex items-center justify-between border-b pb-3">
-        <h3 id="add-modal-title" class="text-lg font-bold">Create New Prompt</h3>
+        <div id="add-modal-title" class="text-lg font-bold">Create New Prompt</div>
         <button onclick="closeModal('add-prompt-modal')" aria-label="Close modal" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
 
@@ -1739,7 +1751,7 @@
       <button onclick="closeModal('auth-modal')" aria-label="Close sign in" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
       
       <div class="text-center space-y-1">
-        <h3 id="auth-title" class="text-xl font-bold text-slate-900">Welcome to PromptsOne</h3>
+        <div id="auth-title" class="text-xl font-bold text-slate-900">Welcome to PromptsOne</div>
         <p id="auth-subtitle" class="text-xs text-slate-500">Sign in or register to bookmark and create AI prompts</p>
       </div>
 

@@ -1572,6 +1572,9 @@ async function refreshPromptsFeed(): Promise<void> {
   const icon = btn?.querySelector('svg, i');
   if (icon) icon.classList.add('animate-spin');
   invalidateAllFeedCaches();
+  removeCachedData('promptsone_cache_v1_search_pool');
+  searchCatalogLoaded = false;
+  searchCacheMissRefreshed = false;
   lastVisibleDoc = null;
   homeFeedLoaded = false;
   await loadInitialPrompts(true);
@@ -2946,8 +2949,10 @@ function navigateTo(viewName: string, updateUrl = true) {
     loadDocs();
   } else if (viewName === 'search') {
     populateFormCategoryOptions();
-    if (!homeFeedLoaded) ensureHomePromptsLoaded().then(() => triggerSearchFilter());
-    else triggerSearchFilter();
+    ensureSearchCatalogLoaded().then(() => {
+      if (activeView === 'search') triggerSearchFilter();
+    });
+    triggerSearchFilter();
   }
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4458,7 +4463,6 @@ function createPromptCardHTML(p: PromptItem): string {
   return `
     <div data-prompt-id="${p.id}" role="button" tabindex="0" aria-label="View prompt details for ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' ')openPromptDetail('${p.id}')" class="bg-white rounded-2xl border border-[#dde8df] shadow-card hover:shadow-card-hover hover:-translate-y-1 transition duration-300 overflow-hidden group flex flex-col justify-between cursor-pointer" onclick="openPromptDetail('${p.id}')">
       <div>
-        <a href="/prompt/${p.slug || p.id}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); event.stopPropagation(); openPromptDetail('${p.id}');}" class="block">
         <div class="relative w-full aspect-[4/3] sm:h-64 overflow-hidden bg-[#eef3f0] border-b border-[#dde8df] group/img">
           <img src="${imgUrl}" alt="${p.title} – Free ${p.tool || 'AI'} Prompt Reference Image" 
                width="600" height="450" decoding="async"
@@ -4482,13 +4486,12 @@ function createPromptCardHTML(p: PromptItem): string {
             </div>
           ` : ''}
         </div>
-        </a>
         <div class="p-3.5 space-y-2.5">
-          <h3 class="font-bold text-xs text-[#1a2e1e] line-clamp-1 group-hover:text-[#2d8a45] transition tracking-tight">
-            <a href="/prompt/${p.slug || p.id}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); openPromptDetail('${p.id}');}" class="hover:underline">
+          <div class="font-bold text-xs text-[#1a2e1e] line-clamp-1 group-hover:text-[#2d8a45] transition tracking-tight">
+            <a href="/prompt/${p.slug || p.id}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); event.stopPropagation(); openPromptDetail('${p.id}');}" class="hover:underline">
               ${p.title}
             </a>
-          </h3>
+          </div>
           
           <!-- Engineered Prompt Preview Box -->
           <div class="relative rounded-xl bg-[#f4f7f5] border border-[#dde8df] p-2.5 group-hover:border-[#2d8a45]/40 group-hover:bg-[#e8f5ec]/30 transition-all">
@@ -4503,7 +4506,7 @@ function createPromptCardHTML(p: PromptItem): string {
         </div>
       </div>
       <div class="px-3.5 pb-3.5 pt-2 flex items-center justify-between border-t border-[#dde8df] text-xs gap-2">
-        <a href="/prompt/${p.slug || p.id}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); event.stopPropagation(); openPromptDetail('${p.id}');}" class="text-[#5a7260] hover:text-[#2d8a45] font-medium text-[11px] truncate max-w-[130px] hover:underline">By ${creatorDisplay}</a>
+        <span class="text-[#5a7260] font-medium text-[11px] truncate max-w-[130px]">By ${creatorDisplay}</span>
         <button onclick="copyPromptText('${p.id}', event)" class="btn by px-3 py-1 rounded-lg text-[11px] flex items-center gap-1.5 transition shadow-sm active:scale-95" title="Copy Prompt">
           <i data-lucide="copy" class="w-3 h-3"></i> Copy
         </button>
@@ -4618,7 +4621,45 @@ function executeSearch() {
   triggerSearchFilter();
 }
 
-let searchPoolFetchInFlight = false;
+let searchCatalogLoaded = false;
+let searchCatalogPromise: Promise<void> | null = null;
+let searchCacheMissRefreshed = false;
+
+/**
+ * Loads the complete approved prompt catalog (up to 500 prompts) on-demand
+ * whenever the user focuses/types in Search or opens /search — cached for 20 min
+ * so searching ANY prompt works immediately without needing to click "Load More".
+ */
+async function ensureSearchCatalogLoaded(forceRefresh = false): Promise<void> {
+  if (!forceRefresh && searchCatalogLoaded) return;
+  if (!forceRefresh && searchCatalogPromise) return searchCatalogPromise;
+
+  const CACHE_KEY = 'promptsone_cache_v1_search_pool';
+  if (!forceRefresh) {
+    const cachedSearchPool = getCachedData<PromptItem[]>(CACHE_KEY, PROMPTS_CACHE_TTL_MS);
+    if (cachedSearchPool && cachedSearchPool.length > 0) {
+      mergePromptsIntoPool(cachedSearchPool);
+      searchCatalogLoaded = true;
+      return;
+    }
+  }
+
+  searchCatalogPromise = (async () => {
+    try {
+      const snap = await getDocs(query(collection(db, 'prompts'), where('status', '==', 'approved'), limit(500)));
+      const fetched = snap.docs.map(d => serializePromptForCache({ id: d.id, ...(d.data() as any) } as PromptItem));
+      setCachedData(CACHE_KEY, fetched);
+      mergePromptsIntoPool(fetched);
+      searchCatalogLoaded = true;
+    } catch (err) {
+      console.warn('Search catalog fetch notice:', err);
+    } finally {
+      searchCatalogPromise = null;
+    }
+  })();
+
+  return searchCatalogPromise;
+}
 
 function triggerSearchFilter() {
   const mainInput = document.getElementById('main-search-page-input') as HTMLInputElement;
@@ -4627,21 +4668,10 @@ function triggerSearchFilter() {
   const grid = document.getElementById('search-results-grid');
   const countEl = document.getElementById('search-results-count');
 
-  // Lazily hydrate cached broader search pool ONLY when user is actively on /search
-  const cachedSearchPool = getCachedData<PromptItem[]>('promptsone_cache_v1_search_pool', PROMPTS_CACHE_TTL_MS);
-  if (cachedSearchPool && cachedSearchPool.length > 0 && prompts.length <= HOME_PAGE_LIMIT) {
-    mergePromptsIntoPool(cachedSearchPool);
-  } else if (!cachedSearchPool && !searchPoolFetchInFlight && activeView === 'search') {
-    searchPoolFetchInFlight = true;
-    getDocs(query(collection(db, 'prompts'), where('status', '==', 'approved'), limit(100)))
-      .then(snap => {
-        const fetched = snap.docs.map(d => serializePromptForCache({ id: d.id, ...(d.data() as any) } as PromptItem));
-        setCachedData('promptsone_cache_v1_search_pool', fetched);
-        mergePromptsIntoPool(fetched);
-        if (activeView === 'search') triggerSearchFilter();
-      })
-      .catch(() => {})
-      .finally(() => { searchPoolFetchInFlight = false; });
+  if (!searchCatalogLoaded) {
+    ensureSearchCatalogLoaded().then(() => {
+      if (activeView === 'search') triggerSearchFilter();
+    });
   }
 
   if (prompts.length === 0) {
@@ -4685,6 +4715,15 @@ function triggerSearchFilter() {
   }
 
   if (scored.length === 0) {
+    if (!searchCatalogLoaded || (queryStr.length >= 2 && !searchCacheMissRefreshed)) {
+      if (searchCatalogLoaded) searchCacheMissRefreshed = true;
+      if (countEl) countEl.innerText = 'Searching full prompt library...';
+      if (grid) renderLoadingSkeleton(grid, 8);
+      ensureSearchCatalogLoaded(searchCacheMissRefreshed).then(() => {
+        if (activeView === 'search') triggerSearchFilter();
+      });
+      return;
+    }
     renderEmptyState(
       grid,
       queryStr ? `No results for "${queryStr}"` : 'No prompts match your filters',
@@ -5774,6 +5813,17 @@ function handleLiveSearchInput(query: string) {
   const autocompleteEl = document.getElementById('search-autocomplete');
   const resultsEl = document.getElementById('autocomplete-results');
   if (!autocompleteEl || !resultsEl) return;
+
+  // Pre-load full search catalog when user focuses/types in hero search bar
+  if (!searchCatalogLoaded) {
+    ensureSearchCatalogLoaded().then(() => {
+      const heroInput = document.getElementById('hero-search-input') as HTMLInputElement | null;
+      if (heroInput && heroInput.value.trim()) {
+        handleLiveSearchInput(heroInput.value);
+      }
+    });
+  }
+
   if (!query || query.trim().length === 0) {
     autocompleteEl.classList.add('hidden');
     return;
@@ -5789,7 +5839,18 @@ function handleLiveSearchInput(query: string) {
     .slice(0, 5);
 
   if (matches.length === 0) {
-    resultsEl.innerHTML = `<div class="px-4 py-3 text-xs text-slate-400 font-medium">No matching prompts found</div>`;
+    if (!searchCatalogLoaded || (q.length >= 2 && !searchCacheMissRefreshed)) {
+      if (searchCatalogLoaded) searchCacheMissRefreshed = true;
+      resultsEl.innerHTML = `<div class="px-4 py-3 text-xs text-emerald-700 font-medium">Searching all prompts...</div>`;
+      ensureSearchCatalogLoaded(searchCacheMissRefreshed).then(() => {
+        const heroInput = document.getElementById('hero-search-input') as HTMLInputElement | null;
+        if (heroInput && heroInput.value.trim().toLowerCase() === q) {
+          handleLiveSearchInput(heroInput.value);
+        }
+      });
+    } else {
+      resultsEl.innerHTML = `<div class="px-4 py-3 text-xs text-slate-400 font-medium">No matching prompts found</div>`;
+    }
   } else {
     resultsEl.innerHTML = matches.map(p => `
       <div role="button" tabindex="0" aria-label="Open prompt ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' '){openPromptDetail('${p.id}');document.getElementById('search-autocomplete')?.classList.add('hidden');}" onclick="openPromptDetail('${p.id}'); document.getElementById('search-autocomplete')?.classList.add('hidden');" class="px-4 py-2.5 hover:bg-slate-50 cursor-pointer flex items-center justify-between border-b border-slate-100 last:border-0 transition">

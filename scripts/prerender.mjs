@@ -54,12 +54,32 @@ function optimizeImageUrl(url, width) {
   return cleanUrl;
 }
 
+function optimizeOgImageUrl(url) {
+  if (!url || typeof url !== 'string') return 'https://promptsone.com/logo.png';
+  let cleanUrl = url.trim();
+  if (!cleanUrl || cleanUrl === '/' || cleanUrl === 'https://promptsone.com' || cleanUrl === 'https://promptsone.com/' || cleanUrl === 'http://promptsone.com' || cleanUrl === 'http://promptsone.com/') {
+    return 'https://promptsone.com/logo.png';
+  }
+  if (cleanUrl.startsWith('http://')) {
+    cleanUrl = cleanUrl.replace('http://', 'https://');
+  }
+  if (cleanUrl.startsWith('/')) {
+    cleanUrl = `https://promptsone.com${cleanUrl}`;
+  }
+  if (cleanUrl.includes('cloudinary.com') && cleanUrl.includes('/upload/')) {
+    return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/f_jpg,q_auto,w_1200/$1');
+  }
+  return cleanUrl;
+}
+
 function createPrerenderPromptCard(p) {
   const slug = p.slug || p.id;
   const imgUrl = optimizeImageUrl(p.image, 600);
+  const rawPrompt = (p.prompt || '').replace(/\s+/g, ' ').trim();
+  const excerpt = rawPrompt.length > 105 ? rawPrompt.slice(0, 102) + '...' : rawPrompt;
   return `
     <div class="bg-white rounded-2xl border border-[#dde8df] shadow-card hover:shadow-card-hover hover:-translate-y-1 transition duration-300 overflow-hidden group flex flex-col justify-between">
-      <a href="/prompt/${slug}" class="block">
+      <div>
         <div class="relative w-full aspect-[4/3] sm:h-64 overflow-hidden bg-[#eef3f0] border-b border-[#dde8df]">
           <img src="${imgUrl}" alt="${escapeHtml(p.title)} – Free ${escapeHtml(p.tool || 'AI')} Prompt Reference Image"
                width="600" height="450" decoding="async" class="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" loading="lazy" />
@@ -72,17 +92,17 @@ function createPrerenderPromptCard(p) {
             </span>
           </div>
         </div>
-      </a>
+      </div>
       <div class="p-4 flex flex-col justify-between flex-1 gap-3">
         <div>
-          <a href="/prompt/${slug}" class="hover:underline">
-            <h3 class="font-bold text-slate-900 text-sm line-clamp-1 group-hover:text-[#2d8a45] transition">${escapeHtml(p.title)}</h3>
-          </a>
-          <p class="text-[11px] text-slate-500 line-clamp-2 mt-1 font-mono bg-slate-50 p-2 rounded-lg border border-slate-100">${escapeHtml(p.prompt || '')}</p>
+          <div class="font-bold text-slate-900 text-sm line-clamp-1 group-hover:text-[#2d8a45] transition">
+            <a href="/prompt/${slug}" class="hover:underline">${escapeHtml(p.title)}</a>
+          </div>
+          <p class="text-[11px] text-slate-500 line-clamp-2 mt-1 font-mono bg-slate-50 p-2 rounded-lg border border-slate-100">${escapeHtml(excerpt)}</p>
         </div>
         <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] text-slate-400">
           <span>By PromptsOne</span>
-          <a href="/prompt/${slug}" aria-label="View ${escapeHtml(p.title)} prompt" class="px-3 py-1 rounded-lg bg-[#e8f5ec] hover:bg-[#2d8a45] text-[#2d8a45] hover:text-white font-bold transition">View Prompt</a>
+          <span class="px-3 py-1 rounded-lg bg-[#e8f5ec] text-[#2d8a45] font-bold">Open Blueprint</span>
         </div>
       </div>
     </div>
@@ -128,7 +148,7 @@ function createPrerenderFeaturedBlog(b) {
         ${imgHtml}
       </div>
       <div class="min-w-0 flex-1">
-        <h4 class="font-bold text-xs text-slate-900 truncate group-hover:text-emerald-700 transition" title="${escapeHtml(b.title)}">${escapeHtml(b.title)}</h4>
+        <div class="font-bold text-xs text-slate-900 truncate group-hover:text-emerald-700 transition" title="${escapeHtml(b.title)}">${escapeHtml(b.title)}</div>
         <span class="text-[9px] text-emerald-700 font-bold bg-emerald-50 px-1.5 py-0.5 rounded">${escapeHtml(b.category || 'Tutorial')}</span>
         <span class="text-[9px] text-slate-400 font-medium ml-1">&middot; ${escapeHtml(b.readingTime || '5 min read')}</span>
       </div>
@@ -195,10 +215,11 @@ export async function prerender() {
     html = html.replace(/<meta property="og:description" content=".*?" \/>/i, `<meta property="og:description" content="${escapeHtml(description)}" />`);
     html = html.replace(/<meta property="og:url" content=".*?" \/>/i, `<meta property="og:url" content="${fullCanonical}" />`);
     if (image && image !== 'https://promptsone.com/logo.png') {
-      const optImg = optimizeImageUrl(image, 600);
-      html = html.replace(/<meta property="og:image" content=".*?" \/>/i, `<meta property="og:image" content="${optImg}" />`);
-      html = html.replace(/<meta property="og:image:secure_url" content=".*?" \/>/i, `<meta property="og:image:secure_url" content="${optImg}" />`);
-      html = html.replace(/<meta property="og:image:type" content="image\/png" \/>/i, `<meta property="og:image:type" content="image/jpeg" />`);
+      const ogImg = optimizeOgImageUrl(image);
+      const ogImgType = ogImg.endsWith('.png') ? 'image/png' : 'image/jpeg';
+      html = html.replace(/<meta property="og:image" content=".*?" \/>/i, `<meta property="og:image" content="${escapeHtml(ogImg)}" />`);
+      html = html.replace(/<meta property="og:image:secure_url" content=".*?" \/>/i, `<meta property="og:image:secure_url" content="${escapeHtml(ogImg)}" />`);
+      html = html.replace(/<meta property="og:image:type" content=".*?" \/>/i, `<meta property="og:image:type" content="${ogImgType}" />`);
     }
 
     // 5. Replace Twitter
@@ -206,8 +227,9 @@ export async function prerender() {
     html = html.replace(/<meta name="twitter:description" content=".*?" \/>/i, `<meta name="twitter:description" content="${escapeHtml(description)}" />`);
     html = html.replace(/<meta name="twitter:url" content=".*?" \/>/i, `<meta name="twitter:url" content="${fullCanonical}" />`);
     if (image && image !== 'https://promptsone.com/logo.png') {
+      const twImg = optimizeOgImageUrl(image);
       html = html.replace(/<meta name="twitter:card" content=".*?" \/>/i, `<meta name="twitter:card" content="summary_large_image" />`);
-      html = html.replace(/<meta name="twitter:image" content=".*?" \/>/i, `<meta name="twitter:image" content="${image}" />`);
+      html = html.replace(/<meta name="twitter:image" content=".*?" \/>/i, `<meta name="twitter:image" content="${escapeHtml(twImg)}" />`);
     }
 
     // 6. Inject Schema.org JSON-LD if provided
@@ -223,8 +245,8 @@ export async function prerender() {
       html = html.replace(viewPanelRegex, `id="${activeViewId}" class="view-panel$1"`);
       html = html.replace(new RegExp(`id="${activeViewId}" class="view-panel hidden[^"]*"`, 'i'), `id="${activeViewId}" class="view-panel"`);
 
-      // Demote homepage H1 when not on homepage
-      html = html.replace(/<h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">.*?<\/h1>/i, '<h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Free AI Prompts &amp; Image Inspiration Gallery</h2>');
+      // Demote hidden homepage H1 when not on homepage without bloating heading count
+      html = html.replace(/<h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">.*?<\/h1>/i, '<div class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Free AI Prompts &amp; Image Inspiration Gallery</div>');
 
       // Promote target view heading to H1
       if (activeViewId === 'view-search') {
@@ -928,23 +950,42 @@ export async function prerender() {
   const homeDirectoryHtml = `
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
       <div>
-        <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Complete Prompts &amp; Blog Directory (${allApprovedPrompts.length} Prompts &amp; ${publishedBlogs.length} Guides)</h3>
-        <p class="text-xs text-slate-500">Direct crawlable links to every verified prompt blueprint and editorial guide on PromptsOne.</p>
+        <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Explore AI Prompt Categories, Tools &amp; Guides</h3>
+        <p class="text-xs text-slate-500">Navigate straight to curated prompt hubs, generator blueprints, and the full ${allApprovedPrompts.length}-prompt directory.</p>
       </div>
       <div class="flex flex-wrap gap-2 text-xs font-bold">
-        <a href="/categories" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:underline">All Categories</a>
+        <a href="/categories" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:underline">Full ${allApprovedPrompts.length}-Prompt Directory</a>
+        <a href="/trending" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:underline">Trending Prompts</a>
+        <a href="/featured" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:underline">Featured Picks</a>
+        <a href="/latest" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:underline">Latest Prompts</a>
         <a href="/collections" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:underline">Collections</a>
         <a href="/blog" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 hover:underline">All Blog Guides</a>
       </div>
     </div>
-    <div class="flex flex-wrap gap-1.5 max-h-60 overflow-y-auto pr-1">
-      ${allApprovedPrompts.map(p => {
+    <div class="flex flex-wrap gap-1.5">
+      ${activeTools.map(t => `<a href="/${escapeHtml(t.slug)}" class="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-300 text-[11px] font-semibold text-slate-700 hover:text-emerald-800 transition">${escapeHtml(t.name)} Prompts</a>`).join('')}
+      ${allApprovedPrompts.slice(0, 12).map(p => {
         const pSlug = p.slug || p.id;
         return `<a href="/prompt/${escapeHtml(pSlug)}" class="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-300 text-[11px] font-medium text-slate-700 hover:text-emerald-800 transition">${escapeHtml(p.title)}</a>`;
       }).join('')}
-      ${publishedBlogs.map(b => `<a href="/blog/${escapeHtml(b.slug || b.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50/70 hover:bg-blue-100 border border-blue-200/80 text-[11px] font-semibold text-blue-800 transition">${escapeHtml(b.title)}</a>`).join('')}
+      ${publishedBlogs.slice(0, 6).map(b => `<a href="/blog/${escapeHtml(b.slug || b.id)}" class="px-2.5 py-1 rounded-lg bg-blue-50/70 hover:bg-blue-100 border border-blue-200/80 text-[11px] font-semibold text-blue-800 transition">${escapeHtml(b.title)}</a>`).join('')}
     </div>
   `;
+
+  const homeFeaturedGallerySchema = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    "@id": `${BASE_URL}/#featured-list`,
+    "name": "Featured AI Prompts & Image Gallery",
+    "numberOfItems": allApprovedPrompts.slice(0, 18).length,
+    "itemListElement": allApprovedPrompts.slice(0, 18).map((p, idx) => ({
+      "@type": "ListItem",
+      "position": idx + 1,
+      "url": `${BASE_URL}/prompt/${p.slug || p.id}`,
+      "name": p.title,
+      "image": optimizeOgImageUrl(p.image)
+    }))
+  };
 
   // --- Static Pages ---
   const staticRoutes = [
@@ -954,9 +995,10 @@ export async function prerender() {
       description: 'Explore free AI prompts and image ideas for ChatGPT, Gemini and more. Discover styles, copy prompts and create.',
       activeViewId: 'view-home',
       categoryPillsHtml,
-      cardsHtml: allApprovedPrompts.slice(0, 36).map(createPrerenderPromptCard).join(''),
+      cardsHtml: allApprovedPrompts.slice(0, 18).map(createPrerenderPromptCard).join(''),
       homeFeaturedBlogsHtml: homeFeaturedBlogsHtml,
-      homeDirectoryHtml
+      homeDirectoryHtml,
+      structuredData: homeFeaturedGallerySchema
     },
     {
       path: '/search',
