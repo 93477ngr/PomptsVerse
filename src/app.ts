@@ -24,6 +24,7 @@ import {
   doc, 
   getDoc,
   getDocs, 
+  getCountFromServer,
   addDoc, 
   setDoc, 
   updateDoc, 
@@ -1511,12 +1512,13 @@ async function loadInitialPrompts(forceRefresh = false): Promise<void> {
     sortSelect.value = currentSortType;
   }
 
-  // 1. Check client-side TTL cache first (0 Firestore reads)
+    // 1. Check client-side TTL cache first (0 Firestore reads)
   if (!forceRefresh) {
     const cachedFeed = getCachedData<{ items: PromptItem[]; hasMore: boolean }>(scopeKey, PROMPTS_CACHE_TTL_MS);
     if (cachedFeed && Array.isArray(cachedFeed.items) && cachedFeed.items.length > 0) {
       applyLoadedFeedPrompts(cachedFeed.items, cachedFeed.hasMore !== false);
       mergePromptsIntoPool(cachedFeed.items);
+      fetchScopeTotalCount(false);
       return;
     }
   }
@@ -1550,6 +1552,7 @@ async function loadInitialPrompts(forceRefresh = false): Promise<void> {
       });
       mergePromptsIntoPool(loaded);
       applyLoadedFeedPrompts(loaded, moreAvailable);
+      fetchScopeTotalCount(forceRefresh);
     } catch (err) {
       console.warn('Initial prompts query failed, using cached fallback if available:', err);
       isInitialLoading = false;
@@ -1573,6 +1576,10 @@ async function refreshPromptsFeed(): Promise<void> {
   if (icon) icon.classList.add('animate-spin');
   invalidateAllFeedCaches();
   removeCachedData('promptsone_cache_v1_search_pool');
+  Object.keys(scopeTotalCountCache).forEach(k => {
+    delete scopeTotalCountCache[k];
+    removeCachedData(k);
+  });
   searchCatalogLoaded = false;
   searchCacheMissRefreshed = false;
   lastVisibleDoc = null;
@@ -1789,6 +1796,45 @@ function renderTrendingPromptsUI(trendingList: PromptItem[]) {
 
 let galleryDisplayLimit = 20;
 let renderedFeedIds = new Set<string>();
+const scopeTotalCountCache: Record<string, number> = {};
+
+function getCountScopeKey(): string {
+  const catKey = (currentCategoryFilter || 'all').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const toolKey = (currentToolFilter || 'all').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return `promptsone_count_v1_${catKey}_${toolKey}`;
+}
+
+async function fetchScopeTotalCount(forceRefresh = false): Promise<void> {
+  const countKey = getCountScopeKey();
+  if (!forceRefresh) {
+    if (typeof scopeTotalCountCache[countKey] === 'number') {
+      updateLoadMoreButton();
+      return;
+    }
+    const cached = getCachedData<number>(countKey, PROMPTS_CACHE_TTL_MS);
+    if (typeof cached === 'number' && cached >= 0) {
+      scopeTotalCountCache[countKey] = cached;
+      updateLoadMoreButton();
+      return;
+    }
+  }
+
+  try {
+    const constraints: any[] = [where('status', '==', 'approved')];
+    if (currentCategoryFilter) {
+      constraints.push(where('category', '==', currentCategoryFilter));
+    } else if (currentToolFilter !== 'all') {
+      constraints.push(where('tool', '==', currentToolFilter));
+    }
+    const snap = await getCountFromServer(query(collection(db, 'prompts'), ...constraints));
+    const total = snap.data().count;
+    scopeTotalCountCache[countKey] = total;
+    setCachedData(countKey, total);
+    updateLoadMoreButton();
+  } catch (err) {
+    console.warn('Prompt count fetch notice:', err);
+  }
+}
 
 function filterGalleryPool(source: PromptItem[]): PromptItem[] {
   let pool = [...source];
@@ -1939,17 +1985,64 @@ function appendCardsToGallery(batch: PromptItem[], totalKnownCount: number) {
 
 function updateLoadMoreButton(totalScored?: number) {
   const btn = document.getElementById('load-more-btn');
+  const topBadge = document.getElementById('gallery-total-count-badge');
+  const bottomText = document.getElementById('gallery-bottom-count-text');
+
+  const poolCount = typeof totalScored === 'number' ? totalScored : filterGalleryPool(prompts).length;
+  const shownCount = renderedFeedIds.size > 0 ? renderedFeedIds.size : Math.min(galleryDisplayLimit, poolCount);
+
+  const countKey = getCountScopeKey();
+  const cachedServerTotal = !currentSubcategoryFilter ? scopeTotalCountCache[countKey] : undefined;
+  const knownTotal = typeof cachedServerTotal === 'number'
+    ? Math.max(cachedServerTotal, poolCount, shownCount)
+    : (!hasMorePrompts ? Math.max(poolCount, shownCount) : Math.max(poolCount, shownCount));
+
+  const hasExactTotal = typeof cachedServerTotal === 'number' || !hasMorePrompts;
+  const remainingFromTotal = hasExactTotal ? Math.max(0, knownTotal - shownCount) : Math.max(0, poolCount - shownCount);
+
+  // Update top gallery header badge
+  if (topBadge) {
+    if (shownCount === 0 && isInitialLoading) {
+      topBadge.textContent = 'Loading prompts...';
+    } else if (hasExactTotal) {
+      topBadge.textContent = knownTotal === shownCount
+        ? `${knownTotal} Prompts`
+        : `Showing ${shownCount} of ${knownTotal} Prompts`;
+    } else {
+      topBadge.textContent = `${shownCount}+ Prompts`;
+    }
+  }
+
+  // Update bottom counter text
+  if (bottomText) {
+    if (shownCount === 0) {
+      bottomText.textContent = '';
+    } else if (remainingFromTotal > 0) {
+      bottomText.textContent = hasExactTotal
+        ? `Showing ${shownCount} of ${knownTotal} prompts • ${remainingFromTotal} more available`
+        : `Showing ${shownCount} prompts • ${remainingFromTotal}+ more available`;
+    } else if (!hasMorePrompts) {
+      bottomText.textContent = `Showing all ${shownCount} prompts`;
+    } else {
+      bottomText.textContent = hasExactTotal
+        ? `Showing ${shownCount} of ${knownTotal} prompts`
+        : `Showing ${shownCount} prompts`;
+    }
+  }
+
   if (!btn) return;
-  const count = typeof totalScored === 'number' ? totalScored : prompts.length;
-  if (galleryDisplayLimit < count) {
+  if (shownCount < poolCount) {
     btn.classList.remove('hidden');
-    const remaining = count - galleryDisplayLimit;
-    btn.innerHTML = `Load More Prompts (${remaining} remaining)`;
-  } else if (!hasMorePrompts) {
+    btn.innerHTML = remainingFromTotal > 0
+      ? `Load More Prompts (${remainingFromTotal} remaining)`
+      : 'Load More Prompts';
+  } else if (!hasMorePrompts || (hasExactTotal && remainingFromTotal === 0 && shownCount > 0)) {
     btn.classList.add('hidden');
   } else {
     btn.classList.remove('hidden');
-    btn.innerHTML = 'Load More Prompts';
+    btn.innerHTML = remainingFromTotal > 0
+      ? `Load More Prompts (${remainingFromTotal} remaining)`
+      : 'Load More Prompts';
   }
 }
 

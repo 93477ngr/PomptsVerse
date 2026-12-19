@@ -356,9 +356,12 @@
           <!-- Gallery Controls & Search Toolbar -->
           <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-card flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
             
-            <!-- Left: Title & Subtitle -->
+            <!-- Left: Title, Live Prompt Count & Subtitle -->
             <div class="shrink-0">
-              <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Free AI Prompts &amp; Image Inspiration Gallery</h1>
+              <div class="flex flex-wrap items-center gap-2">
+                <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Free AI Prompts &amp; Image Inspiration Gallery</h1>
+                <span id="gallery-total-count-badge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold whitespace-nowrap">Prompt Library</span>
+              </div>
               <p class="text-xs text-slate-500 mt-0.5 font-medium">Free AI prompts &amp; image inspiration gallery — explore, copy, and create with community-shared prompts</p>
             </div>
 
@@ -430,8 +433,9 @@
           </div>
 
           <!-- Pagination / Load More Button -->
-          <div class="text-center pt-6">
-            <button id="load-more-btn" onclick="loadMorePrompts()" class="px-8 py-3 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-sm border border-slate-200 shadow-sm hover:shadow transition">
+          <div class="text-center pt-6 space-y-2.5">
+            <p id="gallery-bottom-count-text" class="text-xs font-semibold text-slate-500"></p>
+            <button id="load-more-btn" onclick="loadMorePrompts()" class="w-full sm:w-auto px-8 py-3 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-bold text-sm border border-slate-200 shadow-sm hover:shadow transition">
               Load More Prompts
             </button>
           </div>
