@@ -331,7 +331,7 @@ export async function prerender() {
       }
       if (image) {
         const optImage = optimizeImageUrl(image, 600);
-        html = html.replace(/<img id="detail-image" src="" alt=".*?"/i, `<img id="detail-image" src="${optImage}" alt="${escapeHtml(h1Text)} – Free AI Prompt Reference Image"`);
+        html = html.replace(/<img id="detail-image" src="[^"]*" alt=".*?"/i, `<img id="detail-image" src="${optImage}" alt="${escapeHtml(h1Text)} – Free AI Prompt Reference Image"`);
       }
       if (promptItem) {
         const catName = promptItem.category || 'Prompts';
@@ -561,7 +561,7 @@ export async function prerender() {
         <section class="space-y-2">
           <h2 class="text-base sm:text-lg font-bold text-slate-800">8. Contact Information</h2>
           <p>If you have any questions or inquiries regarding this Privacy Policy or our advertising practices, reach out to our team:</p>
-          <p><strong>Support Email:</strong> <a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a><br>
+          <p><strong>Support Email:</strong> <!--email_off--><a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a><!--/email_off--><br>
           <strong>Official Portal:</strong> <a href="https://promptsone.com/" class="text-emerald-700 font-bold hover:underline">https://promptsone.com/</a><br>
           <strong>Support Desk:</strong> Available via our <a href="/contact" class="text-emerald-700 font-bold hover:underline">Contact Desk</a></p>
         </section>
@@ -603,7 +603,7 @@ export async function prerender() {
         <section class="space-y-2">
           <h2 class="text-base sm:text-lg font-bold text-slate-800">Get in Touch with Our Team</h2>
           <p>We love hearing from our community of creators, AI researchers, and prompt engineers. If you have questions, partnership ideas, feature suggestions, or feedback, reach out to us:</p>
-          <p><strong>Primary Support Email:</strong> <a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a><br>
+          <p><strong>Primary Support Email:</strong> <!--email_off--><a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a><!--/email_off--><br>
           <strong>Help Center:</strong> <a href="/docs" class="text-emerald-700 font-bold hover:underline">PromptsOne FAQ &amp; Knowledge Base</a><br>
           <strong>Official Portal:</strong> <a href="https://promptsone.com/" class="text-emerald-700 font-bold hover:underline">https://promptsone.com/</a></p>
         </section>
@@ -647,7 +647,7 @@ export async function prerender() {
 
         <section class="space-y-2">
           <h2 class="text-base sm:text-lg font-bold text-slate-800">6. Contact Information</h2>
-          <p>For questions or legal inquiries regarding these Terms of Service, contact our administrative team at <a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a>.</p>
+          <p>For questions or legal inquiries regarding these Terms of Service, contact our administrative team at <!--email_off--><a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a><!--/email_off-->.</p>
         </section>
       </div>
     `,
@@ -683,7 +683,7 @@ export async function prerender() {
 
         <section class="space-y-2">
           <h2 class="text-base sm:text-lg font-bold text-slate-800">4. Contact Us</h2>
-          <p>If you have any questions regarding our use of cookies or tracking technologies, please email us at <a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a>.</p>
+          <p>If you have any questions regarding our use of cookies or tracking technologies, please email us at <!--email_off--><a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a><!--/email_off-->.</p>
         </section>
       </div>
     `,
@@ -714,7 +714,7 @@ export async function prerender() {
 
         <section class="space-y-2">
           <h2 class="text-base sm:text-lg font-bold text-slate-800">5. Contact Information</h2>
-          <p>If you have any questions, copyright concerns, or policy inquiries, please email us at <a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a>.</p>
+          <p>If you have any questions, copyright concerns, or policy inquiries, please email us at <!--email_off--><a href="mailto:promptsone@gmail.com" class="text-emerald-700 font-bold hover:underline">promptsone@gmail.com</a><!--/email_off-->.</p>
         </section>
       </div>
     `

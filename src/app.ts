@@ -777,7 +777,10 @@ function applySiteSettingsData(data: any) {
     }
   }
 
-  const activeLogoUrl = data.logoUrl || '/logo.png';
+  let rawLogo = typeof data.logoUrl === 'string' ? data.logoUrl.trim() : '';
+  if (rawLogo.startsWith('http://')) rawLogo = rawLogo.replace('http://', 'https://');
+  if (rawLogo === 'https://promptsone.com/logo.png') rawLogo = '/logo.png';
+  const activeLogoUrl = rawLogo || '/logo.png';
   try {
     localStorage.setItem('promptsone_cached_logo', activeLogoUrl);
   } catch (_) {}
@@ -805,13 +808,15 @@ function applySiteSettingsData(data: any) {
   }
 
   if (data.faviconUrl) {
+    let safeFavicon = String(data.faviconUrl).trim();
+    if (safeFavicon.startsWith('http://')) safeFavicon = safeFavicon.replace('http://', 'https://');
     let link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
     if (!link) {
       link = document.createElement('link');
       link.rel = 'icon';
       document.head.appendChild(link);
     }
-    link.href = data.faviconUrl;
+    link.href = safeFavicon;
   }
 }
 
@@ -5861,6 +5866,33 @@ function scrollToSection(sectionId: string) {
 function toggleMobileMenu() {
   const menu = document.getElementById('mobile-menu');
   if (menu) {
+    const linksWrap = document.getElementById('mobile-menu-links');
+    if (linksWrap && linksWrap.children.length === 0) {
+      linksWrap.innerHTML = `
+        <button onclick="navigateTo('home'); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
+          <i data-lucide="home" class="w-4 h-4"></i> Home
+        </button>
+        <button onclick="navigateTo('search'); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
+          <i data-lucide="search" class="w-4 h-4"></i> Search Prompts
+        </button>
+        <button onclick="navigateToTrending(); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-4 h-4 text-amber-500"></i> Trending Prompts
+        </button>
+        <button onclick="navigateToCategories(); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
+          <i data-lucide="layout-grid" class="w-4 h-4"></i> All Categories
+        </button>
+        <button onclick="navigateTo('collections'); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
+          <i data-lucide="layers" class="w-4 h-4"></i> Collections
+        </button>
+        <button onclick="navigateTo('blog'); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
+          <i data-lucide="book-open" class="w-4 h-4"></i> Blog
+        </button>
+        <button onclick="navigateTo('contact'); toggleMobileMenu()" class="w-full text-left px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium flex items-center gap-2">
+          <i data-lucide="mail" class="w-4 h-4"></i> Contact Us
+        </button>
+      `;
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    }
     const isHidden = menu.classList.toggle('hidden');
     if (isHidden) {
       menu.setAttribute('aria-hidden', 'true');
@@ -5984,7 +6016,7 @@ function openPromptModal(id: string) {
   currentSelectedPrompt = p;
   const setSrc = (id: string, src: string) => { const el = document.getElementById(id) as HTMLImageElement; if (el) el.src = src; };
   const set = (id: string, val: string) => { const el = document.getElementById(id); if (el) el.innerText = val; };
-  setSrc('modal-image', p.image);
+  setSrc('modal-image', optimizeImageUrl(p.image, 800));
   set('modal-tool', p.tool);
   set('modal-category', p.category);
   set('modal-title', p.title);
