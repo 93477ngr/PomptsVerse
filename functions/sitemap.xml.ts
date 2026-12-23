@@ -55,7 +55,7 @@ function escapeXml(str: string): string {
 
 export async function onRequest(context: CFContext): Promise<Response> {
   const edgeCache = typeof caches !== 'undefined' ? (caches as any).default : null;
-  const cacheKey = new Request(`${SITE_ORIGIN}/__cf_sitemap_v1.xml`);
+  const cacheKey = new Request(`${SITE_ORIGIN}/__cf_sitemap_v2.xml`);
   if (edgeCache) {
     try {
       const cached = await edgeCache.match(cacheKey);
