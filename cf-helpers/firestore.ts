@@ -230,7 +230,9 @@ export function injectPromptMetadataIntoHtml(baseHtml: string, p: Record<string,
     description = description.slice(0, 152) + '...';
   }
 
-  const ogImage = optimizeOgImageUrl(p.image);
+  const ogImage = p.image
+    ? `${SITE_ORIGIN}/images/${encodeURIComponent(slug)}.jpg`
+    : FALLBACK_OG_IMAGE;
   const ogImageType = ogImage.endsWith('.png') ? 'image/png' : 'image/jpeg';
 
   let html = baseHtml;

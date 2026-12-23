@@ -72,9 +72,17 @@ function optimizeOgImageUrl(url) {
   return cleanUrl;
 }
 
+function getBrandedPromptImageUrl(p, format = 'jpg', width) {
+  if (!p || !p.image) return FALLBACK_PROMPT_IMAGE;
+  const slug = encodeURIComponent(p.slug || p.id);
+  const wSuffix = width ? `?w=${width}` : '';
+  return `${BASE_URL}/images/${slug}.${format}${wSuffix}`;
+}
+
 function createPrerenderPromptCard(p) {
   const slug = p.slug || p.id;
-  const imgUrl = optimizeImageUrl(p.image, 600);
+  const fallbackCloudinary = optimizeImageUrl(p.image, 600);
+  const imgUrl = p.image ? `${BASE_URL}/images/${encodeURIComponent(slug)}.webp?w=600` : FALLBACK_PROMPT_IMAGE;
   const rawPrompt = (p.prompt || '').replace(/\s+/g, ' ').trim();
   const excerpt = rawPrompt.length > 105 ? rawPrompt.slice(0, 102) + '...' : rawPrompt;
   return `
@@ -82,7 +90,8 @@ function createPrerenderPromptCard(p) {
       <div>
         <div class="relative w-full aspect-[4/3] sm:h-64 overflow-hidden bg-[#eef3f0] border-b border-[#dde8df]">
           <img src="${imgUrl}" alt="${escapeHtml(p.title)} – Free ${escapeHtml(p.tool || 'AI')} Prompt Reference Image"
-               width="600" height="450" decoding="async" class="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" loading="lazy" />
+               width="600" height="450" decoding="async" class="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" loading="lazy"
+               onerror="this.onerror=null; this.src='${escapeHtml(fallbackCloudinary)}';" />
           <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap">
             <span class="px-2 py-0.5 rounded-md bg-black/70 text-white font-bold text-[10px] backdrop-blur-md border border-white/10 shadow-sm flex items-center gap-1">
               <span class="w-1.5 h-1.5 rounded-full bg-[#f5c518]"></span> ${escapeHtml(p.tool || 'AI')}
@@ -215,7 +224,7 @@ export async function prerender() {
     html = html.replace(/<meta property="og:description" content=".*?" \/>/i, `<meta property="og:description" content="${escapeHtml(description)}" />`);
     html = html.replace(/<meta property="og:url" content=".*?" \/>/i, `<meta property="og:url" content="${fullCanonical}" />`);
     if (image && image !== 'https://promptsone.com/logo.png') {
-      const ogImg = optimizeOgImageUrl(image);
+      const ogImg = promptItem ? getBrandedPromptImageUrl(promptItem, 'jpg', 1200) : optimizeOgImageUrl(image);
       const ogImgType = ogImg.endsWith('.png') ? 'image/png' : 'image/jpeg';
       html = html.replace(/<meta property="og:image" content=".*?" \/>/i, `<meta property="og:image" content="${escapeHtml(ogImg)}" />`);
       html = html.replace(/<meta property="og:image:secure_url" content=".*?" \/>/i, `<meta property="og:image:secure_url" content="${escapeHtml(ogImg)}" />`);
@@ -227,7 +236,7 @@ export async function prerender() {
     html = html.replace(/<meta name="twitter:description" content=".*?" \/>/i, `<meta name="twitter:description" content="${escapeHtml(description)}" />`);
     html = html.replace(/<meta name="twitter:url" content=".*?" \/>/i, `<meta name="twitter:url" content="${fullCanonical}" />`);
     if (image && image !== 'https://promptsone.com/logo.png') {
-      const twImg = optimizeOgImageUrl(image);
+      const twImg = promptItem ? getBrandedPromptImageUrl(promptItem, 'jpg', 1200) : optimizeOgImageUrl(image);
       html = html.replace(/<meta name="twitter:card" content=".*?" \/>/i, `<meta name="twitter:card" content="summary_large_image" />`);
       html = html.replace(/<meta name="twitter:image" content=".*?" \/>/i, `<meta name="twitter:image" content="${escapeHtml(twImg)}" />`);
     }
@@ -330,7 +339,7 @@ export async function prerender() {
         html = html.replace(/<span id="detail-char-count"[^>]*>.*?<\/span>/i, `<span id="detail-char-count" class="text-xs font-mono text-slate-400">${promptContent.length} chars</span>`);
       }
       if (image) {
-        const optImage = optimizeImageUrl(image, 600);
+        const optImage = promptItem ? getBrandedPromptImageUrl(promptItem, 'jpg', 800) : optimizeImageUrl(image, 600);
         html = html.replace(/<img id="detail-image" src="[^"]*" alt=".*?"/i, `<img id="detail-image" src="${optImage}" alt="${escapeHtml(h1Text)} – Free AI Prompt Reference Image"`);
       }
       if (promptItem) {
@@ -983,7 +992,7 @@ export async function prerender() {
       "position": idx + 1,
       "url": `${BASE_URL}/prompt/${p.slug || p.id}`,
       "name": p.title,
-      "image": optimizeOgImageUrl(p.image)
+      "image": getBrandedPromptImageUrl(p, 'jpg', 1200)
     }))
   };
 
@@ -1439,7 +1448,7 @@ export async function prerender() {
             "name": p.title,
             "headline": `${p.title} – Free AI Prompt`,
             "description": metaDescription,
-            "image": p.image,
+            "image": getBrandedPromptImageUrl(p, 'jpg', 1200),
             "datePublished": p.createdAt?.seconds ? new Date(p.createdAt.seconds * 1000).toISOString() : new Date().toISOString(),
             "dateModified": p.updatedAt?.seconds ? new Date(p.updatedAt.seconds * 1000).toISOString() : (p.createdAt?.seconds ? new Date(p.createdAt.seconds * 1000).toISOString() : new Date().toISOString()),
             "author": {

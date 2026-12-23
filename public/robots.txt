@@ -1,7 +1,13 @@
 User-agent: *
 Allow: /
+Allow: /ads.txt
+Allow: /images/
 Disallow: /admin
 Disallow: /admin.html
+
+# Google AdSense Crawler
+User-agent: Mediapartners-Google
+Allow: /
 
 # Major Search Engine Crawlers
 User-agent: Googlebot
@@ -32,6 +38,7 @@ Allow: /
 # Image Crawlers
 User-agent: Googlebot-Image
 Allow: /
+Allow: /images/
 Allow: /logo.png
 Allow: /favicon.ico
 Allow: /favicon.svg

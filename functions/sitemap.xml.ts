@@ -79,7 +79,13 @@ export async function onRequest(context: CFContext): Promise<Response> {
     }
 
     const today = new Date().toISOString().split('T')[0];
-    const entries: Array<{ path: string; lastmod: string; changefreq: string; priority: string }> = [];
+    const entries: Array<{
+      path: string;
+      lastmod: string;
+      changefreq: string;
+      priority: string;
+      imageMeta?: { loc: string; title: string; caption: string };
+    }> = [];
 
     for (const r of STATIC_ROUTES) {
       entries.push({ ...r, lastmod: today });
@@ -124,11 +130,20 @@ export async function onRequest(context: CFContext): Promise<Response> {
     for (const p of prompts) {
       const slug = String(p.slug || p.id || '').trim().replace(/^\/+|\/+$/g, '');
       if (!slug || /\s/.test(slug)) continue;
+      const imageMeta =
+        p.image && typeof p.image === 'string' && p.image.trim()
+          ? {
+              loc: `${SITE_ORIGIN}/images/${encodeURIComponent(slug)}.jpg`,
+              title: String(p.title || 'AI Prompt Reference Image'),
+              caption: `${p.title || 'AI Prompt'} – Free ${p.tool || 'AI'} ${p.category || 'Prompt'} on PromptsOne`
+            }
+          : undefined;
       entries.push({
         path: `/prompt/${slug}`,
         lastmod: toDateStr(p.updatedAt || p.createdAt, today),
         changefreq: 'weekly',
-        priority: '0.7'
+        priority: '0.7',
+        imageMeta
       });
     }
 
@@ -140,11 +155,13 @@ export async function onRequest(context: CFContext): Promise<Response> {
       return true;
     });
 
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${cleanEntries
-      .map(
-        u =>
-          `  <url>\n    <loc>${escapeXml(`${SITE_ORIGIN}${u.path}`)}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
-      )
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${cleanEntries
+      .map(u => {
+        const imgXml = u.imageMeta
+          ? `\n    <image:image>\n      <image:loc>${escapeXml(u.imageMeta.loc)}</image:loc>\n      <image:title>${escapeXml(u.imageMeta.title)}</image:title>\n      <image:caption>${escapeXml(u.imageMeta.caption)}</image:caption>\n    </image:image>`
+          : '';
+        return `  <url>\n    <loc>${escapeXml(`${SITE_ORIGIN}${u.path}`)}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>${imgXml}\n  </url>`;
+      })
       .join('\n')}\n</urlset>\n`;
 
     const resp = new Response(xml, {

@@ -4542,9 +4542,22 @@ function optimizeImageUrl(url: string, width?: number): string {
   return cleanUrl;
 }
 
+function getPromptBrandedImageUrl(p: Partial<PromptItem>, width = 600, format: 'webp' | 'jpg' = 'webp'): string {
+  const fallback = optimizeImageUrl(p.image, width);
+  if (typeof window === 'undefined') return fallback;
+  const host = window.location.hostname;
+  const isHosted = host === 'promptsone.com' || host === 'www.promptsone.com' || host.endsWith('.pages.dev');
+  const slug = (p.slug || p.id || '').trim();
+  if (isHosted && slug && p.image && fallback !== FALLBACK_PROMPT_IMAGE) {
+    return `/images/${encodeURIComponent(slug)}.${format}?w=${width}`;
+  }
+  return fallback;
+}
+
 function createPromptCardHTML(p: PromptItem): string {
   const isBookmarked = bookmarks && bookmarks.includes(p.id);
-  const imgUrl = optimizeImageUrl(p.image, 600);
+  const fallbackImg = optimizeImageUrl(p.image, 600);
+  const imgUrl = getPromptBrandedImageUrl(p, 600, 'webp');
   // Canonical creator display: Map platform/internal creators ('localride', 'krishna', 'promtsone', etc.) to 'PromptsOne'
   let creatorDisplay = 'PromptsOne';
   if (p.creator) {
@@ -4566,7 +4579,7 @@ function createPromptCardHTML(p: PromptItem): string {
                width="600" height="450" decoding="async"
                class="w-full h-full object-cover object-center block group-hover/img:scale-105 transition-transform duration-500" 
                loading="lazy" 
-               onerror="if(this.src!=='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80') this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';" />
+               onerror="if(this.dataset.fallbackTried!=='1' && this.src!=='${fallbackImg}'){this.dataset.fallbackTried='1'; this.src='${fallbackImg}';}else if(this.src!=='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80'){this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';}" />
           <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap">
             <span class="px-2 py-0.5 rounded-md bg-black/70 text-white font-bold text-[10px] backdrop-blur-md border border-white/10 shadow-sm flex items-center gap-1">
               <span class="w-1.5 h-1.5 rounded-full bg-[#f5c518] animate-pulse"></span> ${p.tool}
@@ -4910,7 +4923,10 @@ let currentDetailImageIndex = 0;
 
 function updateDetailCarouselDisplay() {
   if (currentDetailImages.length === 0) return;
-  const currentImg = optimizeImageUrl(currentDetailImages[currentDetailImageIndex] || currentDetailImages[0]);
+  const rawImg = currentDetailImages[currentDetailImageIndex] || currentDetailImages[0];
+  const currentImg = (currentDetailImageIndex === 0 && currentSelectedPrompt && rawImg === currentSelectedPrompt.image)
+    ? getPromptBrandedImageUrl(currentSelectedPrompt, 800, 'webp')
+    : optimizeImageUrl(rawImg);
   const setSrc = (id: string, src: string) => { const el = document.getElementById(id) as HTMLImageElement; if (el) el.src = src; };
   setSrc('detail-image', currentImg);
   setSrc('detail-image-bg', currentImg);
@@ -6016,7 +6032,7 @@ function openPromptModal(id: string) {
   currentSelectedPrompt = p;
   const setSrc = (id: string, src: string) => { const el = document.getElementById(id) as HTMLImageElement; if (el) el.src = src; };
   const set = (id: string, val: string) => { const el = document.getElementById(id); if (el) el.innerText = val; };
-  setSrc('modal-image', optimizeImageUrl(p.image, 800));
+  setSrc('modal-image', getPromptBrandedImageUrl(p, 800, 'webp'));
   set('modal-tool', p.tool);
   set('modal-category', p.category);
   set('modal-title', p.title);

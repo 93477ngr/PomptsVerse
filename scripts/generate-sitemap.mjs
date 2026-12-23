@@ -139,11 +139,20 @@ export async function generateSitemap() {
       } else if (p.createdAt?.seconds) {
         lastmod = new Date(p.createdAt.seconds * 1000).toISOString().split('T')[0];
       }
+      let imageMeta = null;
+      if (p.image && typeof p.image === 'string' && p.image.trim()) {
+        imageMeta = {
+          loc: `${BASE_URL}/images/${encodeURIComponent(slug)}.jpg`,
+          title: p.title || 'AI Prompt Reference Image',
+          caption: `${p.title || 'AI Prompt'} – Free ${p.tool || 'AI'} ${p.category || 'Prompt'} on PromptsOne`
+        };
+      }
       promptEntries.push({
         path: `/prompt/${slug}`,
         priority: '0.7',
         changefreq: 'weekly',
-        lastmod
+        lastmod,
+        imageMeta
       });
     });
     console.log(`Included ${promptEntries.length} approved prompt pages in sitemap`);
@@ -168,15 +177,29 @@ export async function generateSitemap() {
     }
   }
 
-  // Generate valid XML
+  const escapeXml = str =>
+    String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;');
+
+  // Generate valid XML with Image Sitemap tags pointing to branded promptsone.com/images/<slug>.jpg URLs
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${allUrls.map(u => `  <url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+${allUrls.map(u => {
+    const imgXml = u.imageMeta
+      ? `\n    <image:image>\n      <image:loc>${escapeXml(u.imageMeta.loc)}</image:loc>\n      <image:title>${escapeXml(u.imageMeta.title)}</image:title>\n      <image:caption>${escapeXml(u.imageMeta.caption)}</image:caption>\n    </image:image>`
+      : '';
+    return `  <url>
     <loc>${BASE_URL}${u.path}</loc>
     <lastmod>${u.lastmod}</lastmod>
     <changefreq>${u.changefreq}</changefreq>
-    <priority>${u.priority}</priority>
-  </url>`).join('\n')}
+    <priority>${u.priority}</priority>${imgXml}
+  </url>`;
+  }).join('\n')}
 </urlset>
 `;
 
