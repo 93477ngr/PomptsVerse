@@ -1318,6 +1318,7 @@ export async function prerender() {
       path: `/blog/${slug}`,
       title,
       description,
+      image: b.featuredImage || b.image,
       canonical: blogUrl,
       structuredData: blogStructuredData,
       activeViewId: 'view-blog-detail',
