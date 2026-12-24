@@ -15,6 +15,7 @@ import {
   OperationType
 } from './firebase';
 import { invalidateAdCache } from './ads';
+import { invalidateAllFeedCaches, removeCachedData } from './utils/firestoreCache';
 import {
   signInWithPopup,
   signInWithEmailAndPassword,
@@ -1374,6 +1375,11 @@ async function handleSavePrompt(e: Event) {
       showToast('Prompt created!', 'success');
       try { logAdminAction('prompt_create', docRef.id); } catch (_) {}
     }
+    // Immediately clear same-origin public feed/search/prompt caches so changes show right away
+    invalidateAllFeedCaches();
+    removeCachedData('promptsone_cache_v1_search_pool');
+    if (promptSlug) removeCachedData(`promptsone_prompt_v1_${promptSlug.toLowerCase()}`);
+    if (id) removeCachedData(`promptsone_prompt_v1_${id.toLowerCase()}`);
     updatePendingBadge();
     closePromptModal();
     filterPrompts(!!id); // Keep current page when editing existing prompt!

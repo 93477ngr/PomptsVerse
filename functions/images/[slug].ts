@@ -53,14 +53,16 @@ export async function onRequest(context: CFContext): Promise<Response> {
 
   const wParam = Number(url.searchParams.get('w') || (format === 'jpg' ? 1200 : 600));
   const width = ALLOWED_WIDTHS.has(wParam) ? wParam : (format === 'jpg' ? 1200 : 600);
+  const versionParam = (url.searchParams.get('v') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
 
   if (!cleanSlug) {
     return new Response('Image Not Found', { status: 404 });
   }
 
-  // Check Cloudflare Edge Cache first (0 Firestore & 0 Cloudinary calls on cache hit)
+  // Check Cloudflare Edge Cache first (v2 prefix clears stale 30-day entries; versioned URLs cache long)
   const edgeCache = typeof caches !== 'undefined' ? (caches as any).default : null;
-  const cacheKey = new Request(`${SITE_ORIGIN}/__cf_img_v1/${encodeURIComponent(cleanSlug)}.${format}?w=${width}`);
+  const cacheUrl = `${SITE_ORIGIN}/__cf_img_v2/${encodeURIComponent(cleanSlug)}.${format}?w=${width}${versionParam ? `&v=${versionParam}` : ''}`;
+  const cacheKey = new Request(cacheUrl);
   if (edgeCache) {
     try {
       const cached = await edgeCache.match(cacheKey);
@@ -90,9 +92,14 @@ export async function onRequest(context: CFContext): Promise<Response> {
     }
 
     const contentType = upstream.headers.get('Content-Type') || (format === 'webp' ? 'image/webp' : 'image/jpeg');
+    // Unversioned direct URLs refresh every 5-10 min so Admin image removals/edits propagate fast;
+    // versioned URLs (?v=...) cache aggressively since a new image always gets a new version param.
+    const cacheControl = versionParam
+      ? 'public, max-age=604800, s-maxage=2592000'
+      : 'public, max-age=300, s-maxage=600';
     const headers = new Headers({
       'Content-Type': contentType,
-      'Cache-Control': 'public, max-age=604800, s-maxage=2592000',
+      'Cache-Control': cacheControl,
       'Content-Disposition': `inline; filename="${cleanSlug}.${format}"`,
       'X-Robots-Tag': 'index, follow',
       'Access-Control-Allow-Origin': '*'

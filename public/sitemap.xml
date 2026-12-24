@@ -86,6 +86,12 @@
     <priority>0.5</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/kids</loc>
+    <lastmod>2026-11-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/boys-prompts</loc>
     <lastmod>2026-11-20</lastmod>
     <changefreq>daily</changefreq>
@@ -154,6 +160,12 @@
   <url>
     <loc>https://promptsone.com/blog/best-boys-ai-portrait-streetwear-prompts-chatgpt-gemini</loc>
     <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/blog/best-christmas-ai-photo-prompts-chatgpt-gemini-2026</loc>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -667,7 +679,7 @@
   </url>
   <url>
     <loc>https://promptsone.com/prompt/romantic-indian-couple-watercolor-pencil-sketch</loc>
-    <lastmod>2026-11-16</lastmod>
+    <lastmod>2026-12-24</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <image:image>
@@ -1722,6 +1734,28 @@
     </image:image>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/cute-little-girl</loc>
+    <lastmod>2026-12-24</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/cute-little-girl.jpg</image:loc>
+      <image:title>Cute Little Girl</image:title>
+      <image:caption>Cute Little Girl – Free ChatGpt Kids on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/simple-look-solo</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/simple-look-solo.jpg</image:loc>
+      <image:title>Simple Look-Solo</image:title>
+      <image:caption>Simple Look-Solo – Free ChatGpt Girls Prompts on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/diwali-glow</loc>
     <lastmod>2026-11-13</lastmod>
     <changefreq>weekly</changefreq>
@@ -1785,6 +1819,17 @@
       <image:loc>https://promptsone.com/images/sunrise-serenity-anime.jpg</image:loc>
       <image:title>Sunrise Serenity-Anime</image:title>
       <image:caption>Sunrise Serenity-Anime – Free ChatGpt Anime on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/christmas-together-couple</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/christmas-together-couple.jpg</image:loc>
+      <image:title>Christmas Together-Couple</image:title>
+      <image:caption>Christmas Together-Couple – Free ChatGpt Festivals on PromptsOne</image:caption>
     </image:image>
   </url>
   <url>
@@ -2030,6 +2075,17 @@
     </image:image>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/christmas-love-couple</loc>
+    <lastmod>2026-12-24</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/christmas-love-couple.jpg</image:loc>
+      <image:title>Christmas Love-Couple</image:title>
+      <image:caption>Christmas Love-Couple – Free ChatGpt Festivals on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/handpainted-romance</loc>
     <lastmod>2026-11-16</lastmod>
     <changefreq>weekly</changefreq>
@@ -2093,6 +2149,17 @@
       <image:loc>https://promptsone.com/images/mirror-romance-anime.jpg</image:loc>
       <image:title>Mirror Romance-Anime</image:title>
       <image:caption>Mirror Romance-Anime – Free ChatGpt Anime on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/snowy-christmas-solo</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/snowy-christmas-solo.jpg</image:loc>
+      <image:title>Snowy Christmas-Solo</image:title>
+      <image:caption>Snowy Christmas-Solo – Free ChatGpt Festivals on PromptsOne</image:caption>
     </image:image>
   </url>
   <url>
@@ -2236,6 +2303,17 @@
       <image:loc>https://promptsone.com/images/closeup-couple.jpg</image:loc>
       <image:title>Closeup-Couple</image:title>
       <image:caption>Closeup-Couple – Free ChatGpt Couple Prompts on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/dreamy-moments-couple</loc>
+    <lastmod>2026-12-23</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/dreamy-moments-couple.jpg</image:loc>
+      <image:title>Dreamy Moments-Couple</image:title>
+      <image:caption>Dreamy Moments-Couple – Free ChatGpt Couple Prompts on PromptsOne</image:caption>
     </image:image>
   </url>
   <url>

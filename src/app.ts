@@ -4549,7 +4549,18 @@ function getPromptBrandedImageUrl(p: Partial<PromptItem>, width = 600, format: '
   const isHosted = host === 'promptsone.com' || host === 'www.promptsone.com' || host.endsWith('.pages.dev');
   const slug = (p.slug || p.id || '').trim();
   if (isHosted && slug && p.image && fallback !== FALLBACK_PROMPT_IMAGE) {
-    return `/images/${encodeURIComponent(slug)}.${format}?w=${width}`;
+    // Bust browser/edge image cache whenever prompt image or updatedAt changes in Admin Panel
+    let ver = '';
+    const updatedSec = (p.updatedAt as any)?.seconds;
+    if (updatedSec) {
+      ver = String(updatedSec);
+    } else {
+      let hash = 0;
+      const src = String(p.image);
+      for (let i = 0; i < src.length; i++) hash = ((hash << 5) - hash + src.charCodeAt(i)) | 0;
+      ver = Math.abs(hash).toString(36);
+    }
+    return `/images/${encodeURIComponent(slug)}.${format}?w=${width}&v=${ver}`;
   }
   return fallback;
 }
