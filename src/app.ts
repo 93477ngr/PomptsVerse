@@ -148,20 +148,12 @@ let prompts: PromptItem[] = cachedInitialPrompts;
 let adminAllPrompts: PromptItem[] = [];
 
 const DEFAULT_CATEGORIES: CategoryItem[] = [
-  { id: 'cat-couple-prompts', name: 'Couple Prompts', slug: 'couple-prompts', icon: 'Heart', count: 41, order: 1, isActive: true },
-  { id: 'cat-boys-prompts', name: 'Boys Prompts', slug: 'boys-prompts', icon: 'user', count: 24, order: 2, isActive: true },
-  { id: 'cat-girls-prompts', name: 'Girls Prompts', slug: 'girls-prompts', icon: 'user-round', count: 0, order: 3, isActive: true },
-  { id: 'cat-anime', name: 'Anime', slug: 'anime', icon: 'Sparkles', count: 0, order: 4, isActive: true },
-  { id: 'cat-photography', name: 'Photography', slug: 'photography', icon: 'Camera', count: 1, order: 5, isActive: true },
-  { id: 'cat-festivals', name: 'Festivals', slug: 'festivals', icon: 'flame', count: 7, order: 6, isActive: true },
-  { id: 'cat-logo-design', name: 'Logo design', slug: 'logo-design', icon: 'badge', count: 3, order: 7, isActive: true },
-  { id: 'cat-3d-art', name: '3d art', slug: '3d-art', icon: 'Box', count: 1, order: 8, isActive: true },
-  { id: 'cat-wedding', name: 'Wedding', slug: 'wedding', icon: 'heart', count: 0, order: 9, isActive: true },
-  { id: 'cat-birthday', name: 'Birthday', slug: 'birthday', icon: 'cake', count: 0, order: 10, isActive: true },
-  { id: 'cat-travel', name: 'Travel', slug: 'travel', icon: 'Plane', count: 0, order: 11, isActive: true },
-  { id: 'cat-food', name: 'Food', slug: 'food', icon: 'Utensils', count: 0, order: 12, isActive: true },
-  { id: 'cat-education', name: 'Education', slug: 'education', icon: 'Graduation-cap', count: 0, order: 13, isActive: true },
-  { id: 'cat-fashion', name: 'Fashion', slug: 'fashion', icon: 'Shirt', count: 0, order: 14, isActive: true }
+  { id: 'cat-couple-prompts', name: 'Couple Prompts', slug: 'couple-prompts', icon: 'Heart', count: 67, order: 1, isActive: true },
+  { id: 'cat-boys-prompts', name: 'Boys Prompts', slug: 'boys-prompts', icon: 'user', count: 26, order: 2, isActive: true },
+  { id: 'cat-girls-prompts', name: 'Girls Prompts', slug: 'girls-prompts', icon: 'user-round', count: 41, order: 3, isActive: true },
+  { id: 'cat-anime', name: 'Anime', slug: 'anime', icon: 'Sparkles', count: 51, order: 4, isActive: true },
+  { id: 'cat-festivals', name: 'Festivals', slug: 'festivals', icon: 'flame', count: 14, order: 5, isActive: true },
+  { id: 'cat-kids', name: 'Kids', slug: 'kids', icon: 'baby', count: 1, order: 6, isActive: true }
 ];
 
 const DEFAULT_SUBCATEGORIES: any[] = [
@@ -2794,10 +2786,11 @@ function navigateToCategories() {
   navigateTo('categories', true);
 }
 
-function renderCategoriesDirectory() {
+async function renderCategoriesDirectory() {
   const container = document.getElementById('categories-directory-content');
   if (!container) return;
 
+  const taxCounts = await fetchTaxonomyCountsCached();
   const activeCats = (categories.length > 0 ? categories : DEFAULT_CATEGORIES)
     .filter((c: any) => c.isActive !== false && c.status !== 'inactive');
   const activeTools = (liveAITools.length > 0 ? liveAITools : DEFAULT_AI_TOOLS)
@@ -2827,7 +2820,10 @@ function renderCategoriesDirectory() {
       <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
         ${activeCats.map((c: any) => {
           const slug = (c.slug && c.slug !== c.id) ? c.slug : c.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-          const count = prompts.filter(p => (p.category || '').toLowerCase() === (c.name || '').toLowerCase()).length;
+          const liveCatCount = taxCounts.cats[c.name];
+          const count = typeof liveCatCount === 'number'
+            ? liveCatCount
+            : (prompts.filter(p => (p.category || '').toLowerCase() === (c.name || '').toLowerCase()).length || c.count || 0);
           return `
             <a href="/${slug}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); selectCategoryFilter('${c.name}');}" class="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-card hover:shadow-card-hover hover:border-emerald-300 transition flex flex-col justify-between gap-3 group">
               <div class="flex items-center gap-3">
@@ -4534,7 +4530,7 @@ function optimizeImageUrl(url: string, width?: number): string {
   if (cleanUrl === '/logo.png') return '/logo.webp';
   if (cleanUrl === '/apple-touch-icon.png') return '/apple-touch-icon.webp';
   if (cleanUrl.includes('cloudinary.com')) {
-    if (cleanUrl.includes('/po40_') && cleanUrl.includes('/upload/') && /\.webp(\?|$)/i.test(cleanUrl)) {
+    if (/\/(?:po40_|po100_)/i.test(cleanUrl) && cleanUrl.includes('/upload/') && /\.webp(\?|$)/i.test(cleanUrl)) {
       return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/$1');
     }
     const transform = width ? `f_webp,q_auto:eco,w_${width}` : 'f_webp,q_auto:eco';
@@ -6519,43 +6515,132 @@ async function renderRecommendationSections(currentPrompt: PromptItem) {
 // SIDEBAR WIDGETS (DETAIL PAGE) — Reuse cached taxonomies & collections
 // =============================================================================
 
+async function fetchTaxonomyCountsCached(): Promise<{ cats: Record<string, number>; tools: Record<string, number> }> {
+  const CACHE_KEY = 'promptsone_cache_v1_tax_counts';
+  const cached = getCachedData<{ cats: Record<string, number>; tools: Record<string, number> }>(CACHE_KEY, CONFIG_CACHE_TTL_MS);
+  if (cached && cached.cats && cached.tools) {
+    return cached;
+  }
+
+  const activeCats = (categories.length > 0 ? categories : DEFAULT_CATEGORIES)
+    .filter((c: any) => c.isActive !== false && c.status !== 'inactive');
+  const activeTools = (liveAITools.length > 0 ? liveAITools : DEFAULT_AI_TOOLS)
+    .filter((t: any) => t.isActive !== false && t.status !== 'inactive');
+
+  const cats: Record<string, number> = {};
+  const tools: Record<string, number> = {};
+
+  // If the full catalog cache is already populated, compute in-memory with zero Firestore reads
+  const allScopeTotal = scopeTotalCountCache['promptsone_cache_v1_count_all_all'];
+  if (typeof allScopeTotal === 'number' && prompts.length >= allScopeTotal && prompts.length > 0) {
+    for (const c of activeCats) {
+      cats[c.name] = prompts.filter(p => (p.category || '').toLowerCase() === (c.name || '').toLowerCase()).length;
+    }
+    for (const t of activeTools) {
+      tools[t.name] = prompts.filter(p => (p.tool || '').toLowerCase() === (t.name || '').toLowerCase()).length;
+    }
+    const result = { cats, tools };
+    setCachedData(CACHE_KEY, result);
+    return result;
+  }
+
+  // Otherwise run minimal aggregation count queries once per 30-min cache window
+  try {
+    await Promise.all([
+      ...activeCats.map(async (c: any) => {
+        try {
+          const snap = await getCountFromServer(
+            query(collection(db, 'prompts'), where('status', '==', 'approved'), where('category', '==', c.name))
+          );
+          cats[c.name] = snap.data().count;
+        } catch {
+          cats[c.name] = prompts.filter(p => (p.category || '').toLowerCase() === (c.name || '').toLowerCase()).length;
+        }
+      }),
+      ...activeTools.map(async (t: any) => {
+        try {
+          const variants = Array.from(new Set([t.name, t.name.toLowerCase(), t.name === 'ChatGPT' ? 'ChatGpt' : t.name]));
+          const snap = await getCountFromServer(
+            query(collection(db, 'prompts'), where('status', '==', 'approved'), where('tool', 'in', variants))
+          );
+          tools[t.name] = snap.data().count;
+        } catch {
+          tools[t.name] = prompts.filter(p => (p.tool || '').toLowerCase() === (t.name || '').toLowerCase()).length;
+        }
+      })
+    ]);
+    const result = { cats, tools };
+    setCachedData(CACHE_KEY, result);
+    return result;
+  } catch {
+    return { cats, tools };
+  }
+}
+
 async function renderSidebarWidgets() {
+  const taxCounts = await fetchTaxonomyCountsCached();
+
   const catContainer = document.getElementById('sidebar-trending-categories');
   if (catContainer) {
-    if (categories.length > 0) {
-      catContainer.innerHTML = categories.slice(0, 5).map(c => `
-        <div role="button" tabindex="0" aria-label="Search category ${c.name}" onkeydown="if(event.key==='Enter'||event.key===' ')quickSearch('${c.name.replace(/'/g, "\\'")}')" onclick="quickSearch('${c.name.replace(/'/g, "\\'")}')"
-             class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
-          <div class="flex items-center gap-2.5">
-            <div class="w-6 h-6 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+    const activeCats = (categories.length > 0 ? categories : DEFAULT_CATEGORIES)
+      .filter((c: any) => c.isActive !== false && c.status !== 'inactive')
+      .map((c: any) => {
+        const liveCount = taxCounts.cats[c.name];
+        const count = typeof liveCount === 'number'
+          ? liveCount
+          : (prompts.filter(p => (p.category || '').toLowerCase() === (c.name || '').toLowerCase()).length || c.count || 0);
+        return { ...c, liveCount: count };
+      })
+      .sort((a: any, b: any) => (b.liveCount || 0) - (a.liveCount || 0));
+
+    if (activeCats.length > 0) {
+      catContainer.innerHTML = activeCats.slice(0, 6).map((c: any) => {
+        const catSlug = (c.slug && c.slug !== c.id)
+          ? c.slug
+          : (c.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const safeName = (c.name || '').replace(/'/g, "\\'");
+        return `
+        <a href="/${catSlug}" aria-label="Browse ${escapeHtml(c.name)} prompts"
+           onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); selectCategoryFilter('${safeName}');}"
+           class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition no-underline group">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
               <i data-lucide="${c.icon || 'folder'}" class="w-3.5 h-3.5"></i>
             </div>
-            <span class="text-xs font-bold text-slate-800">${c.name}</span>
+            <span class="text-xs font-bold text-slate-800 group-hover:text-emerald-700 truncate">${escapeHtml(c.name)}</span>
           </div>
-          ${c.count > 0 ? `<span class="text-[10px] font-semibold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">${c.count}+</span>` : ''}
-        </div>
-      `).join('');
+          ${c.liveCount > 0 ? `<span class="text-[10px] font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full shrink-0">${c.liveCount}</span>` : ''}
+        </a>`;
+      }).join('');
     } else {
       catContainer.innerHTML = `<div class="py-4 text-center text-slate-400"><i data-lucide="folder" class="w-6 h-6 mx-auto mb-1"></i><p class="text-xs">No categories yet</p></div>`;
     }
   }
 
-  // 2. Popular AI Tools — reuse already-loaded liveAITools (0 extra Firestore reads)
+  // 2. Popular AI Tools — reuse already-loaded liveAITools + cached accurate totals
   const toolsContainer = document.getElementById('sidebar-popular-tools');
   if (toolsContainer) {
-    const toolsList = (liveAITools.length > 0 ? liveAITools : DEFAULT_AI_TOOLS).slice(0, 6);
+    const toolsList = (liveAITools.length > 0 ? liveAITools : DEFAULT_AI_TOOLS)
+      .filter((t: any) => t.isActive !== false && t.status !== 'inactive')
+      .slice(0, 6);
     if (toolsList.length > 0) {
       toolsContainer.innerHTML = toolsList.map((t: any) => {
-        const matchCount = prompts.filter(p => p.tool === t.name).length;
+        const liveToolCount = taxCounts.tools[t.name];
+        const matchCount = typeof liveToolCount === 'number'
+          ? liveToolCount
+          : prompts.filter(p => (p.tool || '').toLowerCase() === (t.name || '').toLowerCase()).length;
+        const toolSlug = (t.slug || t.name || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const safeTool = (t.name || '').replace(/'/g, "\\'");
         return `
-          <div role="button" tabindex="0" aria-label="Search AI tool ${t.name}" onkeydown="if(event.key==='Enter'||event.key===' ')quickSearch('${(t.name || '').replace(/'/g, "\\'")}')" onclick="quickSearch('${(t.name || '').replace(/'/g, "\\'")}')"
-               class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition">
-            <div class="flex items-center gap-2.5">
-              <i data-lucide="${t.icon || 'cpu'}" class="w-4 h-4 text-blue-600"></i>
-              <span class="text-xs font-bold text-slate-800">${t.name}</span>
+          <a href="/${toolSlug}" aria-label="Browse ${escapeHtml(t.name)} prompts"
+             onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); filterByTool('${safeTool}');}"
+             class="flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 cursor-pointer transition no-underline group">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <i data-lucide="${t.icon || 'cpu'}" class="w-4 h-4 text-blue-600 shrink-0"></i>
+              <span class="text-xs font-bold text-slate-800 group-hover:text-blue-700 truncate">${escapeHtml(t.name)}</span>
             </div>
-            ${matchCount > 0 ? `<span class="text-[10px] font-semibold text-slate-400">${matchCount} prompts</span>` : ''}
-          </div>
+            ${matchCount > 0 ? `<span class="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full shrink-0">${matchCount} prompts</span>` : ''}
+          </a>
         `;
       }).join('');
     } else {

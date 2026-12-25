@@ -27,7 +27,7 @@ function buildCloudinaryFormatUrl(rawUrl: string, format: 'jpg' | 'webp', width:
     clean = `${SITE_ORIGIN}${clean}`;
   }
   if (clean.includes('cloudinary.com') && clean.includes('/upload/')) {
-    if (format === 'webp' && clean.includes('/po40_') && /\.webp(\?|$)/i.test(clean)) {
+    if (format === 'webp' && /\/(?:po40_|po100_)/i.test(clean) && /\.webp(\?|$)/i.test(clean)) {
       return clean.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/$1');
     }
     const targetWidth = format === 'jpg' ? Math.min(width, 800) : width;
@@ -63,9 +63,9 @@ export async function onRequest(context: CFContext): Promise<Response> {
     return new Response('Image Not Found', { status: 404 });
   }
 
-  // Check Cloudflare Edge Cache first (v3 prefix serves <=40KB assets cleanly)
+  // Check Cloudflare Edge Cache first (v4 prefix serves high-clarity <=100KB assets cleanly)
   const edgeCache = typeof caches !== 'undefined' ? (caches as any).default : null;
-  const cacheUrl = `${SITE_ORIGIN}/__cf_img_v3/${encodeURIComponent(cleanSlug)}.${format}?w=${width}${versionParam ? `&v=${versionParam}` : ''}`;
+  const cacheUrl = `${SITE_ORIGIN}/__cf_img_v4/${encodeURIComponent(cleanSlug)}.${format}?w=${width}${versionParam ? `&v=${versionParam}` : ''}`;
   const cacheKey = new Request(cacheUrl);
   if (edgeCache) {
     try {

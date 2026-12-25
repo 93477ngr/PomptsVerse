@@ -1,11 +1,11 @@
 /**
  * Client-side adaptive image compressor.
  * Compresses any uploaded image (regardless of original resolution or file size)
- * cleanly under `maxBytes` (default ~39 KB, strictly <= 40 KB) in WebP format
- * before uploading to Cloudinary so storage and bandwidth stay minimal.
+ * cleanly under `maxBytes` (default ~98 KB, strictly <= 100 KB) in high-clarity WebP format
+ * before uploading to Cloudinary so storage stays small without sacrificing visual sharpness.
  */
 
-export const MAX_UPLOAD_IMAGE_BYTES = 39 * 1024; // 39,936 bytes (strictly under 40 KB)
+export const MAX_UPLOAD_IMAGE_BYTES = 98 * 1024; // 100,352 bytes (strictly under 100 KB)
 
 export interface CompressedImageResult {
   file: File;
@@ -120,7 +120,7 @@ export async function compressImageUnderLimit(
       return { w, h };
     };
 
-    const dimensionTiers = [960, 840, 720, 620, 520, 440, 360, 280, 220, 160];
+    const dimensionTiers = [1280, 1120, 960, 840, 720, 620, 520, 440, 360, 280, 200];
     let bestBlob: Blob | null = null;
     let bestW = origW;
     let bestH = origH;
@@ -132,8 +132,8 @@ export async function compressImageUnderLimit(
       const targetMax = Math.min(tier, naturalMaxEdge);
       const { w, h } = drawScaled(targetMax);
 
-      // 1. Try crisp high quality first
-      const highBlob = await canvasToBlob(canvas, mimeType, 0.82);
+      // 1. Try crisp high quality first (0.88)
+      const highBlob = await canvasToBlob(canvas, mimeType, 0.88);
       if (highBlob && highBlob.size <= maxBytes) {
         bestBlob = highBlob;
         bestW = w;
@@ -141,11 +141,11 @@ export async function compressImageUnderLimit(
         break;
       }
 
-      // 2. Check minimum acceptable quality for this resolution before binary searching
-      const lowQuality = 0.34;
+      // 2. Check minimum crisp quality (0.42) for this resolution before binary searching
+      const lowQuality = 0.42;
       const lowBlob = await canvasToBlob(canvas, mimeType, lowQuality);
       if (!lowBlob || lowBlob.size > maxBytes) {
-        // Too large even at low quality for this pixel size; keep smallest seen as fallback and step down resolution
+        // Too large even at 0.42 for this pixel size; keep smallest seen as fallback and step down resolution
         if (lowBlob && (!bestBlob || lowBlob.size < bestBlob.size)) {
           bestBlob = lowBlob;
           bestW = w;
@@ -154,9 +154,9 @@ export async function compressImageUnderLimit(
         continue;
       }
 
-      // 3. Binary search highest quality between 0.34 and 0.82 that stays <= maxBytes
+      // 3. Binary search highest quality between 0.42 and 0.88 that stays <= maxBytes
       let lo = lowQuality;
-      let hi = 0.82;
+      let hi = 0.88;
       let tierBest: Blob = lowBlob;
       for (let i = 0; i < 6; i++) {
         const mid = (lo + hi) / 2;
@@ -193,7 +193,7 @@ export async function compressImageUnderLimit(
     }
 
     const finalExt = ext === 'webp' ? 'webp' : 'jpg';
-    const outName = `po40_${sanitizeBaseName(file.name)}.${finalExt}`;
+    const outName = `po100_${sanitizeBaseName(file.name)}.${finalExt}`;
     const compressedFile = new File([bestBlob], outName, {
       type: mimeType,
       lastModified: Date.now()

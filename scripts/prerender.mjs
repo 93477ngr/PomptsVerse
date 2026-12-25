@@ -46,7 +46,7 @@ function optimizeImageUrl(url, width) {
   if (cleanUrl === '/logo.png') return '/logo.webp';
   if (cleanUrl === '/apple-touch-icon.png') return '/apple-touch-icon.webp';
   if (cleanUrl.includes('cloudinary.com')) {
-    if (cleanUrl.includes('/po40_') && cleanUrl.includes('/upload/') && /\.webp(\?|$)/i.test(cleanUrl)) {
+    if (/\/(?:po40_|po100_)/i.test(cleanUrl) && cleanUrl.includes('/upload/') && /\.webp(\?|$)/i.test(cleanUrl)) {
       return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/$1');
     }
     const transform = width ? `f_webp,q_auto:eco,w_${width}` : 'f_webp,q_auto:eco';

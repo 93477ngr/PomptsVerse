@@ -168,19 +168,19 @@ export async function syncUserDoc(user: User): Promise<'admin' | 'user'> {
   }
 }
 
-// Cloudinary unsigned upload helper with automatic <= 40 KB client-side compression
+// Cloudinary unsigned upload helper with automatic <= 100 KB high-clarity client-side compression
 export async function uploadToCloudinary(file: File): Promise<string> {
   const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || 'o2pfmu7m';
   const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET || 'promptverse_unsigned';
 
-  // Validate image file type (accept any file size; compressor shrinks it under 40 KB)
+  // Validate image file type (accept any file size; compressor shrinks it under 100 KB)
   const isImageMime = file.type.startsWith('image/');
   const isImageExt = /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif|jfif)$/i.test(file.name);
   if (!isImageMime && !isImageExt) {
     throw new Error('Invalid file type. Please select an image file (JPG, PNG, WEBP, GIF, AVIF)');
   }
 
-  // Compress any input image size strictly under 40 KB (39 KB target) before uploading
+  // Compress any input image size under 100 KB (98 KB target) with high clarity before uploading
   const compressed = await compressImageUnderLimit(file, MAX_UPLOAD_IMAGE_BYTES);
   const uploadFile = compressed.file;
 
@@ -203,7 +203,7 @@ export async function uploadToCloudinary(file: File): Promise<string> {
     throw new Error('Cloudinary response missing secure_url');
   }
 
-  // Pre-compressed <=40 KB po40_ WebP URLs can be served directly with 0 wasted transforms
+  // Pre-compressed <=100 KB WebP URLs can be served directly with 0 wasted transforms
   const optimizedUrl = String(data.secure_url);
 
   // Log compressed upload stats to Firestore mediaLibrary
@@ -230,7 +230,7 @@ export async function uploadToCloudinary(file: File): Promise<string> {
 export function optimizeCloudinaryUrl(url: string, width = 800): string {
   if (!url) return 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80';
   if (url.includes('res.cloudinary.com') && url.includes('/upload/')) {
-    if (url.includes('/po40_') && /\.webp(\?|$)/i.test(url)) {
+    if (/\/(?:po40_|po100_)/i.test(url) && /\.webp(\?|$)/i.test(url)) {
       return url.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/$1');
     }
     if (!url.includes('f_auto') && !url.includes('f_webp')) {
