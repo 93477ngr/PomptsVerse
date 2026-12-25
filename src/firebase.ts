@@ -30,6 +30,9 @@ import {
 import { getAnalytics } from "firebase/analytics";
 import { CONFIG_CACHE_TTL_MS, getCachedData, setCachedData } from "./utils/firestoreCache";
 import { compressImageUnderLimit, MAX_UPLOAD_IMAGE_BYTES } from "./utils/imageCompress";
+import { buildCloudinaryUrl } from "../shared/cloudinaryUrl.mjs";
+
+export type CloudinaryPreset = 'thumb' | 'card' | 'hero';
 
 export const firebaseConfig = {
   apiKey: "AIzaSyBlG12KHQmiAw28sgULgkvyd1G829EU0rg",
@@ -227,16 +230,8 @@ export async function uploadToCloudinary(file: File): Promise<string> {
   return optimizedUrl;
 }
 
-export function optimizeCloudinaryUrl(url: string, width = 800): string {
+export function optimizeCloudinaryUrl(url: string, presetOrWidth: CloudinaryPreset | number = 'card'): string {
   if (!url) return 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80';
-  if (url.includes('res.cloudinary.com') && url.includes('/upload/')) {
-    if (/\/(?:po40_|po100_)/i.test(url) && /\.webp(\?|$)/i.test(url)) {
-      return url.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/$1');
-    }
-    if (!url.includes('f_auto') && !url.includes('f_webp')) {
-      return url.replace('/upload/', `/upload/f_webp,q_auto:eco,w_${width}/`);
-    }
-  }
-  return url;
+  return buildCloudinaryUrl(url, presetOrWidth);
 }
 

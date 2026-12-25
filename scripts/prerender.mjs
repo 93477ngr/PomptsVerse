@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
 import { dirname, join } from 'path';
 import { initializeApp } from 'firebase/app';
 import { getFirestore, collection, getDocs, query, where, limit } from 'firebase/firestore';
+import { buildCloudinaryUrl, resolveCloudinaryPreset } from '../shared/cloudinaryUrl.mjs';
 
 const BASE_URL = 'https://promptsone.com';
 
@@ -33,7 +34,7 @@ function escapeHtml(str) {
 
 const FALLBACK_PROMPT_IMAGE = 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';
 
-function optimizeImageUrl(url, width) {
+function optimizeImageUrl(url, presetOrWidth = 'card') {
   if (!url || typeof url !== 'string') return FALLBACK_PROMPT_IMAGE;
   let cleanUrl = url.trim();
   if (!cleanUrl || cleanUrl === '/' || cleanUrl === 'https://promptsone.com' || cleanUrl === 'https://promptsone.com/' || cleanUrl === 'http://promptsone.com' || cleanUrl === 'http://promptsone.com/') {
@@ -45,16 +46,7 @@ function optimizeImageUrl(url, width) {
   }
   if (cleanUrl === '/logo.png') return '/logo.webp';
   if (cleanUrl === '/apple-touch-icon.png') return '/apple-touch-icon.webp';
-  if (cleanUrl.includes('cloudinary.com')) {
-    if (/\/(?:po40_|po100_)/i.test(cleanUrl) && cleanUrl.includes('/upload/') && /\.webp(\?|$)/i.test(cleanUrl)) {
-      return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/$1');
-    }
-    const transform = width ? `f_webp,q_auto:eco,w_${width}` : 'f_webp,q_auto:eco';
-    if (cleanUrl.includes('/upload/')) {
-      return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, `/upload/${transform}/$1`);
-    }
-  }
-  return cleanUrl;
+  return buildCloudinaryUrl(cleanUrl, presetOrWidth);
 }
 
 function optimizeOgImageUrl(url) {
@@ -69,23 +61,20 @@ function optimizeOgImageUrl(url) {
   if (cleanUrl.startsWith('/')) {
     cleanUrl = `https://promptsone.com${cleanUrl}`;
   }
-  if (cleanUrl.includes('cloudinary.com') && cleanUrl.includes('/upload/')) {
-    return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/f_jpg,q_auto:eco,w_800/$1');
-  }
-  return cleanUrl;
+  return buildCloudinaryUrl(cleanUrl, 'hero');
 }
 
-function getBrandedPromptImageUrl(p, format = 'jpg', width) {
+function getBrandedPromptImageUrl(p, format = 'jpg', presetOrWidth) {
   if (!p || !p.image) return FALLBACK_PROMPT_IMAGE;
   const slug = encodeURIComponent(p.slug || p.id);
-  const wSuffix = width ? `?w=${width}` : '';
-  return `${BASE_URL}/images/${slug}.${format}${wSuffix}`;
+  const preset = presetOrWidth ? resolveCloudinaryPreset(presetOrWidth) : (format === 'jpg' ? 'hero' : 'card');
+  return `${BASE_URL}/images/${slug}.${format}?preset=${preset}`;
 }
 
 function createPrerenderPromptCard(p) {
   const slug = p.slug || p.id;
-  const fallbackCloudinary = optimizeImageUrl(p.image, 600);
-  const imgUrl = p.image ? `${BASE_URL}/images/${encodeURIComponent(slug)}.webp?w=600` : FALLBACK_PROMPT_IMAGE;
+  const fallbackCloudinary = optimizeImageUrl(p.image, 'card');
+  const imgUrl = p.image ? `${BASE_URL}/images/${encodeURIComponent(slug)}.webp?preset=card` : FALLBACK_PROMPT_IMAGE;
   const rawPrompt = (p.prompt || '').replace(/\s+/g, ' ').trim();
   const excerpt = rawPrompt.length > 105 ? rawPrompt.slice(0, 102) + '...' : rawPrompt;
   return `
@@ -94,7 +83,7 @@ function createPrerenderPromptCard(p) {
         <div class="relative w-full aspect-[4/3] sm:h-64 overflow-hidden bg-[#eef3f0] border-b border-[#dde8df]">
           <img src="${imgUrl}" alt="${escapeHtml(p.title)} – Free ${escapeHtml(p.tool || 'AI')} Prompt Reference Image"
                width="600" height="450" decoding="async" class="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" loading="lazy"
-               onerror="this.onerror=null; this.src='${escapeHtml(fallbackCloudinary)}';" />
+               onerror="if(this.dataset.fbDone!=='1'&&'${escapeHtml(fallbackCloudinary)}'!=='${FALLBACK_PROMPT_IMAGE}'){this.dataset.fbDone='1';this.src='${escapeHtml(fallbackCloudinary)}';}else{this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';}" />
           <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap">
             <span class="px-2 py-0.5 rounded-md bg-black/70 text-white font-bold text-[10px] backdrop-blur-md border border-white/10 shadow-sm flex items-center gap-1">
               <span class="w-1.5 h-1.5 rounded-full bg-[#f5c518]"></span> ${escapeHtml(p.tool || 'AI')}
@@ -124,9 +113,9 @@ function createPrerenderPromptCard(p) {
 function createPrerenderBlogCard(b) {
   const cleanSlug = b.slug || b.id;
   const hasImg = !!b.featuredImage;
-  const optImg = hasImg ? optimizeImageUrl(b.featuredImage, 400) : '';
+  const optImg = hasImg ? optimizeImageUrl(b.featuredImage, 'card') : '';
   const imgTag = hasImg
-    ? `<img src="${optImg}" alt="${escapeHtml(b.title)}" class="w-full h-44 object-cover" width="400" height="176" loading="lazy" decoding="async" />`
+    ? `<img src="${optImg}" alt="${escapeHtml(b.title)}" class="w-full h-44 object-cover" width="400" height="176" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />`
     : `<div class="w-full h-44 bg-blue-50 flex items-center justify-center text-blue-400"><svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" /></svg></div>`;
   return `
     <a href="/blog/${cleanSlug}" class="bg-white rounded-2xl border border-slate-200/90 shadow-card hover:shadow-card-hover hover:border-emerald-300 transition duration-300 overflow-hidden cursor-pointer flex flex-col justify-between block group text-inherit no-underline">
@@ -150,9 +139,9 @@ function createPrerenderBlogCard(b) {
 
 function createPrerenderFeaturedBlog(b) {
   const cleanSlug = b.slug || b.id;
-  const optImg = b.featuredImage ? optimizeImageUrl(b.featuredImage, 100) : '';
+  const optImg = b.featuredImage ? optimizeImageUrl(b.featuredImage, 'thumb') : '';
   const imgHtml = optImg
-    ? `<img src="${optImg}" alt="${escapeHtml(b.title)}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0" />`
+    ? `<img src="${optImg}" alt="${escapeHtml(b.title)}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />`
     : `<div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center shrink-0 text-blue-400"><svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" /></svg></div>`;
   return `
     <a href="/blog/${cleanSlug}" class="flex items-center gap-3 p-2 rounded-xl border border-slate-100 hover:border-emerald-200 hover:bg-emerald-50/30 cursor-pointer transition text-inherit no-underline group">
@@ -227,7 +216,7 @@ export async function prerender() {
     html = html.replace(/<meta property="og:description" content=".*?" \/>/i, `<meta property="og:description" content="${escapeHtml(description)}" />`);
     html = html.replace(/<meta property="og:url" content=".*?" \/>/i, `<meta property="og:url" content="${fullCanonical}" />`);
     if (image && image !== 'https://promptsone.com/logo.png') {
-      const ogImg = promptItem ? getBrandedPromptImageUrl(promptItem, 'jpg', 1200) : optimizeOgImageUrl(image);
+      const ogImg = promptItem ? getBrandedPromptImageUrl(promptItem, 'jpg', 'hero') : optimizeOgImageUrl(image);
       const ogImgType = ogImg.endsWith('.png') ? 'image/png' : 'image/jpeg';
       html = html.replace(/<meta property="og:image" content=".*?" \/>/i, `<meta property="og:image" content="${escapeHtml(ogImg)}" />`);
       html = html.replace(/<meta property="og:image:secure_url" content=".*?" \/>/i, `<meta property="og:image:secure_url" content="${escapeHtml(ogImg)}" />`);
@@ -239,7 +228,7 @@ export async function prerender() {
     html = html.replace(/<meta name="twitter:description" content=".*?" \/>/i, `<meta name="twitter:description" content="${escapeHtml(description)}" />`);
     html = html.replace(/<meta name="twitter:url" content=".*?" \/>/i, `<meta name="twitter:url" content="${fullCanonical}" />`);
     if (image && image !== 'https://promptsone.com/logo.png') {
-      const twImg = promptItem ? getBrandedPromptImageUrl(promptItem, 'jpg', 1200) : optimizeOgImageUrl(image);
+      const twImg = promptItem ? getBrandedPromptImageUrl(promptItem, 'jpg', 'hero') : optimizeOgImageUrl(image);
       html = html.replace(/<meta name="twitter:card" content=".*?" \/>/i, `<meta name="twitter:card" content="summary_large_image" />`);
       html = html.replace(/<meta name="twitter:image" content=".*?" \/>/i, `<meta name="twitter:image" content="${escapeHtml(twImg)}" />`);
     }
@@ -342,7 +331,7 @@ export async function prerender() {
         html = html.replace(/<span id="detail-char-count"[^>]*>.*?<\/span>/i, `<span id="detail-char-count" class="text-xs font-mono text-slate-400">${promptContent.length} chars</span>`);
       }
       if (image) {
-        const optImage = promptItem ? getBrandedPromptImageUrl(promptItem, 'jpg', 800) : optimizeImageUrl(image, 600);
+        const optImage = promptItem ? getBrandedPromptImageUrl(promptItem, 'jpg', 'hero') : optimizeImageUrl(image, 'hero');
         html = html.replace(/<img id="detail-image" src="[^"]*" alt=".*?"/i, `<img id="detail-image" src="${optImage}" alt="${escapeHtml(h1Text)} – Free AI Prompt Reference Image"`);
       }
       if (promptItem) {
@@ -923,13 +912,13 @@ export async function prerender() {
     const matching = b.categoryMatch
       ? allApprovedPrompts.filter(p => (p.category || '').toLowerCase() === b.categoryMatch.toLowerCase())
       : allApprovedPrompts;
-    const thumbs = matching.slice(0, 3).map(p => optimizeImageUrl(p.image, 300));
+    const thumbs = matching.slice(0, 3).map(p => optimizeImageUrl(p.image, 'thumb'));
     const countText = matching.length > 0 ? `${matching.length} Verified Prompts` : 'Curated Collection';
     return `
       <div class="bg-white rounded-3xl border border-slate-200/90 shadow-card hover:shadow-card-hover transition overflow-hidden flex flex-col justify-between">
         <div>
           <div class="grid grid-cols-3 gap-1 h-40 bg-slate-100 p-1">
-            ${thumbs.map((img, i) => `<img src="${img}" alt="${escapeHtml(b.title)} sample ${i + 1}" width="160" height="160" loading="lazy" decoding="async" class="w-full h-full object-cover rounded-xl" />`).join('')}
+            ${thumbs.map((img, i) => `<img src="${img}" alt="${escapeHtml(b.title)} sample ${i + 1}" width="160" height="160" loading="lazy" decoding="async" class="w-full h-full object-cover rounded-xl" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />`).join('')}
           </div>
           <div class="p-5 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
@@ -1304,7 +1293,7 @@ export async function prerender() {
           <span>&middot;</span>
           <span>${escapeHtml(pubDateFormatted)}</span>
         </div>
-        ${b.featuredImage ? `<div class="rounded-2xl overflow-hidden border border-slate-200 shadow-sm"><img src="${escapeHtml(b.featuredImage)}" alt="${escapeHtml(b.title)}" width="800" height="460" loading="eager" class="w-full max-h-[460px] object-cover" /></div>` : ''}
+        ${b.featuredImage ? `<div class="rounded-2xl overflow-hidden border border-slate-200 shadow-sm"><img src="${escapeHtml(optimizeImageUrl(b.featuredImage, 'hero'))}" alt="${escapeHtml(b.title)}" width="800" height="460" loading="eager" fetchpriority="high" decoding="async" class="w-full max-h-[460px] object-cover" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" /></div>` : ''}
         <div class="prose blog-content max-w-none text-slate-700 leading-relaxed pt-2">
           ${b.contentHTML || b.content || ''}
         </div>

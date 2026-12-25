@@ -3,11 +3,13 @@ import {
   SITE_ORIGIN,
   fetchPromptBySlugOrId
 } from '../../cf-helpers/firestore';
+import { buildCloudinaryUrl, resolveCloudinaryPreset } from '../../shared/cloudinaryUrl.mjs';
+
+type CloudinaryPreset = 'thumb' | 'card' | 'hero';
 
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80';
-const ALLOWED_WIDTHS = new Set([400, 600, 800, 1200]);
 
-function buildCloudinaryFormatUrl(rawUrl: string, format: 'jpg' | 'webp', width: number): string {
+function buildStandardizedImageUrl(rawUrl: string, preset: CloudinaryPreset): string {
   if (!rawUrl || typeof rawUrl !== 'string') return FALLBACK_IMAGE;
   let clean = rawUrl.trim();
   if (
@@ -26,17 +28,7 @@ function buildCloudinaryFormatUrl(rawUrl: string, format: 'jpg' | 'webp', width:
   if (clean.startsWith('/')) {
     clean = `${SITE_ORIGIN}${clean}`;
   }
-  if (clean.includes('cloudinary.com') && clean.includes('/upload/')) {
-    if (format === 'webp' && /\/(?:po40_|po100_)/i.test(clean) && /\.webp(\?|$)/i.test(clean)) {
-      return clean.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/$1');
-    }
-    const targetWidth = format === 'jpg' ? Math.min(width, 800) : width;
-    return clean.replace(
-      /\/upload\/(?:[^/]+\/)?(v\d+\/)/i,
-      `/upload/f_${format},q_auto:eco,w_${targetWidth}/$1`
-    );
-  }
-  return clean;
+  return buildCloudinaryUrl(clean, preset);
 }
 
 export async function onRequest(context: CFContext): Promise<Response> {
@@ -55,17 +47,22 @@ export async function onRequest(context: CFContext): Promise<Response> {
   const format: 'jpg' | 'webp' = ext === 'webp' ? 'webp' : 'jpg';
   const cleanSlug = decodedParam.replace(/\.(jpe?g|webp|png)$/i, '').replace(/\/+$/, '').trim();
 
-  const wParam = Number(url.searchParams.get('w') || (format === 'jpg' ? 1200 : 600));
-  const width = ALLOWED_WIDTHS.has(wParam) ? wParam : (format === 'jpg' ? 1200 : 600);
+  const presetParam = url.searchParams.get('preset');
+  const wParam = Number(url.searchParams.get('w'));
+  const preset: CloudinaryPreset = presetParam
+    ? resolveCloudinaryPreset(presetParam as CloudinaryPreset)
+    : Number.isFinite(wParam) && wParam > 0
+      ? resolveCloudinaryPreset(wParam)
+      : (format === 'jpg' ? 'hero' : 'card');
   const versionParam = (url.searchParams.get('v') || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
 
   if (!cleanSlug) {
     return new Response('Image Not Found', { status: 404 });
   }
 
-  // Check Cloudflare Edge Cache first (v4 prefix serves high-clarity <=100KB assets cleanly)
+  // Check Cloudflare Edge Cache first (v5 prefix uses fixed preset derivatives)
   const edgeCache = typeof caches !== 'undefined' ? (caches as any).default : null;
-  const cacheUrl = `${SITE_ORIGIN}/__cf_img_v4/${encodeURIComponent(cleanSlug)}.${format}?w=${width}${versionParam ? `&v=${versionParam}` : ''}`;
+  const cacheUrl = `${SITE_ORIGIN}/__cf_img_v5/${encodeURIComponent(cleanSlug)}.${format}?preset=${preset}${versionParam ? `&v=${versionParam}` : ''}`;
   const cacheKey = new Request(cacheUrl);
   if (edgeCache) {
     try {
@@ -84,10 +81,13 @@ export async function onRequest(context: CFContext): Promise<Response> {
     });
   }
 
-  const sourceUrl = buildCloudinaryFormatUrl(String(prompt.image || ''), format, width);
+  const sourceUrl = buildStandardizedImageUrl(String(prompt.image || ''), preset);
+  const upstreamAccept = format === 'webp'
+    ? 'image/webp,image/avif,image/*,*/*;q=0.8'
+    : 'image/jpeg,image/png,*/*;q=0.8';
 
   try {
-    let upstream = await fetch(sourceUrl);
+    let upstream = await fetch(sourceUrl, { headers: { Accept: upstreamAccept } });
     if (!upstream.ok && sourceUrl !== FALLBACK_IMAGE) {
       upstream = await fetch(FALLBACK_IMAGE);
     }

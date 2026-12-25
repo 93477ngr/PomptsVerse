@@ -752,7 +752,7 @@ function renderOverview() {
             ${recent.length === 0 ? '<p class="text-center text-slate-400 text-xs py-6">No prompts yet</p>' :
               recent.map(p => `
                 <div class="flex items-center gap-3 p-3 hover:bg-slate-50 transition">
-                  <img src="${p.image || ''}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-slate-100" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'40\\' height=\\'40\\'%3E%3Crect width=\\'40\\' height=\\'40\\' fill=\\'%23e2e8f0\\'/%3E%3C/svg%3E'" />
+                  <img src="${p.image ? optimizeCloudinaryUrl(p.image, 'thumb') : ''}" alt="" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-slate-100" onerror="this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'40\\' height=\\'40\\'%3E%3Crect width=\\'40\\' height=\\'40\\' fill=\\'%23e2e8f0\\'/%3E%3C/svg%3E'" />
                   <div class="flex-1 min-w-0">
                     <p class="text-xs font-bold text-slate-900 truncate">${p.title}</p>
                     <p class="text-[10px] text-slate-400">${p.tool} · ${formatDate(p.createdAt)}</p>
@@ -773,7 +773,7 @@ function renderOverview() {
               topByViews.map((p, i) => `
                 <div class="flex items-center gap-3 p-3 hover:bg-slate-50 transition">
                   <span class="w-5 h-5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-extrabold flex items-center justify-center shrink-0">${i+1}</span>
-                  <img src="${p.image || ''}" alt="" class="w-9 h-9 rounded-lg object-cover shrink-0 bg-slate-100" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'%3E%3Crect width=\\'36\\' height=\\'36\\' fill=\\'%23e2e8f0\\'/%3E%3C/svg%3E'" />
+                  <img src="${p.image ? optimizeCloudinaryUrl(p.image, 'thumb') : ''}" alt="" width="36" height="36" loading="lazy" decoding="async" class="w-9 h-9 rounded-lg object-cover shrink-0 bg-slate-100" onerror="this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'36\\' height=\\'36\\'%3E%3Crect width=\\'36\\' height=\\'36\\' fill=\\'%23e2e8f0\\'/%3E%3C/svg%3E'" />
                   <div class="flex-1 min-w-0">
                     <p class="text-xs font-bold text-slate-900 truncate">${p.title}</p>
                     <p class="text-[10px] text-slate-400">${p.category}</p>
@@ -972,7 +972,7 @@ function renderPromptsTable() {
       </td>
       <td class="p-3">
         <div class="flex items-center gap-2.5 min-w-0">
-          <img src="${p.image || ''}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-slate-100 border border-slate-100" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'40\\' height=\\'40\\'%3E%3Crect width=\\'40\\' height=\\'40\\' fill=\\'%23e2e8f0\\'/%3E%3C/svg%3E'" />
+          <img src="${p.image ? optimizeCloudinaryUrl(p.image, 'thumb') : ''}" alt="" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-slate-100 border border-slate-100" onerror="this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'40\\' height=\\'40\\'%3E%3Crect width=\\'40\\' height=\\'40\\' fill=\\'%23e2e8f0\\'/%3E%3C/svg%3E'" />
           <div class="min-w-0">
             <p class="font-bold text-slate-900 truncate max-w-[160px]">${p.title}</p>
             <p class="text-[10px] text-slate-400">By ${adminCreator} · ${formatDate(p.createdAt)}</p>
@@ -2737,7 +2737,7 @@ async function loadCollections() {
       <div class="divide-y divide-slate-100">
         ${items.map(c => `
           <div class="flex items-center gap-3 p-4">
-            ${c.image ? `<img src="${c.image}" alt="" class="w-12 h-12 rounded-xl object-cover bg-slate-100" />` : `<div class="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center"><i data-lucide="layers" class="w-5 h-5 text-slate-400"></i></div>`}
+            ${c.image ? `<img src="${optimizeCloudinaryUrl(c.image, 'thumb')}" alt="" width="48" height="48" loading="lazy" decoding="async" class="w-12 h-12 rounded-xl object-cover bg-slate-100" onerror="this.onerror=null;this.style.display='none';" />` : `<div class="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center"><i data-lucide="layers" class="w-5 h-5 text-slate-400"></i></div>`}
             <div class="flex-1 min-w-0">
               <p class="text-sm font-bold text-slate-900">${c.name || 'Untitled'}</p>
               <p class="text-xs text-slate-400">${c.theme || ''} ${c.description ? '· ' + c.description : ''}</p>
@@ -2807,7 +2807,7 @@ function renderFlaggedPrompts(title: string, items: PromptItem[], flag: string, 
           items.map(p => `
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
               <div class="relative h-40 bg-slate-900">
-                <img src="${p.image || ''}" alt="" class="w-full h-full object-cover opacity-80" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'100%\\' height=\\'160\\'%3E%3Crect fill=\\'%23e2e8f0\\' width=\\'100%\\' height=\\'160\\'/%3E%3C/svg%3E'" />
+                <img src="${p.image ? optimizeCloudinaryUrl(p.image, 'card') : ''}" alt="" width="400" height="160" loading="lazy" decoding="async" class="w-full h-full object-cover opacity-80" onerror="this.onerror=null;this.src='data:image/svg+xml,%3Csvg xmlns=\\'http://www.w3.org/2000/svg\\' width=\\'100%\\' height=\\'160\\'%3E%3Crect fill=\\'%23e2e8f0\\' width=\\'100%\\' height=\\'160\\'/%3E%3C/svg%3E'" />
               </div>
               <div class="p-3">
                 <p class="text-xs font-bold text-slate-900 line-clamp-1">${p.title}</p>
@@ -3030,7 +3030,7 @@ function renderAnalytics() {
             ${topByViews.map((p, i) => `
               <div class="flex items-center gap-3 p-3 hover:bg-slate-50 transition">
                 <span class="w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-[10px] font-extrabold flex items-center justify-center shrink-0">${i+1}</span>
-                <img src="${p.image || ''}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-slate-100" />
+                <img src="${p.image ? optimizeCloudinaryUrl(p.image, 'thumb') : ''}" alt="" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-slate-100" onerror="this.onerror=null;this.style.display='none';" />
                 <div class="flex-1 min-w-0">
                   <p class="text-xs font-bold text-slate-900 truncate">${p.title}</p>
                   <p class="text-[10px] text-slate-400">${p.tool} · ${p.category}</p>
@@ -3055,7 +3055,7 @@ function renderAnalytics() {
             ${topByAIRedirects.map((p, i) => `
               <div class="flex items-center gap-3 p-3 hover:bg-slate-50 transition">
                 <span class="w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-[10px] font-extrabold flex items-center justify-center shrink-0">${i+1}</span>
-                <img src="${p.image || ''}" alt="" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-slate-100" />
+                <img src="${p.image ? optimizeCloudinaryUrl(p.image, 'thumb') : ''}" alt="" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0 bg-slate-100" onerror="this.onerror=null;this.style.display='none';" />
                 <div class="flex-1 min-w-0">
                   <p class="text-xs font-bold text-slate-900 truncate">${p.title}</p>
                   <p class="text-[10px] text-slate-400">${formatN(p.copyCount || 0)} copies · ${formatN(p.downloads || 0)} downloads</p>
@@ -4548,7 +4548,7 @@ function renderBlogsTableRows(list: any[]) {
   tbody.innerHTML = list.map(b => {
     let imgTag = '<div class="w-10 h-10 bg-slate-100 rounded-lg border border-slate-200 shrink-0 flex items-center justify-center"><i data-lucide="image" class="w-4 h-4 text-slate-400"></i></div>';
     if (b.featuredImage) {
-      imgTag = `<img src="${b.featuredImage}" class="w-10 h-10 rounded-lg object-cover border border-slate-100 shrink-0 shadow-sm" onerror="this.parentElement.innerHTML='<div class=\\'w-10 h-10 bg-slate-100 rounded-lg border border-slate-200 shrink-0 flex items-center justify-center\\'><i data-lucide=\\'image\\' class=\\'w-4 h-4 text-slate-400\\'></i></div>'" />`;
+      imgTag = `<img src="${optimizeCloudinaryUrl(b.featuredImage, 'thumb')}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover border border-slate-100 shrink-0 shadow-sm" onerror="this.onerror=null;this.parentElement.innerHTML='<div class=\\'w-10 h-10 bg-slate-100 rounded-lg border border-slate-200 shrink-0 flex items-center justify-center\\'><i data-lucide=\\'image\\' class=\\'w-4 h-4 text-slate-400\\'></i></div>'" />`;
     }
     const scheduleText = b.status === 'scheduled' && b.publishDate 
       ? `<div class="text-[9px] text-indigo-500 font-semibold mt-0.5">Sched: ${formatDate(b.publishDate)}</div>` 
@@ -5317,7 +5317,7 @@ async function renderMedia() {
     grid.innerHTML = activeMediaLogs.map(m => `
       <div class="bg-white p-3 border rounded-2xl hover:shadow-md transition space-y-2 flex flex-col justify-between">
         <div class="relative aspect-square rounded-xl overflow-hidden bg-slate-950 flex items-center justify-center">
-          <img src="${m.url}" class="max-w-full max-h-full object-contain" />
+          <img src="${optimizeCloudinaryUrl(m.url, 'thumb')}" width="240" height="240" loading="lazy" decoding="async" class="max-w-full max-h-full object-contain" onerror="this.onerror=null;this.style.display='none';" />
         </div>
         <div class="min-w-0">
           <p class="text-[10px] font-bold text-slate-800 truncate" title="${m.filename}">${m.filename}</p>
@@ -6106,7 +6106,7 @@ async function renderAdvertisements() {
       return `
         <tr class="border-b border-slate-100 hover:bg-slate-50/60 transition">
           <td class="p-3">
-            <img src="${optimizeCloudinaryUrl(a.imageUrl, 150)}" class="w-12 h-12 rounded-lg object-cover border" loading="lazy" />
+            <img src="${optimizeCloudinaryUrl(a.imageUrl, 'thumb')}" width="48" height="48" class="w-12 h-12 rounded-lg object-cover border" loading="lazy" decoding="async" onerror="this.onerror=null;this.style.display='none';" />
           </td>
           <td class="p-3">
             <p class="font-bold text-slate-900 truncate max-w-[180px]">${escapeHtml(a.title)}</p>

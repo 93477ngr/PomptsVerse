@@ -8,8 +8,10 @@ import {
   getUserRole, 
   uploadToCloudinary,
   optimizeCloudinaryUrl,
-  testConnection 
+  testConnection,
+  type CloudinaryPreset
 } from './firebase';
+import { buildCloudinaryUrl, resolveCloudinaryPreset } from '../shared/cloudinaryUrl.mjs';
 import { 
   signInWithPopup, 
   signInWithEmailAndPassword, 
@@ -778,23 +780,24 @@ function applySiteSettingsData(data: any) {
   } catch (_) {}
 
   const siteLogoImg = document.getElementById('site-logo-img') as HTMLImageElement | null;
+  const safeLogoSrc = optimizeImageUrl(activeLogoUrl, 'thumb');
   if (siteLogoImg) {
-    if (siteLogoImg.getAttribute('src') !== activeLogoUrl) siteLogoImg.src = activeLogoUrl;
+    if (siteLogoImg.getAttribute('src') !== safeLogoSrc) siteLogoImg.src = safeLogoSrc;
   } else {
     const logoContainer = document.getElementById('site-logo-container');
     if (logoContainer) {
-      logoContainer.innerHTML = `<img id="site-logo-img" src="${activeLogoUrl}" class="w-10 h-10 object-contain rounded-xl shadow-xs" alt="PromptsOne Logo" width="40" height="40" />`;
+      logoContainer.innerHTML = `<img id="site-logo-img" src="${safeLogoSrc}" class="w-10 h-10 object-contain rounded-xl shadow-xs" alt="PromptsOne Logo" width="40" height="40" fetchpriority="high" decoding="async" onerror="this.onerror=null;if(this.getAttribute('src')!=='/logo.png')this.src='/logo.png';" />`;
       logoContainer.className = "w-10 h-10 flex items-center justify-center transition duration-300 group-hover:scale-105";
     }
   }
 
   const footerLogoImg = document.getElementById('footer-logo-img') as HTMLImageElement | null;
   if (footerLogoImg) {
-    if (footerLogoImg.getAttribute('src') !== activeLogoUrl) footerLogoImg.src = activeLogoUrl;
+    if (footerLogoImg.getAttribute('src') !== safeLogoSrc) footerLogoImg.src = safeLogoSrc;
   } else {
     const footerLogoContainer = document.getElementById('footer-logo-container');
     if (footerLogoContainer) {
-      footerLogoContainer.innerHTML = `<img id="footer-logo-img" src="${activeLogoUrl}" class="w-9 h-9 object-contain rounded-xl" alt="PromptsOne Logo" width="36" height="36" loading="lazy" decoding="async" />`;
+      footerLogoContainer.innerHTML = `<img id="footer-logo-img" src="${safeLogoSrc}" class="w-9 h-9 object-contain rounded-xl" alt="PromptsOne Logo" width="36" height="36" loading="lazy" decoding="async" onerror="this.onerror=null;if(this.getAttribute('src')!=='/logo.png')this.src='/logo.png';" />`;
       footerLogoContainer.className = "w-9 h-9 flex items-center justify-center transition duration-300 group-hover:scale-105";
     }
   }
@@ -1214,7 +1217,7 @@ function applyAIToolsList(toolsList: any[]) {
       return `
       <a href="/${tSlug}" aria-label="Filter prompts by ${t.name}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); filterByTool('${t.name}');}" class="bg-white p-3.5 rounded-2xl border border-slate-200/90 shadow-card hover:shadow-card-hover transition cursor-pointer text-center group block">
         <div class="w-10 h-10 rounded-xl bg-slate-50 ${t.color || 'text-blue-600'} font-extrabold flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition">
-          ${t.logoUrl ? `<img src="${t.logoUrl}" class="w-6 h-6 object-contain mx-auto" alt="${t.name} logo" width="24" height="24" loading="lazy" decoding="async" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 mx-auto"></i>`}
+          ${t.logoUrl ? `<img src="${optimizeImageUrl(t.logoUrl, 'thumb')}" class="w-6 h-6 object-contain mx-auto" alt="${t.name} logo" width="24" height="24" loading="lazy" decoding="async" onerror="this.onerror=null;this.style.display='none';" />` : `<i data-lucide="${t.icon || 'cpu'}" class="w-5 h-5 mx-auto"></i>`}
         </div>
         <div class="font-bold text-xs text-slate-900">${t.name}</div>
         <div class="text-[10px] text-slate-500 font-medium">${t.count || '0 Prompts'}</div>
@@ -1761,12 +1764,12 @@ function renderTrendingPromptsUI(trendingList: PromptItem[]) {
     <div role="button" tabindex="0" aria-label="View prompt details for ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' ')openPromptDetail('${p.id}')" class="bg-white rounded-2xl border border-slate-200/80 shadow-card hover:shadow-card-hover transition duration-300 overflow-hidden group cursor-pointer flex flex-col justify-between" onclick="openPromptDetail('${p.id}')">
       <div>
         <div class="relative w-full h-52 sm:h-56 overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] group/img">
-          <img src="${optimizeImageUrl(p.image)}" alt="${p.title}" 
+          <img src="${optimizeImageUrl(p.image, 'card')}" alt="${p.title}" 
                width="600" height="450" decoding="async"
                class="w-full h-full object-cover object-center block group-hover/img:scale-105 transition-transform duration-500 opacity-0" 
                loading="lazy" 
                onload="this.classList.remove('opacity-0');"
-               onerror="this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80'; this.classList.remove('opacity-0');" />
+               onerror="this.onerror=null; this.src='${FALLBACK_PROMPT_IMAGE}'; this.classList.remove('opacity-0');" />
           <span class="absolute top-2 left-2 z-20 px-2.5 py-0.5 rounded-md bg-white/90 backdrop-blur-md text-slate-900 font-bold text-[10px] shadow-sm">
             ${p.tool}
           </span>
@@ -3092,7 +3095,7 @@ async function loadUserPrompts() {
         <tr class="border-b border-slate-100 hover:bg-slate-50/50">
           <td class="p-3">
             <div class="flex items-center gap-2">
-              <img src="${p.image}" alt="${p.title} thumbnail" class="w-8 h-8 rounded-lg object-cover border" width="32" height="32" loading="lazy" decoding="async" />
+              <img src="${optimizeImageUrl(p.image, 'thumb')}" alt="${p.title} thumbnail" class="w-8 h-8 rounded-lg object-cover border" width="32" height="32" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />
               <span class="font-bold text-slate-900">${p.title}</span>
             </div>
           </td>
@@ -3132,7 +3135,7 @@ function renderUserFormImages() {
   grid.classList.remove('hidden');
   grid.innerHTML = userFormImages.map((img, idx) => `
     <div class="relative group rounded-xl overflow-hidden border border-slate-200 bg-slate-900 aspect-square flex items-center justify-center p-1">
-      <img src="${img}" alt="Preview ${idx + 1}" width="96" height="96" loading="lazy" decoding="async" class="max-w-full max-h-full object-contain" />
+      <img src="${optimizeImageUrl(img, 'thumb')}" alt="Preview ${idx + 1}" width="96" height="96" loading="lazy" decoding="async" class="max-w-full max-h-full object-contain" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />
       <button type="button" onclick="removeUserFormImage(${idx})" class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center text-[10px] shadow transition" title="Remove image">
         <i data-lucide="x" class="w-3 h-3"></i>
       </button>
@@ -3442,7 +3445,7 @@ async function loadBlogs(forceRefresh = false) {
         grid.innerHTML = posts.map((p: any) => {
           const hasImg = !!p.featuredImage;
           const imgTag = hasImg
-            ? `<img src="${p.featuredImage}" alt="${p.title}" class="w-full h-44 object-cover" width="400" height="176" loading="lazy" decoding="async" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />`
+            ? `<img src="${optimizeImageUrl(p.featuredImage, 'card')}" alt="${p.title}" class="w-full h-44 object-cover" width="400" height="176" loading="lazy" decoding="async" onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />`
             : '';
           const placeholderDiv = `<div class="${hasImg ? 'hidden' : ''} w-full h-44 bg-blue-50 flex items-center justify-center text-blue-400"><svg xmlns="http://www.w3.org/2000/svg" class="w-12 h-12" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" /></svg></div>`;
           const cleanSlug = p.slug || p.id;
@@ -3477,7 +3480,7 @@ async function loadBlogs(forceRefresh = false) {
       } else {
         homeFeaturedGrid.innerHTML = featured.map((p: any) => {
           const imgHtml = p.featuredImage
-            ? `<img src="${p.featuredImage}" alt="${p.title}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />`
+            ? `<img src="${optimizeImageUrl(p.featuredImage, 'thumb')}" alt="${p.title}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0" onerror="this.onerror=null; this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />`
             : '';
           const placeholderHtml = `<div class="${p.featuredImage ? 'hidden' : ''} w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center shrink-0 text-blue-400"><svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" /></svg></div>`;
           const cleanSlug = p.slug || p.id;
@@ -3646,7 +3649,7 @@ async function viewBlogPostDetail(idOrSlug: string, fromRouteHandler = false) {
           <span>&middot;</span>
           <span class="flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4 text-slate-400"></i> ${displayDate}</span>
         </div>
-        ${p.featuredImage ? `<div class="rounded-2xl overflow-hidden border border-slate-200 shadow-sm"><img src="${p.featuredImage}" alt="${p.title}" width="800" height="460" loading="lazy" decoding="async" class="w-full max-h-[460px] object-cover" onerror="this.remove()" /></div>` : ''}
+        ${p.featuredImage ? `<div class="rounded-2xl overflow-hidden border border-slate-200 shadow-sm"><img src="${optimizeImageUrl(p.featuredImage, 'hero')}" alt="${p.title}" width="800" height="460" loading="eager" fetchpriority="high" decoding="async" class="w-full max-h-[460px] object-cover" onerror="this.onerror=null;this.remove()" /></div>` : ''}
         <div class="prose blog-content max-w-none text-slate-700 leading-relaxed pt-2">
           ${sanitizeHtml(p.contentHTML || '')}
         </div>
@@ -3668,7 +3671,7 @@ async function viewBlogPostDetail(idOrSlug: string, fromRouteHandler = false) {
             const relSlug = item.slug || item.id;
             return `
             <a href="/blog/${relSlug}" aria-label="Read article: ${item.title}" onclick="if(!event.ctrlKey && !event.metaKey){event.preventDefault(); viewBlogPostDetail('${relSlug}');}" class="flex items-center gap-3 p-2 rounded-xl border border-slate-100 hover:border-blue-200 hover:bg-blue-50/30 cursor-pointer transition text-inherit no-underline">
-              <img src="${item.featuredImage || 'https://res.cloudinary.com/o2pfmu7m/image/upload/c_fill,g_auto,w_1200,h_675,f_auto,q_auto/v1793606286/1000011108_esp1dz.jpg'}" alt="${item.title}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0" />
+              <img src="${item.featuredImage ? optimizeImageUrl(item.featuredImage, 'thumb') : FALLBACK_PROMPT_IMAGE}" alt="${item.title}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />
               <div class="min-w-0">
                 <h4 class="font-bold text-xs text-slate-900 truncate" title="${item.title}">${item.title}</h4>
                 <span class="text-[9px] text-slate-400 font-medium">${item.category || 'Tutorial'} &middot; ${item.readingTime || '5 min read'}</span>
@@ -4469,14 +4472,14 @@ function renderCollectionsPage() {
     const matching = b.categoryMatch
       ? prompts.filter(p => (p.category || '').toLowerCase() === b.categoryMatch.toLowerCase())
       : prompts;
-    const thumbs = matching.slice(0, 3).map(p => optimizeImageUrl(p.image, 300));
+    const thumbs = matching.slice(0, 3).map(p => optimizeImageUrl(p.image, 'thumb'));
     const countText = matching.length > 0 ? `${matching.length} Verified Prompts` : 'Curated Collection';
     return `
       <div class="bg-white rounded-3xl border border-slate-200/90 shadow-card hover:shadow-card-hover transition overflow-hidden flex flex-col justify-between">
         <div>
           <div class="grid grid-cols-3 gap-1 h-40 bg-slate-100 p-1">
             ${thumbs.length > 0
-              ? thumbs.map((img, i) => `<img src="${img}" alt="${escapeHtml(b.title)} sample ${i + 1}" width="160" height="160" loading="lazy" decoding="async" class="w-full h-full object-cover rounded-xl" />`).join('')
+              ? thumbs.map((img, i) => `<img src="${img}" alt="${escapeHtml(b.title)} sample ${i + 1}" width="160" height="160" loading="lazy" decoding="async" class="w-full h-full object-cover rounded-xl" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />`).join('')
               : `<div class="col-span-3 flex items-center justify-center text-emerald-700 font-bold text-xs bg-emerald-50 rounded-xl">${escapeHtml(b.badge)}</div>`}
           </div>
           <div class="p-5 space-y-2.5">
@@ -4517,7 +4520,7 @@ function renderPromptsGallery(promptsToRender: PromptItem[]) {
 
 const FALLBACK_PROMPT_IMAGE = 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';
 
-function optimizeImageUrl(url: string, width?: number): string {
+function optimizeImageUrl(url: string, presetOrWidth: CloudinaryPreset | number = 'card'): string {
   if (!url || typeof url !== 'string') return FALLBACK_PROMPT_IMAGE;
   let cleanUrl = url.trim();
   if (!cleanUrl || cleanUrl === '/' || cleanUrl === 'https://promptsone.com' || cleanUrl === 'https://promptsone.com/' || cleanUrl === 'http://promptsone.com' || cleanUrl === 'http://promptsone.com/') {
@@ -4529,20 +4532,12 @@ function optimizeImageUrl(url: string, width?: number): string {
   }
   if (cleanUrl === '/logo.png') return '/logo.webp';
   if (cleanUrl === '/apple-touch-icon.png') return '/apple-touch-icon.webp';
-  if (cleanUrl.includes('cloudinary.com')) {
-    if (/\/(?:po40_|po100_)/i.test(cleanUrl) && cleanUrl.includes('/upload/') && /\.webp(\?|$)/i.test(cleanUrl)) {
-      return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/$1');
-    }
-    const transform = width ? `f_webp,q_auto:eco,w_${width}` : 'f_webp,q_auto:eco';
-    if (cleanUrl.includes('/upload/')) {
-      return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, `/upload/${transform}/$1`);
-    }
-  }
-  return cleanUrl;
+  return buildCloudinaryUrl(cleanUrl, presetOrWidth);
 }
 
-function getPromptBrandedImageUrl(p: Partial<PromptItem>, width = 600, format: 'webp' | 'jpg' = 'webp'): string {
-  const fallback = optimizeImageUrl(p.image, width);
+function getPromptBrandedImageUrl(p: Partial<PromptItem>, presetOrWidth: CloudinaryPreset | number = 'card', format: 'webp' | 'jpg' = 'webp'): string {
+  const preset = resolveCloudinaryPreset(presetOrWidth);
+  const fallback = optimizeImageUrl(p.image, preset);
   if (typeof window === 'undefined') return fallback;
   const host = window.location.hostname;
   const isHosted = host === 'promptsone.com' || host === 'www.promptsone.com' || host.endsWith('.pages.dev');
@@ -4555,15 +4550,15 @@ function getPromptBrandedImageUrl(p: Partial<PromptItem>, width = 600, format: '
     const imgHash = Math.abs(hash).toString(36);
     const updatedSec = (p.updatedAt as any)?.seconds;
     const ver = updatedSec ? `${updatedSec}_${imgHash}` : imgHash;
-    return `/images/${encodeURIComponent(slug)}.${format}?w=${width}&v=${ver}`;
+    return `/images/${encodeURIComponent(slug)}.${format}?preset=${preset}&v=${ver}`;
   }
   return fallback;
 }
 
 function createPromptCardHTML(p: PromptItem): string {
   const isBookmarked = bookmarks && bookmarks.includes(p.id);
-  const fallbackImg = optimizeImageUrl(p.image, 600);
-  const imgUrl = getPromptBrandedImageUrl(p, 600, 'webp');
+  const fallbackImg = optimizeImageUrl(p.image, 'card');
+  const imgUrl = getPromptBrandedImageUrl(p, 'card', 'webp');
   // Canonical creator display: Map platform/internal creators ('localride', 'krishna', 'promtsone', etc.) to 'PromptsOne'
   let creatorDisplay = 'PromptsOne';
   if (p.creator) {
@@ -4585,7 +4580,7 @@ function createPromptCardHTML(p: PromptItem): string {
                width="600" height="450" decoding="async"
                class="w-full h-full object-cover object-center block group-hover/img:scale-105 transition-transform duration-500" 
                loading="lazy" 
-               onerror="if(this.dataset.fallbackTried!=='1' && this.src!=='${fallbackImg}'){this.dataset.fallbackTried='1'; this.src='${fallbackImg}';}else if(this.src!=='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80'){this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80';}" />
+               onerror="if(this.dataset.fallbackTried!=='1' && this.src!=='${fallbackImg}'){this.dataset.fallbackTried='1'; this.src='${fallbackImg}';}else{this.onerror=null; this.src='${FALLBACK_PROMPT_IMAGE}';}" />
           <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap">
             <span class="px-2 py-0.5 rounded-md bg-black/70 text-white font-bold text-[10px] backdrop-blur-md border border-white/10 shadow-sm flex items-center gap-1">
               <span class="w-1.5 h-1.5 rounded-full bg-[#f5c518] animate-pulse"></span> ${p.tool}
@@ -4692,7 +4687,7 @@ async function renderCollections() {
     if (top4.length > 0) {
       container.innerHTML = top4.map(c => {
         const imgHtml = c.imageUrl
-          ? `<img src="${c.imageUrl}" alt="${c.name || 'Collection'}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0" />`
+          ? `<img src="${optimizeImageUrl(c.imageUrl, 'thumb')}" alt="${c.name || 'Collection'}" width="40" height="40" loading="lazy" decoding="async" class="w-10 h-10 rounded-lg object-cover shrink-0" onerror="this.onerror=null;this.style.display='none';" />`
           : `<div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center shrink-0"><i data-lucide="layers" class="w-5 h-5 text-blue-400"></i></div>`;
         const count = c.promptCount ? `${c.promptCount} Prompts` : '';
         return `
@@ -4931,8 +4926,8 @@ function updateDetailCarouselDisplay() {
   if (currentDetailImages.length === 0) return;
   const rawImg = currentDetailImages[currentDetailImageIndex] || currentDetailImages[0];
   const currentImg = (currentDetailImageIndex === 0 && currentSelectedPrompt && rawImg === currentSelectedPrompt.image)
-    ? getPromptBrandedImageUrl(currentSelectedPrompt, 800, 'webp')
-    : optimizeImageUrl(rawImg);
+    ? getPromptBrandedImageUrl(currentSelectedPrompt, 'hero', 'webp')
+    : optimizeImageUrl(rawImg, 'hero');
   const setSrc = (id: string, src: string) => { const el = document.getElementById(id) as HTMLImageElement; if (el) el.src = src; };
   setSrc('detail-image', currentImg);
   setSrc('detail-image-bg', currentImg);
@@ -4952,7 +4947,7 @@ function updateDetailCarouselDisplay() {
     if (thumbsContainer) {
       thumbsContainer.innerHTML = currentDetailImages.map((img, idx) => `
         <button type="button" onclick="setDetailImageIndex(${idx})" class="w-12 h-12 rounded-xl overflow-hidden border-2 transition shrink-0 ${idx === currentDetailImageIndex ? 'border-[#2d8a45] shadow-md scale-105' : 'border-slate-200 opacity-60 hover:opacity-100'}">
-          <img src="${optimizeImageUrl(img, 100)}" alt="Thumb variation ${idx + 1}" width="48" height="48" loading="lazy" decoding="async" class="w-full h-full object-cover" />
+          <img src="${optimizeImageUrl(img, 'thumb')}" alt="Thumb variation ${idx + 1}" width="48" height="48" loading="lazy" decoding="async" class="w-full h-full object-cover" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />
         </button>
       `).join('');
     }
@@ -5311,7 +5306,7 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
     if (currentDetailImages.length > 0) {
       outputSamplesEl.innerHTML = currentDetailImages.map((img, idx) => `
         <div role="button" tabindex="0" aria-label="Select variation ${idx + 1}" onkeydown="if(event.key==='Enter'||event.key===' ')setDetailImageIndex(${idx})" onclick="setDetailImageIndex(${idx})" class="group relative rounded-2xl overflow-hidden bg-[#f4f7f5] shadow-sm h-64 sm:h-72 cursor-pointer border-2 transition ${idx === currentDetailImageIndex ? 'border-[#2d8a45] shadow-md scale-[1.01]' : 'border-[#dde8df] hover:border-[#2d8a45]/50'}">
-          <img src="${optimizeImageUrl(img, 600)}" alt="${p.title} variation ${idx + 1}" width="600" height="450" decoding="async" class="w-full h-full object-cover object-center group-hover:scale-105 transition duration-500" loading="lazy" />
+          <img src="${optimizeImageUrl(img, 'card')}" alt="${p.title} variation ${idx + 1}" width="600" height="450" decoding="async" class="w-full h-full object-cover object-center group-hover:scale-105 transition duration-500" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />
           <span class="absolute bottom-2 left-2 z-20 px-2.5 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-bold backdrop-blur-md border border-white/10 flex items-center gap-1">
             <i data-lucide="image" class="w-3 h-3 text-[#f5c518]"></i> Variation ${idx + 1}
           </span>
@@ -6002,7 +5997,7 @@ function handleLiveSearchInput(query: string) {
     resultsEl.innerHTML = matches.map(p => `
       <div role="button" tabindex="0" aria-label="Open prompt ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' '){openPromptDetail('${p.id}');document.getElementById('search-autocomplete')?.classList.add('hidden');}" onclick="openPromptDetail('${p.id}'); document.getElementById('search-autocomplete')?.classList.add('hidden');" class="px-4 py-2.5 hover:bg-slate-50 cursor-pointer flex items-center justify-between border-b border-slate-100 last:border-0 transition">
         <div class="flex items-center gap-3">
-          <img src="${optimizeImageUrl(p.image, 100)}" alt="${p.title} thumbnail" width="32" height="32" loading="lazy" decoding="async" class="w-8 h-8 rounded-lg object-cover" />
+          <img src="${optimizeImageUrl(p.image, 'thumb')}" alt="${p.title} thumbnail" width="32" height="32" loading="lazy" decoding="async" class="w-8 h-8 rounded-lg object-cover" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />
           <div>
             <p class="text-xs font-bold text-slate-800 line-clamp-1">${p.title}</p>
             <p class="text-[10px] text-slate-400 font-medium">${p.tool} • ${p.category}</p>
@@ -6038,7 +6033,7 @@ function openPromptModal(id: string) {
   currentSelectedPrompt = p;
   const setSrc = (id: string, src: string) => { const el = document.getElementById(id) as HTMLImageElement; if (el) el.src = src; };
   const set = (id: string, val: string) => { const el = document.getElementById(id); if (el) el.innerText = val; };
-  setSrc('modal-image', getPromptBrandedImageUrl(p, 800, 'webp'));
+  setSrc('modal-image', getPromptBrandedImageUrl(p, 'hero', 'webp'));
   set('modal-tool', p.tool);
   set('modal-category', p.category);
   set('modal-title', p.title);
@@ -6176,7 +6171,7 @@ function renderAdminAnalytics() {
     topViewsEl.innerHTML = topByViews.map((p, i) => `
       <div class="px-4 py-2.5 flex items-center gap-3">
         <span class="w-5 h-5 rounded-full bg-slate-100 text-slate-500 font-extrabold text-[10px] flex items-center justify-center shrink-0">${i + 1}</span>
-        <img src="${p.image}" alt="${p.title} thumbnail" class="w-8 h-8 rounded-lg object-cover shrink-0" loading="lazy" decoding="async" width="32" height="32" />
+        <img src="${optimizeImageUrl(p.image, 'thumb')}" alt="${p.title} thumbnail" class="w-8 h-8 rounded-lg object-cover shrink-0" loading="lazy" decoding="async" width="32" height="32" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />
         <div class="flex-1 min-w-0">
           <div class="font-bold text-slate-800 truncate">${p.title}</div>
           <div class="text-[10px] text-slate-400">${p.tool} \u00b7 ${p.category}</div>
@@ -6244,7 +6239,7 @@ function renderAdminAnalytics() {
         const statusColor = p.status === 'approved' ? 'text-emerald-600 bg-emerald-50' : p.status === 'rejected' ? 'text-rose-600 bg-rose-50' : 'text-amber-600 bg-amber-50';
         return `
           <div class="px-4 py-2.5 flex items-center gap-3">
-            <img src="${p.image}" alt="${p.title} thumbnail" class="w-8 h-8 rounded-lg object-cover shrink-0" loading="lazy" decoding="async" width="32" height="32" />
+            <img src="${optimizeImageUrl(p.image, 'thumb')}" alt="${p.title} thumbnail" class="w-8 h-8 rounded-lg object-cover shrink-0" loading="lazy" decoding="async" width="32" height="32" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />
             <div class="flex-1 min-w-0">
               <div class="font-bold text-slate-800 truncate">${p.title}</div>
               <div class="text-[10px] text-slate-400">${p.tool} \u00b7 ${p.category} \u00b7 ${date}</div>
@@ -6702,7 +6697,7 @@ async function renderSidebarWidgets() {
       if (filtered.length > 0) {
         containerEl.innerHTML = filtered.map(col => {
           const imgHtml = col.imageUrl
-            ? `<img src="${col.imageUrl}" alt="${col.name || 'Collection'}" width="36" height="36" loading="lazy" decoding="async" class="w-9 h-9 rounded-lg object-cover shrink-0" />`
+            ? `<img src="${optimizeImageUrl(col.imageUrl, 'thumb')}" alt="${col.name || 'Collection'}" width="36" height="36" loading="lazy" decoding="async" class="w-9 h-9 rounded-lg object-cover shrink-0" onerror="this.onerror=null;this.style.display='none';" />`
             : `<div class="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center shrink-0"><i data-lucide="layers" class="w-4 h-4 text-blue-400"></i></div>`;
           const count = col.promptCount ? `${col.promptCount} Prompts` : '';
           return `

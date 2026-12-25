@@ -264,8 +264,8 @@ export function renderSponsoredBanner(ad: SponsoredAd, containerId: string): voi
   const container = document.getElementById(containerId);
   if (!container) return;
 
-  const imgUrl = ad.imageUrl ? optimizeCloudinaryUrl(ad.imageUrl, 800) : '';
-  const logoUrl = ad.sponsorLogo ? optimizeCloudinaryUrl(ad.sponsorLogo, 100) : '';
+  const imgUrl = ad.imageUrl ? optimizeCloudinaryUrl(ad.imageUrl, 'hero') : '';
+  const logoUrl = ad.sponsorLogo ? optimizeCloudinaryUrl(ad.sponsorLogo, 'thumb') : '';
 
   container.innerHTML = `
     <div class="ad-sponsored-banner group relative bg-gradient-to-r from-blue-50/80 via-white to-indigo-50/80 rounded-3xl p-5 border border-blue-200/80 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 transition hover:shadow-md"
@@ -274,7 +274,7 @@ export function renderSponsoredBanner(ad: SponsoredAd, containerId: string): voi
       <div class="flex items-center gap-3.5">
         ${imgUrl ? `
           <div class="w-12 h-12 rounded-2xl overflow-hidden shrink-0 shadow-md border border-slate-200/60">
-            <img src="${imgUrl}" alt="${ad.sponsorName}" class="w-full h-full object-cover" loading="lazy" />
+            <img src="${imgUrl}" alt="${ad.sponsorName}" width="48" height="48" class="w-full h-full object-cover" loading="lazy" decoding="async" onerror="this.onerror=null;this.style.display='none';" />
           </div>
         ` : `
           <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white font-bold flex items-center justify-center text-lg shrink-0 shadow-md shadow-blue-500/20">
@@ -283,7 +283,7 @@ export function renderSponsoredBanner(ad: SponsoredAd, containerId: string): voi
         `}
         <div>
           <div class="flex items-center gap-2 flex-wrap">
-            ${logoUrl ? `<img src="${logoUrl}" alt="${ad.sponsorName}" class="h-4 rounded" loading="lazy" />` : ''}
+            ${logoUrl ? `<img src="${logoUrl}" alt="${ad.sponsorName}" width="64" height="16" class="h-4 rounded" loading="lazy" decoding="async" onerror="this.onerror=null;this.style.display='none';" />` : ''}
             <h4 class="font-bold text-sm text-slate-900">${escapeHtml(ad.title)}</h4>
           </div>
           <p class="text-xs text-slate-600 mt-0.5 line-clamp-2">${escapeHtml(ad.description)}</p>
@@ -310,7 +310,7 @@ export function renderSponsoredBanner(ad: SponsoredAd, containerId: string): voi
  * Returns the HTML string for injection into the masonry grid.
  */
 export function renderSponsoredPromptCard(ad: SponsoredAd): string {
-  const imgUrl = ad.imageUrl ? optimizeCloudinaryUrl(ad.imageUrl, 400) : 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=400&q=80';
+  const imgUrl = ad.imageUrl ? optimizeCloudinaryUrl(ad.imageUrl, 'card') : 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=400&q=80';
 
   return `
     <div class="break-inside-avoid mb-5 ad-sponsored-card" data-ad-id="${ad.id}" data-ad-tracked="false">
@@ -319,9 +319,10 @@ export function renderSponsoredPromptCard(ad: SponsoredAd): string {
         <a href="${escapeHtml(ad.targetUrl)}" target="_blank" rel="noopener noreferrer sponsored"
            onclick="window.__pvAdClick && window.__pvAdClick('${ad.id}')">
           <div class="relative aspect-[4/3] overflow-hidden bg-slate-100">
-            <img src="${imgUrl}" alt="${escapeHtml(ad.title)}" 
+            <img src="${imgUrl}" alt="${escapeHtml(ad.title)}" width="640" height="480"
                  class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                 loading="lazy" />
+                 loading="lazy" decoding="async"
+                 onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=400&q=80';" />
             <div class="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
           </div>
           <div class="p-4 space-y-2">

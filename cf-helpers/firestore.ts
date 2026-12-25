@@ -1,3 +1,5 @@
+import { buildCloudinaryUrl } from '../shared/cloudinaryUrl.mjs';
+
 export interface CFContext {
   request: Request;
   params: Record<string, string>;
@@ -48,11 +50,7 @@ export function optimizeOgImageUrl(url?: string): string {
   if (clean.startsWith('/')) {
     clean = `${SITE_ORIGIN}${clean}`;
   }
-  if (clean.includes('cloudinary.com') && clean.includes('/upload/')) {
-    // Force JPEG & lightweight 800px width for crisp Instagram DM / WhatsApp / FB previews
-    return clean.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/f_jpg,q_auto:eco,w_800/$1');
-  }
-  return clean;
+  return buildCloudinaryUrl(clean, 'hero');
 }
 
 function decodeValue(val: any): any {
