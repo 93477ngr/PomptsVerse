@@ -4323,8 +4323,39 @@ async function updateProfile(e: Event) {
 }
 
 // =============================================================================
-// SIDEBAR TOGGLE (MOBILE)
+// SIDEBAR TOGGLE & ISOLATED ADMIN VIEWPORT MODE (DESKTOP BY DEFAULT)
 // =============================================================================
+function applyAdminViewModeUI(mode: 'desktop' | 'mobile') {
+  const vp = document.getElementById('admin-viewport');
+  const label = document.getElementById('admin-view-mode-label');
+  const sidebar = $('admin-sidebar');
+  document.documentElement.dataset.adminViewMode = mode;
+
+  if (mode === 'mobile') {
+    if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes');
+    if (label) label.textContent = 'Mobile Mode';
+    if (sidebar && window.innerWidth < 1024) {
+      sidebar.classList.add('hidden');
+    }
+  } else {
+    const sw = (window.screen && window.screen.width) ? window.screen.width : (window.innerWidth || 1280);
+    const scale = (sw > 0 && sw < 1280) ? Math.max(0.25, +(sw / 1280).toFixed(3)) : 1.0;
+    if (vp) vp.setAttribute('content', `width=1280, initial-scale=${scale}, minimum-scale=0.25, maximum-scale=5.0, user-scalable=yes`);
+    if (label) label.textContent = 'Desktop Mode';
+    if (sidebar) {
+      sidebar.classList.remove('hidden');
+    }
+  }
+}
+
+function toggleAdminViewMode() {
+  const current = (localStorage.getItem('promptsone_admin_view_mode') === 'mobile') ? 'mobile' : 'desktop';
+  const next: 'desktop' | 'mobile' = current === 'desktop' ? 'mobile' : 'desktop';
+  try { localStorage.setItem('promptsone_admin_view_mode', next); } catch { /* ignore */ }
+  applyAdminViewModeUI(next);
+  showToast(`Admin switched to ${next === 'desktop' ? 'Desktop' : 'Mobile'} mode (main site unaffected)`, 'info');
+}
+
 function toggleAdminSidebar() {
   const sidebar = $('admin-sidebar');
   if (sidebar) sidebar.classList.toggle('hidden');
@@ -5748,6 +5779,8 @@ function attachGlobals() {
   w.toggleAdminPasswordVisibility = toggleAdminPasswordVisibility;
   w.handleAdminLogout = handleAdminLogout;
   w.toggleAdminSidebar = toggleAdminSidebar;
+  w.toggleAdminViewMode = toggleAdminViewMode;
+  applyAdminViewModeUI(localStorage.getItem('promptsone_admin_view_mode') === 'mobile' ? 'mobile' : 'desktop');
   w.executeConfirm = executeConfirm;
   w.closeConfirmModal = closeConfirmModal;
   w.openPromptModal = openPromptModal;

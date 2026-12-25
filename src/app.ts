@@ -1763,10 +1763,10 @@ function renderTrendingPromptsUI(trendingList: PromptItem[]) {
   container.innerHTML = trendingList.map(p => `
     <div role="button" tabindex="0" aria-label="View prompt details for ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' ')openPromptDetail('${p.id}')" class="bg-white rounded-2xl border border-slate-200/80 shadow-card hover:shadow-card-hover transition duration-300 overflow-hidden group cursor-pointer flex flex-col justify-between" onclick="openPromptDetail('${p.id}')">
       <div>
-        <div class="relative w-full aspect-[4/5] overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] flex items-center justify-center group/img">
+        <div class="relative w-full overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] group/img">
           <img src="${optimizeImageUrl(p.image, 'card')}" alt="${p.title}" 
                width="600" height="750" decoding="async"
-               class="w-full h-full object-contain object-center block group-hover/img:scale-[1.03] transition-transform duration-500 opacity-0" 
+               class="w-full h-auto block group-hover/img:scale-[1.03] transition-transform duration-500 opacity-0" 
                loading="lazy" 
                onload="this.classList.remove('opacity-0');"
                onerror="this.onerror=null; this.src='${FALLBACK_PROMPT_IMAGE}'; this.classList.remove('opacity-0');" />
@@ -4576,10 +4576,10 @@ function createPromptCardHTML(p: PromptItem): string {
   return `
     <div data-prompt-id="${p.id}" role="button" tabindex="0" aria-label="View prompt details for ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' ')openPromptDetail('${p.id}')" class="bg-white rounded-2xl border border-[#dde8df] shadow-card hover:shadow-card-hover hover:-translate-y-1 transition duration-300 overflow-hidden group flex flex-col justify-between cursor-pointer" onclick="openPromptDetail('${p.id}')">
       <div>
-        <div class="relative w-full aspect-[4/5] overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] flex items-center justify-center group/img">
+        <div class="relative w-full overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] group/img">
           <img src="${imgUrl}" alt="${p.title} – Free ${p.tool || 'AI'} Prompt Reference Image" 
                width="600" height="750" decoding="async"
-               class="w-full h-full object-contain object-center block group-hover/img:scale-[1.03] transition-transform duration-500" 
+               class="w-full h-auto block group-hover/img:scale-[1.03] transition-transform duration-500" 
                loading="lazy" 
                onerror="if(this.dataset.fallbackTried!=='1' && this.src!=='${fallbackImg}'){this.dataset.fallbackTried='1'; this.src='${fallbackImg}';}else{this.onerror=null; this.src='${FALLBACK_PROMPT_IMAGE}';}" />
           <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap">
@@ -5070,7 +5070,7 @@ function updateDetailCarouselDisplay() {
     frameId: 'detail-image-frame',
     imgId: 'detail-image',
     skeletonId: 'detail-image-skeleton',
-    imgClassName: 'relative z-20 w-full h-auto max-h-[600px] object-contain mx-auto block transition-opacity duration-200',
+    imgClassName: 'relative z-20 w-full h-auto block transition-opacity duration-200',
     src: currentImg,
     alt: currentSelectedPrompt ? `${currentSelectedPrompt.title} – Free ${currentSelectedPrompt.tool || 'AI'} Prompt Reference Image` : 'Prompt Preview',
     promptKey,
@@ -5283,7 +5283,7 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
       activeDetailLoader.src = '';
       activeDetailLoader = null;
     }
-    setImageSlotLoadingState('detail-image-frame', 'detail-image', 'detail-image-skeleton', 'relative z-20 w-full h-auto max-h-[600px] object-contain mx-auto block transition-opacity duration-200 opacity-0');
+    setImageSlotLoadingState('detail-image-frame', 'detail-image', 'detail-image-skeleton', 'relative z-20 w-full h-auto block transition-opacity duration-200 opacity-0');
   }
   // Immediately reveal details view if we're navigating to a prompt URL so homepage never flashes during lookup
   if (cleanLookup && activeView !== 'details') {
@@ -5545,8 +5545,8 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
   if (outputSamplesEl) {
     if (currentDetailImages.length > 0) {
       outputSamplesEl.innerHTML = currentDetailImages.map((img, idx) => `
-        <div role="button" tabindex="0" aria-label="Select variation ${idx + 1}" onkeydown="if(event.key==='Enter'||event.key===' ')setDetailImageIndex(${idx})" onclick="setDetailImageIndex(${idx})" class="group relative rounded-2xl overflow-hidden bg-[#f4f7f5] shadow-sm min-h-[220px] flex items-center justify-center cursor-pointer border-2 transition ${idx === currentDetailImageIndex ? 'border-[#2d8a45] shadow-md scale-[1.01]' : 'border-[#dde8df] hover:border-[#2d8a45]/50'}">
-          <img src="${optimizeImageUrl(img, 'card')}" alt="${p.title} variation ${idx + 1}" width="600" height="750" decoding="async" class="w-full h-auto max-h-[380px] object-contain object-center group-hover:scale-[1.02] transition duration-500" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />
+        <div role="button" tabindex="0" aria-label="Select variation ${idx + 1}" onkeydown="if(event.key==='Enter'||event.key===' ')setDetailImageIndex(${idx})" onclick="setDetailImageIndex(${idx})" class="group relative rounded-2xl overflow-hidden bg-[#f4f7f5] shadow-sm cursor-pointer border-2 transition ${idx === currentDetailImageIndex ? 'border-[#2d8a45] shadow-md scale-[1.01]' : 'border-[#dde8df] hover:border-[#2d8a45]/50'}">
+          <img src="${optimizeImageUrl(img, 'card')}" alt="${p.title} variation ${idx + 1}" width="600" height="750" decoding="async" class="w-full h-auto block group-hover:scale-[1.02] transition duration-500" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />
           <span class="absolute bottom-2 left-2 z-20 px-2.5 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-bold backdrop-blur-md border border-white/10 flex items-center gap-1">
             <i data-lucide="image" class="w-3 h-3 text-[#f5c518]"></i> Variation ${idx + 1}
           </span>

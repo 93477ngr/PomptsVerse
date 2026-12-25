@@ -80,9 +80,9 @@ function createPrerenderPromptCard(p) {
   return `
     <div class="bg-white rounded-2xl border border-[#dde8df] shadow-card hover:shadow-card-hover hover:-translate-y-1 transition duration-300 overflow-hidden group flex flex-col justify-between">
       <div>
-        <div class="relative w-full aspect-[4/5] overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] flex items-center justify-center">
+        <div class="relative w-full overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] group">
           <img src="${imgUrl}" alt="${escapeHtml(p.title)} – Free ${escapeHtml(p.tool || 'AI')} Prompt Reference Image"
-               width="600" height="750" decoding="async" class="w-full h-full object-contain object-center block group-hover:scale-[1.03] transition-transform duration-500" loading="lazy"
+               width="600" height="750" decoding="async" class="w-full h-auto block group-hover:scale-[1.03] transition-transform duration-500" loading="lazy"
                onerror="if(this.dataset.fbDone!=='1'&&'${escapeHtml(fallbackCloudinary)}'!=='${FALLBACK_PROMPT_IMAGE}'){this.dataset.fbDone='1';this.src='${escapeHtml(fallbackCloudinary)}';}else{this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';}" />
           <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap">
             <span class="px-2 py-0.5 rounded-md bg-black/70 text-white font-bold text-[10px] backdrop-blur-md border border-white/10 shadow-sm flex items-center gap-1">
@@ -278,7 +278,7 @@ export async function prerender() {
 
     // 8. Inject Cards if provided (e.g. for Category pages, /trending, /featured, /latest)
     if (cardsHtml) {
-      html = html.replace(/<div id="prompts-grid"[^>]*>.*?<\/div>/is, `<div id="prompts-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5">${cardsHtml}</div>`);
+      html = html.replace(/<div id="prompts-grid"[^>]*>.*?<\/div>/is, `<div id="prompts-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-5 items-start">${cardsHtml}</div>`);
     }
 
     // 9. Inject Static Content if provided (e.g. /about, /cookies, /privacy, /terms, /disclaimer)
@@ -476,13 +476,13 @@ export async function prerender() {
         }
       }
       if (relatedCardsHtml) {
-        html = html.replace(/<div id="detail-related-prompts-grid"[^>]*>.*?<\/div>/is, `<div id="detail-related-prompts-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">${relatedCardsHtml}</div>`);
+        html = html.replace(/<div id="detail-related-prompts-grid"[^>]*>.*?<\/div>/is, `<div id="detail-related-prompts-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 items-start">${relatedCardsHtml}</div>`);
       }
       if (recCardsHtml) {
-        html = html.replace(/<div id="rec-trending-today"[^>]*>.*?<\/div>/is, `<div id="rec-trending-today" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">${recCardsHtml}</div>`);
-        html = html.replace(/<div id="rec-people-viewed"[^>]*>.*?<\/div>/is, `<div id="rec-people-viewed" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">${recCardsHtml}</div>`);
-        html = html.replace(/<div id="rec-recently-added"[^>]*>.*?<\/div>/is, `<div id="rec-recently-added" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">${recCardsHtml}</div>`);
-        html = html.replace(/<div id="rec-recommended-for-you"[^>]*>.*?<\/div>/is, `<div id="rec-recommended-for-you" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">${recCardsHtml}</div>`);
+        html = html.replace(/<div id="rec-trending-today"[^>]*>.*?<\/div>/is, `<div id="rec-trending-today" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 items-start">${recCardsHtml}</div>`);
+        html = html.replace(/<div id="rec-people-viewed"[^>]*>.*?<\/div>/is, `<div id="rec-people-viewed" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 items-start">${recCardsHtml}</div>`);
+        html = html.replace(/<div id="rec-recently-added"[^>]*>.*?<\/div>/is, `<div id="rec-recently-added" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 items-start">${recCardsHtml}</div>`);
+        html = html.replace(/<div id="rec-recommended-for-you"[^>]*>.*?<\/div>/is, `<div id="rec-recommended-for-you" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 items-start">${recCardsHtml}</div>`);
       }
     }
 
