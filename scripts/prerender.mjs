@@ -46,7 +46,10 @@ function optimizeImageUrl(url, width) {
   if (cleanUrl === '/logo.png') return '/logo.webp';
   if (cleanUrl === '/apple-touch-icon.png') return '/apple-touch-icon.webp';
   if (cleanUrl.includes('cloudinary.com')) {
-    const transform = width ? `f_webp,q_auto,w_${width}` : 'f_webp,q_auto';
+    if (cleanUrl.includes('/po40_') && cleanUrl.includes('/upload/') && /\.webp(\?|$)/i.test(cleanUrl)) {
+      return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/$1');
+    }
+    const transform = width ? `f_webp,q_auto:eco,w_${width}` : 'f_webp,q_auto:eco';
     if (cleanUrl.includes('/upload/')) {
       return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, `/upload/${transform}/$1`);
     }
@@ -67,7 +70,7 @@ function optimizeOgImageUrl(url) {
     cleanUrl = `https://promptsone.com${cleanUrl}`;
   }
   if (cleanUrl.includes('cloudinary.com') && cleanUrl.includes('/upload/')) {
-    return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/f_jpg,q_auto,w_1200/$1');
+    return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/f_jpg,q_auto:eco,w_800/$1');
   }
   return cleanUrl;
 }

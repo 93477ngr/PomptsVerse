@@ -4534,7 +4534,10 @@ function optimizeImageUrl(url: string, width?: number): string {
   if (cleanUrl === '/logo.png') return '/logo.webp';
   if (cleanUrl === '/apple-touch-icon.png') return '/apple-touch-icon.webp';
   if (cleanUrl.includes('cloudinary.com')) {
-    const transform = width ? `f_webp,q_auto,w_${width}` : 'f_webp,q_auto';
+    if (cleanUrl.includes('/po40_') && cleanUrl.includes('/upload/') && /\.webp(\?|$)/i.test(cleanUrl)) {
+      return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/$1');
+    }
+    const transform = width ? `f_webp,q_auto:eco,w_${width}` : 'f_webp,q_auto:eco';
     if (cleanUrl.includes('/upload/')) {
       return cleanUrl.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, `/upload/${transform}/$1`);
     }
@@ -4549,17 +4552,13 @@ function getPromptBrandedImageUrl(p: Partial<PromptItem>, width = 600, format: '
   const isHosted = host === 'promptsone.com' || host === 'www.promptsone.com' || host.endsWith('.pages.dev');
   const slug = (p.slug || p.id || '').trim();
   if (isHosted && slug && p.image && fallback !== FALLBACK_PROMPT_IMAGE) {
-    // Bust browser/edge image cache whenever prompt image or updatedAt changes in Admin Panel
-    let ver = '';
+    // Bust browser/edge image cache whenever prompt image or updatedAt changes
+    let hash = 0;
+    const src = String(p.image);
+    for (let i = 0; i < src.length; i++) hash = ((hash << 5) - hash + src.charCodeAt(i)) | 0;
+    const imgHash = Math.abs(hash).toString(36);
     const updatedSec = (p.updatedAt as any)?.seconds;
-    if (updatedSec) {
-      ver = String(updatedSec);
-    } else {
-      let hash = 0;
-      const src = String(p.image);
-      for (let i = 0; i < src.length; i++) hash = ((hash << 5) - hash + src.charCodeAt(i)) | 0;
-      ver = Math.abs(hash).toString(36);
-    }
+    const ver = updatedSec ? `${updatedSec}_${imgHash}` : imgHash;
     return `/images/${encodeURIComponent(slug)}.${format}?w=${width}&v=${ver}`;
   }
   return fallback;

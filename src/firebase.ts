@@ -29,6 +29,7 @@ import {
 } from "firebase/firestore";
 import { getAnalytics } from "firebase/analytics";
 import { CONFIG_CACHE_TTL_MS, getCachedData, setCachedData } from "./utils/firestoreCache";
+import { compressImageUnderLimit, MAX_UPLOAD_IMAGE_BYTES } from "./utils/imageCompress";
 
 export const firebaseConfig = {
   apiKey: "AIzaSyBlG12KHQmiAw28sgULgkvyd1G829EU0rg",
@@ -167,23 +168,24 @@ export async function syncUserDoc(user: User): Promise<'admin' | 'user'> {
   }
 }
 
-// Cloudinary unsigned upload helper
+// Cloudinary unsigned upload helper with automatic <= 40 KB client-side compression
 export async function uploadToCloudinary(file: File): Promise<string> {
   const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || 'o2pfmu7m';
   const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET || 'promptverse_unsigned';
 
-  // Check file type
-  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
-  if (!allowedTypes.includes(file.type)) {
-    throw new Error('Invalid file type. Allowed: JPG, PNG, WEBP, GIF, AVIF');
-  }
-  // Max 10MB
-  if (file.size > 10 * 1024 * 1024) {
-    throw new Error('File size exceeds 10MB limit');
+  // Validate image file type (accept any file size; compressor shrinks it under 40 KB)
+  const isImageMime = file.type.startsWith('image/');
+  const isImageExt = /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif|jfif)$/i.test(file.name);
+  if (!isImageMime && !isImageExt) {
+    throw new Error('Invalid file type. Please select an image file (JPG, PNG, WEBP, GIF, AVIF)');
   }
 
+  // Compress any input image size strictly under 40 KB (39 KB target) before uploading
+  const compressed = await compressImageUnderLimit(file, MAX_UPLOAD_IMAGE_BYTES);
+  const uploadFile = compressed.file;
+
   const formData = new FormData();
-  formData.append('file', file);
+  formData.append('file', uploadFile);
   formData.append('upload_preset', uploadPreset);
 
   const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
@@ -200,21 +202,19 @@ export async function uploadToCloudinary(file: File): Promise<string> {
   if (!data.secure_url) {
     throw new Error('Cloudinary response missing secure_url');
   }
-  
-  // Apply responsive widths, automatic format selection, and intelligent quality adjustments (f_auto, q_auto)
-  let optimizedUrl = data.secure_url;
-  if (optimizedUrl.includes('/upload/') && !optimizedUrl.includes('f_auto')) {
-    optimizedUrl = optimizedUrl.replace('/upload/', '/upload/f_auto,q_auto,w_800/');
-  }
 
-  // Log to Firestore mediaLibrary
+  // Pre-compressed <=40 KB po40_ WebP URLs can be served directly with 0 wasted transforms
+  const optimizedUrl = String(data.secure_url);
+
+  // Log compressed upload stats to Firestore mediaLibrary
   try {
     if (auth.currentUser) {
       await addDoc(collection(db, 'mediaLibrary'), {
         url: optimizedUrl,
-        filename: file.name,
-        bytes: file.size,
-        format: file.type.split('/')[1] || 'png',
+        filename: uploadFile.name,
+        bytes: compressed.compressedBytes,
+        originalBytes: compressed.originalBytes,
+        format: compressed.format,
         uploadedBy: auth.currentUser.uid,
         uploadedByEmail: auth.currentUser.email || '',
         timestamp: serverTimestamp()
@@ -229,8 +229,13 @@ export async function uploadToCloudinary(file: File): Promise<string> {
 
 export function optimizeCloudinaryUrl(url: string, width = 800): string {
   if (!url) return 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80';
-  if (url.includes('res.cloudinary.com') && url.includes('/upload/') && !url.includes('f_auto')) {
-    return url.replace('/upload/', `/upload/f_auto,q_auto,w_${width}/`);
+  if (url.includes('res.cloudinary.com') && url.includes('/upload/')) {
+    if (url.includes('/po40_') && /\.webp(\?|$)/i.test(url)) {
+      return url.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/$1');
+    }
+    if (!url.includes('f_auto') && !url.includes('f_webp')) {
+      return url.replace('/upload/', `/upload/f_webp,q_auto:eco,w_${width}/`);
+    }
   }
   return url;
 }

@@ -3290,8 +3290,8 @@ function renderCloudinaryUpload() {
         <div id="upload-drop-zone" class="border-2 border-dashed border-slate-200 rounded-2xl p-8 text-center hover:border-blue-400 hover:bg-blue-50/30 transition cursor-pointer"
           onclick="document.getElementById('cloudinary-file-input').click()">
           <i data-lucide="upload" class="w-10 h-10 text-slate-300 mx-auto mb-3"></i>
-          <p class="text-sm font-semibold text-slate-600">Click to select image</p>
-          <p class="text-xs text-slate-400 mt-1">JPG, PNG, WEBP, GIF up to 10MB</p>
+          <p class="text-sm font-semibold text-slate-600">Click to select image (any size)</p>
+          <p class="text-xs text-slate-400 mt-1">JPG, PNG, WEBP, GIF &mdash; automatically compressed under 40 KB before upload</p>
         </div>
         <input type="file" id="cloudinary-file-input" accept="image/*" class="hidden" onchange="previewCloudinaryImage(this)" />
 
@@ -3331,7 +3331,7 @@ function previewCloudinaryImage(input: HTMLInputElement) {
     const info = $('cloudinary-file-info');
     if (previewImg) previewImg.src = e.target?.result as string;
     if (preview) preview.classList.remove('hidden');
-    if (info) info.textContent = `${file.name} · ${(file.size / 1024).toFixed(1)} KB`;
+    if (info) info.textContent = `${file.name} · Original ${(file.size / 1024).toFixed(1)} KB -> will compress under 40 KB`;
   };
   reader.readAsDataURL(file);
 }

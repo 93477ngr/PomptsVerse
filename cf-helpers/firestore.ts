@@ -49,8 +49,8 @@ export function optimizeOgImageUrl(url?: string): string {
     clean = `${SITE_ORIGIN}${clean}`;
   }
   if (clean.includes('cloudinary.com') && clean.includes('/upload/')) {
-    // Force JPEG & social-friendly 1200px width for crisp Instagram DM / WhatsApp / FB previews
-    return clean.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/f_jpg,q_auto,w_1200/$1');
+    // Force JPEG & lightweight 800px width for crisp Instagram DM / WhatsApp / FB previews
+    return clean.replace(/\/upload\/(?:[^/]+\/)?(v\d+\/)/i, '/upload/f_jpg,q_auto:eco,w_800/$1');
   }
   return clean;
 }
