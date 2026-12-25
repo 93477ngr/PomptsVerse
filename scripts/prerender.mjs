@@ -332,7 +332,10 @@ export async function prerender() {
       }
       if (image) {
         const optImage = promptItem ? getBrandedPromptImageUrl(promptItem, 'jpg', 'hero') : optimizeImageUrl(image, 'hero');
-        html = html.replace(/<img id="detail-image" src="[^"]*" alt=".*?"/i, `<img id="detail-image" src="${optImage}" alt="${escapeHtml(h1Text)} – Free AI Prompt Reference Image"`);
+        const pKey = promptItem ? `${promptItem.id || promptItem.slug}_var_0` : 'detail';
+        html = html.replace(/<div id="detail-image-skeleton"[^>]*>.*?<\/div>/is, `<div id="detail-image-skeleton" aria-hidden="true" class="hidden img-skeleton absolute inset-0 flex items-center justify-center z-10 pointer-events-none"></div>`);
+        html = html.replace(/<img id="detail-image" src="[^"]*" alt=".*?"/i, `<img id="detail-image" data-prompt-key="${escapeHtml(pKey)}" src="${optImage}" alt="${escapeHtml(h1Text)} – Free AI Prompt Reference Image"`);
+        html = html.replace(/(id="detail-image"[^>]*class="[^"]*)\bopacity-0\b/i, '$1opacity-100');
       }
       if (promptItem) {
         const catName = promptItem.category || 'Prompts';
@@ -1419,7 +1422,7 @@ export async function prerender() {
 
   // --- Approved Prompts ---
   try {
-    allApprovedPrompts.forEach(p => {
+    allApprovedPrompts.forEach((p, idx) => {
       const slug = p.slug || p.id;
       const toolName = p.tool || 'AI';
       const cleanSnippet = (p.prompt || '').replace(/\s+/g, ' ').replace(/"/g, "'").trim();
@@ -1441,7 +1444,7 @@ export async function prerender() {
             "name": p.title,
             "headline": `${p.title} – Free AI Prompt`,
             "description": metaDescription,
-            "image": getBrandedPromptImageUrl(p, 'jpg', 1200),
+            "image": getBrandedPromptImageUrl(p, 'jpg', 'hero'),
             "datePublished": p.createdAt?.seconds ? new Date(p.createdAt.seconds * 1000).toISOString() : new Date().toISOString(),
             "dateModified": p.updatedAt?.seconds ? new Date(p.updatedAt.seconds * 1000).toISOString() : (p.createdAt?.seconds ? new Date(p.createdAt.seconds * 1000).toISOString() : new Date().toISOString()),
             "author": {
@@ -1480,10 +1483,15 @@ export async function prerender() {
       const relatedCount = relatedPool.length >= 8 ? 8 : (relatedPool.length >= 4 ? 4 : relatedPool.length);
       const relatedCardsHtml = relatedPool.slice(0, relatedCount).map(createPrerenderPromptCard).join('');
 
-      // Generate 4 recommendation cards for clean 4-column row
+      // Generate 4 rotating recommendation cards across the catalog so every prompt gets crawled evenly
       const recPool = allApprovedPrompts.filter(o => o.id !== p.id);
       const recCount = recPool.length >= 4 ? 4 : recPool.length;
-      const recCardsHtml = recPool.slice(0, recCount).map(createPrerenderPromptCard).join('');
+      const recStart = recPool.length > 0 ? (idx * 3) % recPool.length : 0;
+      const recRotated = [];
+      for (let r = 0; r < recCount; r++) {
+        recRotated.push(recPool[(recStart + r) % recPool.length]);
+      }
+      const recCardsHtml = recRotated.map(createPrerenderPromptCard).join('');
 
       // Ensure unique <title> across variant prompts (e.g., -2, -3) so GSC never flags duplicate titles
       const variantMatch = String(slug).match(/-(\d+)$/);

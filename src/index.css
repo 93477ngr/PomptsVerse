@@ -98,10 +98,28 @@
   --er: #c0392b;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   background-color: var(--bg) !important;
   color: var(--text-primary);
   font-family: var(--font-sans);
+}
+
+body.modal-scroll-lock {
+  overflow: hidden;
+}
+
+@keyframes imgSkeletonPulse {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 1; }
+}
+
+.img-skeleton {
+  background: linear-gradient(110deg, #e5ede8 25%, #f3f7f4 45%, #e5ede8 65%);
+  animation: imgSkeletonPulse 1.4s ease-in-out infinite;
 }
 
 /* Base and Variant Button Styles */

@@ -3208,6 +3208,7 @@ function openAddPromptModal() {
     modal.classList.remove('hidden');
     modal.removeAttribute('aria-hidden');
     modal.removeAttribute('hidden');
+    document.body.classList.add('modal-scroll-lock');
     const form = document.getElementById('prompt-crud-form') as HTMLFormElement;
     if (form) form.reset();
     const idInput = document.getElementById('form-prompt-id') as HTMLInputElement;
@@ -4921,6 +4922,125 @@ async function filterBySort(sortType: string) {
 
 let currentDetailImages: string[] = [];
 let currentDetailImageIndex = 0;
+let modalImageRequestId = 0;
+let detailImageRequestId = 0;
+let activeModalLoader: HTMLImageElement | null = null;
+let activeDetailLoader: HTMLImageElement | null = null;
+const TRANSPARENT_SVG_PLACEHOLDER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='450'/%3E";
+
+function setImageSlotLoadingState(frameId: string, imgId: string, skeletonId: string, imgClassName: string) {
+  const frame = document.getElementById(frameId);
+  const existing = document.getElementById(imgId) as HTMLImageElement | null;
+  const skeleton = document.getElementById(skeletonId);
+  if (skeleton) skeleton.classList.remove('hidden');
+  if (frame && existing) {
+    const fresh = document.createElement('img');
+    fresh.id = imgId;
+    fresh.alt = existing.alt || 'Prompt Preview';
+    fresh.width = existing.width || 600;
+    fresh.height = existing.height || 450;
+    fresh.loading = 'eager';
+    fresh.decoding = 'async';
+    fresh.setAttribute('fetchpriority', 'high');
+    fresh.className = imgClassName;
+    fresh.src = TRANSPARENT_SVG_PLACEHOLDER;
+    existing.replaceWith(fresh);
+  }
+}
+
+function loadKeyedImageIntoSlot(opts: {
+  frameId: string;
+  imgId: string;
+  skeletonId: string;
+  imgClassName: string;
+  src: string;
+  alt: string;
+  promptKey: string;
+  fallbackSrc: string;
+  isModal: boolean;
+}) {
+  const reqId = opts.isModal ? ++modalImageRequestId : ++detailImageRequestId;
+  const currentReqMatch = () => (opts.isModal ? reqId === modalImageRequestId : reqId === detailImageRequestId);
+
+  // Cancel any stale in-flight preload
+  if (opts.isModal && activeModalLoader) {
+    activeModalLoader.onload = null;
+    activeModalLoader.onerror = null;
+    activeModalLoader.src = '';
+    activeModalLoader = null;
+  } else if (!opts.isModal && activeDetailLoader) {
+    activeDetailLoader.onload = null;
+    activeDetailLoader.onerror = null;
+    activeDetailLoader.src = '';
+    activeDetailLoader = null;
+  }
+
+  const existing = document.getElementById(opts.imgId) as HTMLImageElement | null;
+  const skeleton = document.getElementById(opts.skeletonId);
+
+  // Avoid blanking an already-painted matching SSR/same-key image
+  if (existing && existing.dataset.promptKey === opts.promptKey && existing.complete && existing.naturalWidth > 0 && existing.src === opts.src) {
+    existing.classList.remove('opacity-0');
+    if (skeleton) skeleton.classList.add('hidden');
+    return;
+  }
+
+  // Remount a fresh keyed <img> node so old GPU bitmap can never flash while new image downloads
+  setImageSlotLoadingState(opts.frameId, opts.imgId, opts.skeletonId, `${opts.imgClassName} opacity-0`);
+  const targetImg = document.getElementById(opts.imgId) as HTMLImageElement | null;
+  if (!targetImg) return;
+  targetImg.alt = opts.alt;
+  targetImg.dataset.promptKey = opts.promptKey;
+
+  const preload = new Image();
+  preload.decoding = 'async';
+  if (opts.isModal) activeModalLoader = preload;
+  else activeDetailLoader = preload;
+
+  const reveal = (finalUrl: string) => {
+    if (!currentReqMatch()) return;
+    const liveImg = document.getElementById(opts.imgId) as HTMLImageElement | null;
+    if (!liveImg || liveImg.dataset.promptKey !== opts.promptKey) return;
+    liveImg.onerror = () => {
+      liveImg.onerror = null;
+      if (!currentReqMatch()) return;
+      if (liveImg.src !== opts.fallbackSrc) liveImg.src = opts.fallbackSrc;
+      liveImg.classList.remove('opacity-0');
+      document.getElementById(opts.skeletonId)?.classList.add('hidden');
+    };
+    liveImg.src = finalUrl;
+    const finalize = () => {
+      if (!currentReqMatch()) return;
+      liveImg.classList.remove('opacity-0');
+      document.getElementById(opts.skeletonId)?.classList.add('hidden');
+    };
+    if (typeof liveImg.decode === 'function') {
+      liveImg.decode().then(finalize).catch(finalize);
+    } else {
+      finalize();
+    }
+  };
+
+  preload.onload = () => {
+    if (!currentReqMatch()) return;
+    if (typeof preload.decode === 'function') {
+      preload.decode().then(() => reveal(opts.src)).catch(() => reveal(opts.src));
+    } else {
+      reveal(opts.src);
+    }
+  };
+
+  preload.onerror = () => {
+    if (!currentReqMatch()) return;
+    if (opts.fallbackSrc && opts.fallbackSrc !== opts.src) {
+      reveal(opts.fallbackSrc);
+    } else {
+      reveal(FALLBACK_PROMPT_IMAGE);
+    }
+  };
+
+  preload.src = opts.src;
+}
 
 function updateDetailCarouselDisplay() {
   if (currentDetailImages.length === 0) return;
@@ -4928,9 +5048,23 @@ function updateDetailCarouselDisplay() {
   const currentImg = (currentDetailImageIndex === 0 && currentSelectedPrompt && rawImg === currentSelectedPrompt.image)
     ? getPromptBrandedImageUrl(currentSelectedPrompt, 'hero', 'webp')
     : optimizeImageUrl(rawImg, 'hero');
-  const setSrc = (id: string, src: string) => { const el = document.getElementById(id) as HTMLImageElement; if (el) el.src = src; };
-  setSrc('detail-image', currentImg);
-  setSrc('detail-image-bg', currentImg);
+  const fallbackImg = optimizeImageUrl(rawImg, 'hero');
+  const keyBase = currentSelectedPrompt ? (currentSelectedPrompt.id || currentSelectedPrompt.slug || 'prompt') : 'prompt';
+  const promptKey = `${keyBase}_var_${currentDetailImageIndex}`;
+  const bgEl = document.getElementById('detail-image-bg') as HTMLImageElement | null;
+  if (bgEl) bgEl.src = currentImg;
+
+  loadKeyedImageIntoSlot({
+    frameId: 'detail-image-frame',
+    imgId: 'detail-image',
+    skeletonId: 'detail-image-skeleton',
+    imgClassName: 'relative z-20 w-full h-full object-cover object-center transition-opacity duration-200',
+    src: currentImg,
+    alt: currentSelectedPrompt ? `${currentSelectedPrompt.title} – Free ${currentSelectedPrompt.tool || 'AI'} Prompt Reference Image` : 'Prompt Preview',
+    promptKey,
+    fallbackSrc: fallbackImg !== currentImg ? fallbackImg : FALLBACK_PROMPT_IMAGE,
+    isModal: false
+  });
 
   const prevBtn = document.getElementById('carousel-prev-btn');
   const nextBtn = document.getElementById('carousel-next-btn');
@@ -5053,6 +5187,20 @@ function buildPromptGuideHTML(p: PromptItem, catSlug: string): string {
 
 async function openPromptDetail(idOrSlug: string, updateHash = true) {
   const cleanLookup = decodeURIComponent(idOrSlug || '').replace(/\/+$/, '').trim();
+  const existingDetailEl = document.getElementById('detail-image') as HTMLImageElement | null;
+  const existingKey = existingDetailEl?.dataset?.promptKey || '';
+  const isDifferentPrompt = !existingKey || (!existingKey.startsWith(`${cleanLookup}_var_`) && currentSelectedPrompt?.id !== cleanLookup && currentSelectedPrompt?.slug !== cleanLookup);
+  // Immediately reset detail image to skeleton when switching prompts so previous image never flashes during lookup
+  if (cleanLookup && isDifferentPrompt && activeView === 'details') {
+    detailImageRequestId++;
+    if (activeDetailLoader) {
+      activeDetailLoader.onload = null;
+      activeDetailLoader.onerror = null;
+      activeDetailLoader.src = '';
+      activeDetailLoader = null;
+    }
+    setImageSlotLoadingState('detail-image-frame', 'detail-image', 'detail-image-skeleton', 'relative z-20 w-full h-full object-cover object-center transition-opacity duration-200 opacity-0');
+  }
   // Immediately reveal details view if we're navigating to a prompt URL so homepage never flashes during lookup
   if (cleanLookup && activeView !== 'details') {
     navigateTo('details', false);
@@ -5631,6 +5779,7 @@ function openAuthModal(type: 'login' | 'signup' = 'login') {
     modal.classList.remove('hidden');
     modal.removeAttribute('aria-hidden');
     modal.removeAttribute('hidden');
+    document.body.classList.add('modal-scroll-lock');
   }
   switchAuthTab(type);
   if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -5807,6 +5956,32 @@ function closeModal(modalId: string) {
     modal.classList.add('hidden');
     modal.setAttribute('aria-hidden', 'true');
     modal.setAttribute('hidden', '');
+  }
+  if (modalId === 'prompt-modal') {
+    modalImageRequestId++;
+    if (activeModalLoader) {
+      activeModalLoader.onload = null;
+      activeModalLoader.onerror = null;
+      activeModalLoader.src = '';
+      activeModalLoader = null;
+    }
+    setImageSlotLoadingState('modal-image-frame', 'modal-image', 'modal-image-skeleton', 'relative z-20 max-h-[500px] w-full object-contain rounded-2xl shadow-md transition-opacity duration-200 opacity-0');
+    const modalSk = document.getElementById('modal-image-skeleton');
+    if (modalSk) modalSk.classList.add('hidden');
+    const modalImg = document.getElementById('modal-image') as HTMLImageElement | null;
+    if (modalImg) modalImg.dataset.promptKey = '';
+    const titleEl = document.getElementById('modal-title');
+    if (titleEl) titleEl.innerText = 'AI Prompt Quick View';
+    const promptTextEl = document.getElementById('modal-prompt-text');
+    if (promptTextEl) promptTextEl.innerText = '';
+    currentSelectedPrompt = null;
+  }
+  const hasVisibleModal = ['prompt-modal', 'auth-modal', 'add-prompt-modal'].some(id => {
+    const el = document.getElementById(id);
+    return el && !el.classList.contains('hidden');
+  });
+  if (!hasVisibleModal) {
+    document.body.classList.remove('modal-scroll-lock');
   }
 }
 
@@ -6031,9 +6206,20 @@ function openPromptModal(id: string) {
   if (!p && prompts.length > 0) p = prompts[0];
   if (!p) return;
   currentSelectedPrompt = p;
-  const setSrc = (id: string, src: string) => { const el = document.getElementById(id) as HTMLImageElement; if (el) el.src = src; };
   const set = (id: string, val: string) => { const el = document.getElementById(id); if (el) el.innerText = val; };
-  setSrc('modal-image', getPromptBrandedImageUrl(p, 'hero', 'webp'));
+  const modalImgSrc = getPromptBrandedImageUrl(p, 'hero', 'webp');
+  const modalFallback = optimizeImageUrl(p.image, 'hero');
+  loadKeyedImageIntoSlot({
+    frameId: 'modal-image-frame',
+    imgId: 'modal-image',
+    skeletonId: 'modal-image-skeleton',
+    imgClassName: 'relative z-20 max-h-[500px] w-full object-contain rounded-2xl shadow-md transition-opacity duration-200',
+    src: modalImgSrc,
+    alt: `${p.title} – Free ${p.tool || 'AI'} Prompt Reference Image`,
+    promptKey: p.id || p.slug || String(Date.now()),
+    fallbackSrc: modalFallback !== modalImgSrc ? modalFallback : FALLBACK_PROMPT_IMAGE,
+    isModal: true
+  });
   set('modal-tool', p.tool);
   set('modal-category', p.category);
   set('modal-title', p.title);
@@ -6047,7 +6233,12 @@ function openPromptModal(id: string) {
   set('modal-creator-avatar', (modalCreator || 'P').charAt(0).toUpperCase());
   set('modal-like-count', formatNumber(p.likes || 0));
   const modal = document.getElementById('prompt-modal');
-  if (modal) modal.classList.remove('hidden');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.removeAttribute('hidden');
+    modal.removeAttribute('aria-hidden');
+  }
+  document.body.classList.add('modal-scroll-lock');
   if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 

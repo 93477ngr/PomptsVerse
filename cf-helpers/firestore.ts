@@ -263,7 +263,10 @@ export function injectPromptMetadataIntoHtml(baseHtml: string, p: Record<string,
   const fullPrompt = String(p.prompt || '');
   html = html.replace(/<div id="detail-full-prompt"[^>]*>.*?<\/div>/is, `<div id="detail-full-prompt" class="p-4 sm:p-5 rounded-2xl bg-slate-950 text-slate-100 font-mono text-xs sm:text-sm leading-relaxed border border-slate-800 shadow-inner select-all relative overflow-x-auto whitespace-pre-wrap break-words line-clamp-2 transition-all duration-300">${escapeHtml(fullPrompt)}</div>`);
   html = html.replace(/<span id="detail-char-count"[^>]*>.*?<\/span>/i, `<span id="detail-char-count" class="text-xs font-mono text-slate-400">${fullPrompt.length} chars</span>`);
-  html = html.replace(/<img id="detail-image" src="[^"]*" alt="[^"]*"/i, `<img id="detail-image" src="${escapeHtml(ogImage)}" alt="${escapeHtml(p.title)} – Free AI Prompt Reference Image"`);
+  const pKey = `${p.id || slug || requestSlug}_var_0`;
+  html = html.replace(/<div id="detail-image-skeleton"[^>]*>.*?<\/div>/is, `<div id="detail-image-skeleton" aria-hidden="true" class="hidden img-skeleton absolute inset-0 flex items-center justify-center z-10 pointer-events-none"></div>`);
+  html = html.replace(/<img id="detail-image" src="[^"]*" alt="[^"]*"/i, `<img id="detail-image" data-prompt-key="${escapeHtml(pKey)}" src="${escapeHtml(ogImage)}" alt="${escapeHtml(p.title)} – Free AI Prompt Reference Image"`);
+  html = html.replace(/(id="detail-image"[^>]*class="[^"]*)\bopacity-0\b/i, '$1opacity-100');
   html = html.replace(/<span id="detail-tool-text">.*?<\/span>/i, `<span id="detail-tool-text">${escapeHtml(toolName)}</span>`);
   html = html.replace(/<span id="detail-category-badge"[^>]*>.*?<\/span>/i, `<span id="detail-category-badge" class="px-3 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">${escapeHtml(p.category || 'Prompts')}</span>`);
 
