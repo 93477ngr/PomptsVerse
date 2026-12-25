@@ -87,6 +87,21 @@ export async function compressImageUnderLimit(
   const origH = Math.max(1, source.height);
   const naturalMaxEdge = Math.max(origW, origH);
 
+  // If the uploaded file is already within maxBytes and in a modern web image format,
+  // return it untouched to preserve exact uploaded pixel dimensions and clarity.
+  const passthroughTypes = new Set(['image/webp', 'image/jpeg', 'image/png']);
+  if (file.size <= maxBytes && passthroughTypes.has(file.type)) {
+    source.cleanup();
+    return {
+      file,
+      originalBytes: file.size,
+      compressedBytes: file.size,
+      width: origW,
+      height: origH,
+      format: file.type === 'image/webp' ? 'webp' : 'jpeg'
+    };
+  }
+
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) {
@@ -120,7 +135,7 @@ export async function compressImageUnderLimit(
       return { w, h };
     };
 
-    const dimensionTiers = [1280, 1120, 960, 840, 720, 620, 520, 440, 360, 280, 200];
+    const dimensionTiers = [1600, 1280, 1120, 960, 840, 720, 620, 520, 440, 360, 280, 200];
     let bestBlob: Blob | null = null;
     let bestW = origW;
     let bestH = origH;

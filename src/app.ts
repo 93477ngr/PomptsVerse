@@ -1763,10 +1763,10 @@ function renderTrendingPromptsUI(trendingList: PromptItem[]) {
   container.innerHTML = trendingList.map(p => `
     <div role="button" tabindex="0" aria-label="View prompt details for ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' ')openPromptDetail('${p.id}')" class="bg-white rounded-2xl border border-slate-200/80 shadow-card hover:shadow-card-hover transition duration-300 overflow-hidden group cursor-pointer flex flex-col justify-between" onclick="openPromptDetail('${p.id}')">
       <div>
-        <div class="relative w-full h-52 sm:h-56 overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] group/img">
+        <div class="relative w-full aspect-[4/5] overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] flex items-center justify-center group/img">
           <img src="${optimizeImageUrl(p.image, 'card')}" alt="${p.title}" 
-               width="600" height="450" decoding="async"
-               class="w-full h-full object-cover object-center block group-hover/img:scale-105 transition-transform duration-500 opacity-0" 
+               width="600" height="750" decoding="async"
+               class="w-full h-full object-contain object-center block group-hover/img:scale-[1.03] transition-transform duration-500 opacity-0" 
                loading="lazy" 
                onload="this.classList.remove('opacity-0');"
                onerror="this.onerror=null; this.src='${FALLBACK_PROMPT_IMAGE}'; this.classList.remove('opacity-0');" />
@@ -4576,10 +4576,10 @@ function createPromptCardHTML(p: PromptItem): string {
   return `
     <div data-prompt-id="${p.id}" role="button" tabindex="0" aria-label="View prompt details for ${p.title}" onkeydown="if(event.key==='Enter'||event.key===' ')openPromptDetail('${p.id}')" class="bg-white rounded-2xl border border-[#dde8df] shadow-card hover:shadow-card-hover hover:-translate-y-1 transition duration-300 overflow-hidden group flex flex-col justify-between cursor-pointer" onclick="openPromptDetail('${p.id}')">
       <div>
-        <div class="relative w-full aspect-[4/3] sm:h-64 overflow-hidden bg-[#eef3f0] border-b border-[#dde8df] group/img">
+        <div class="relative w-full aspect-[4/5] overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] flex items-center justify-center group/img">
           <img src="${imgUrl}" alt="${p.title} – Free ${p.tool || 'AI'} Prompt Reference Image" 
-               width="600" height="450" decoding="async"
-               class="w-full h-full object-cover object-center block group-hover/img:scale-105 transition-transform duration-500" 
+               width="600" height="750" decoding="async"
+               class="w-full h-full object-contain object-center block group-hover/img:scale-[1.03] transition-transform duration-500" 
                loading="lazy" 
                onerror="if(this.dataset.fallbackTried!=='1' && this.src!=='${fallbackImg}'){this.dataset.fallbackTried='1'; this.src='${fallbackImg}';}else{this.onerror=null; this.src='${FALLBACK_PROMPT_IMAGE}';}" />
           <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap">
@@ -4932,6 +4932,7 @@ function setImageSlotLoadingState(frameId: string, imgId: string, skeletonId: st
   const frame = document.getElementById(frameId);
   const existing = document.getElementById(imgId) as HTMLImageElement | null;
   const skeleton = document.getElementById(skeletonId);
+  if (frame && frameId === 'detail-image-frame') frame.classList.add('min-h-[260px]');
   if (skeleton) skeleton.classList.remove('hidden');
   if (frame && existing) {
     const fresh = document.createElement('img');
@@ -4982,6 +4983,7 @@ function loadKeyedImageIntoSlot(opts: {
   if (existing && existing.dataset.promptKey === opts.promptKey && existing.complete && existing.naturalWidth > 0 && existing.src === opts.src) {
     existing.classList.remove('opacity-0');
     if (skeleton) skeleton.classList.add('hidden');
+    if (!opts.isModal) document.getElementById(opts.frameId)?.classList.remove('min-h-[260px]');
     return;
   }
 
@@ -5001,18 +5003,28 @@ function loadKeyedImageIntoSlot(opts: {
     if (!currentReqMatch()) return;
     const liveImg = document.getElementById(opts.imgId) as HTMLImageElement | null;
     if (!liveImg || liveImg.dataset.promptKey !== opts.promptKey) return;
+    if (preload.naturalWidth > 0 && preload.naturalHeight > 0 && finalUrl === opts.src) {
+      liveImg.width = preload.naturalWidth;
+      liveImg.height = preload.naturalHeight;
+    }
     liveImg.onerror = () => {
       liveImg.onerror = null;
       if (!currentReqMatch()) return;
       if (liveImg.src !== opts.fallbackSrc) liveImg.src = opts.fallbackSrc;
       liveImg.classList.remove('opacity-0');
       document.getElementById(opts.skeletonId)?.classList.add('hidden');
+      if (!opts.isModal) document.getElementById(opts.frameId)?.classList.remove('min-h-[260px]');
     };
     liveImg.src = finalUrl;
     const finalize = () => {
       if (!currentReqMatch()) return;
+      if (liveImg.naturalWidth > 0 && liveImg.naturalHeight > 0) {
+        liveImg.width = liveImg.naturalWidth;
+        liveImg.height = liveImg.naturalHeight;
+      }
       liveImg.classList.remove('opacity-0');
       document.getElementById(opts.skeletonId)?.classList.add('hidden');
+      if (!opts.isModal) document.getElementById(opts.frameId)?.classList.remove('min-h-[260px]');
     };
     if (typeof liveImg.decode === 'function') {
       liveImg.decode().then(finalize).catch(finalize);
@@ -5058,7 +5070,7 @@ function updateDetailCarouselDisplay() {
     frameId: 'detail-image-frame',
     imgId: 'detail-image',
     skeletonId: 'detail-image-skeleton',
-    imgClassName: 'relative z-20 w-full h-full object-cover object-center transition-opacity duration-200',
+    imgClassName: 'relative z-20 w-full h-auto max-h-[600px] object-contain mx-auto block transition-opacity duration-200',
     src: currentImg,
     alt: currentSelectedPrompt ? `${currentSelectedPrompt.title} – Free ${currentSelectedPrompt.tool || 'AI'} Prompt Reference Image` : 'Prompt Preview',
     promptKey,
@@ -5120,9 +5132,68 @@ function openCurrentFullscreenImage() {
   }
 }
 
+function isMidjourneyPromptTool(tool?: string): boolean {
+  return (tool || '').toLowerCase().includes('midjourney');
+}
+
+function buildDetailRecreateBoxHTML(p: PromptItem): string {
+  if (isMidjourneyPromptTool(p.tool)) {
+    const toolLabel = escapeHtml(p.tool || 'Midjourney');
+    return `
+      <div class="flex items-center gap-2 text-emerald-900 font-extrabold text-xs">
+        <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i>
+        <span>How to Generate with ${toolLabel}:</span>
+      </div>
+      <ul class="text-xs text-emerald-950 font-medium space-y-2 leading-relaxed">
+        <li class="flex items-start gap-2">
+          <span class="font-extrabold text-emerald-700 shrink-0">• Step 1:</span>
+          <span>Click <strong class="text-emerald-900 font-bold">"Copy Full Prompt + Negative"</strong> above to copy the clean prompt.</span>
+        </li>
+        <li class="flex items-start gap-2">
+          <span class="font-extrabold text-emerald-700 shrink-0">• Step 2:</span>
+          <span>Open <strong class="text-emerald-900 font-bold">Midjourney</strong> or <strong class="text-emerald-900 font-bold">ChatGPT (GPT-4o)</strong> directly.</span>
+        </li>
+        <li class="flex items-start gap-2">
+          <span class="font-extrabold text-emerald-700 shrink-0">• Step 3:</span>
+          <span>Paste the prompt (with <code class="px-1 py-0.5 rounded bg-emerald-100 text-[11px]">--ar</code> ratio if needed) and generate!</span>
+        </li>
+      </ul>
+      <p class="text-[11px] text-emerald-800/90 pt-2 border-t border-emerald-200/60 flex items-center gap-1.5">
+        <i data-lucide="sliders" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
+        <span>Works standalone without uploading a reference selfie.</span>
+      </p>
+    `;
+  }
+  return `
+    <div class="flex items-center gap-2 text-emerald-900 font-extrabold text-xs">
+      <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i>
+      <span>How to Recreate This Look with Your Photo:</span>
+    </div>
+    <ul class="text-xs text-emerald-950 font-medium space-y-2 leading-relaxed">
+      <li class="flex items-start gap-2">
+        <span class="font-extrabold text-emerald-700 shrink-0">• Step 1:</span>
+        <span>Click <strong class="text-emerald-900 font-bold">"Copy Full Prompt + Negative"</strong> above.</span>
+      </li>
+      <li class="flex items-start gap-2">
+        <span class="font-extrabold text-emerald-700 shrink-0">• Step 2:</span>
+        <span>Open <strong class="text-emerald-900 font-bold">Google Gemini</strong> or <strong class="text-emerald-900 font-bold">ChatGPT</strong> and upload your clear photo/selfie.</span>
+      </li>
+      <li class="flex items-start gap-2">
+        <span class="font-extrabold text-emerald-700 shrink-0">• Step 3:</span>
+        <span>Paste the copied prompt and hit send to generate your AI image!</span>
+      </li>
+    </ul>
+    <p class="text-[11px] text-emerald-800/90 pt-2 border-t border-emerald-200/60 flex items-center gap-1.5">
+      <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
+      <span>Use only photos you own or have permission to use.</span>
+    </p>
+  `;
+}
+
 function buildPromptGuideHTML(p: PromptItem, catSlug: string): string {
   const catName = p.category || 'AI Prompts';
   const toolName = p.tool || 'ChatGPT / Gemini';
+  const isMj = isMidjourneyPromptTool(toolName);
   const toolSlug = toolName.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const promptStr = (p.prompt || '').trim();
   const wordCount = promptStr ? promptStr.split(/\s+/).length : 0;
@@ -5148,6 +5219,29 @@ function buildPromptGuideHTML(p: PromptItem, catSlug: string): string {
 
   const tagsList = [...(p.tags || []), ...(p.seasonalTags || [])].filter(Boolean).slice(0, 6);
   const negText = (p.negative || '').trim();
+  const howToBlock = isMj ? `
+      <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
+        <h4 class="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
+          <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i> How to Use This ${escapeHtml(toolName)} Prompt:
+        </h4>
+        <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-700 font-medium">
+          <li>Click <strong>Copy Full Prompt + Negative</strong> or <strong>Copy Main Prompt Only</strong> above to copy the exact clean prompt text.</li>
+          <li>Paste directly into <strong>Midjourney</strong> or <strong>ChatGPT (GPT-4o)</strong> — no forced facial reference clause is appended for ${escapeHtml(toolName)}.</li>
+          <li>Adjust colors, props, lighting keywords, or aspect ratio flags (<code class="px-1 py-0.5 rounded bg-emerald-100">--ar 4:5</code>, <code class="px-1 py-0.5 rounded bg-emerald-100">--ar 2:3</code>, <code class="px-1 py-0.5 rounded bg-emerald-100">--ar 1:1</code>) to match your desired output size.</li>
+          <li>Generate and upscale your favorite variation before downloading.</li>
+        </ol>
+      </div>` : `
+      <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
+        <h4 class="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
+          <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i> How to Recreate With Your Own Face / Photo:
+        </h4>
+        <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-700 font-medium">
+          <li>Click <strong>Copy Full Prompt + Negative</strong> or <strong>Try in ChatGPT / Gemini</strong> above to copy the prompt with facial identity preservation rules.</li>
+          <li>Upload a clear, well-lit, front-facing photo of yourself (or couple reference photos) inside <strong>ChatGPT (GPT-4o)</strong> or <strong>Google Gemini</strong>.</li>
+          <li>Paste the prompt — the appended identity clause preserves your natural bone structure, eyes, and features while applying the <strong>${escapeHtml(p.title)}</strong> style.</li>
+          <li>Review the result and tweak outfit colors or aspect ratio if desired before downloading.</li>
+        </ol>
+      </div>`;
 
   return `
     <div class="space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
@@ -5164,17 +5258,7 @@ function buildPromptGuideHTML(p: PromptItem, catSlug: string): string {
         </ul>
       </div>` : ''}
 
-      <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
-        <h4 class="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
-          <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i> How to Recreate With Your Own Face / Photo:
-        </h4>
-        <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-700 font-medium">
-          <li>Click <strong>Copy Full Prompt + Negative</strong> or <strong>Try in ChatGPT / Gemini</strong> above to copy the prompt with facial identity preservation rules.</li>
-          <li>Upload a clear, well-lit, front-facing photo of yourself (or couple reference photos) inside <strong>ChatGPT (GPT-4o)</strong> or <strong>Google Gemini</strong>.</li>
-          <li>Paste the prompt — the appended identity clause preserves your natural bone structure, eyes, and features while applying the <strong>${escapeHtml(p.title)}</strong> style.</li>
-          <li>Review the result and tweak outfit colors or aspect ratio if desired before downloading.</li>
-        </ol>
-      </div>
+      ${howToBlock}
 
       ${tagsList.length > 0 ? `<p class="text-xs text-slate-500"><strong>Key Themes:</strong> ${tagsList.map(t => escapeHtml(t)).join(', ')}</p>` : ''}
 
@@ -5199,7 +5283,7 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
       activeDetailLoader.src = '';
       activeDetailLoader = null;
     }
-    setImageSlotLoadingState('detail-image-frame', 'detail-image', 'detail-image-skeleton', 'relative z-20 w-full h-full object-cover object-center transition-opacity duration-200 opacity-0');
+    setImageSlotLoadingState('detail-image-frame', 'detail-image', 'detail-image-skeleton', 'relative z-20 w-full h-auto max-h-[600px] object-contain mx-auto block transition-opacity duration-200 opacity-0');
   }
   // Immediately reveal details view if we're navigating to a prompt URL so homepage never flashes during lookup
   if (cleanLookup && activeView !== 'details') {
@@ -5429,6 +5513,14 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
   const promptText = p.prompt || '';
   set('detail-full-prompt', promptText);
   set('detail-char-count', `${promptText.length} chars`);
+  set('detail-prompt-subtitle', isMidjourneyPromptTool(p.tool)
+    ? `Ready-to-use prompt for ${p.tool} (no forced face-lock added)`
+    : 'Ready-to-use prompt with identity preservation instruction');
+
+  const recreateBoxEl = document.getElementById('detail-recreate-box');
+  if (recreateBoxEl) {
+    recreateBoxEl.innerHTML = buildDetailRecreateBoxHTML(p);
+  }
 
   // Rich Crawlable Guide Content (prompt-specific breakdown eliminates thin content)
   const guideContentEl = document.getElementById('detail-guide-content');
@@ -5453,8 +5545,8 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
   if (outputSamplesEl) {
     if (currentDetailImages.length > 0) {
       outputSamplesEl.innerHTML = currentDetailImages.map((img, idx) => `
-        <div role="button" tabindex="0" aria-label="Select variation ${idx + 1}" onkeydown="if(event.key==='Enter'||event.key===' ')setDetailImageIndex(${idx})" onclick="setDetailImageIndex(${idx})" class="group relative rounded-2xl overflow-hidden bg-[#f4f7f5] shadow-sm h-64 sm:h-72 cursor-pointer border-2 transition ${idx === currentDetailImageIndex ? 'border-[#2d8a45] shadow-md scale-[1.01]' : 'border-[#dde8df] hover:border-[#2d8a45]/50'}">
-          <img src="${optimizeImageUrl(img, 'card')}" alt="${p.title} variation ${idx + 1}" width="600" height="450" decoding="async" class="w-full h-full object-cover object-center group-hover:scale-105 transition duration-500" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />
+        <div role="button" tabindex="0" aria-label="Select variation ${idx + 1}" onkeydown="if(event.key==='Enter'||event.key===' ')setDetailImageIndex(${idx})" onclick="setDetailImageIndex(${idx})" class="group relative rounded-2xl overflow-hidden bg-[#f4f7f5] shadow-sm min-h-[220px] flex items-center justify-center cursor-pointer border-2 transition ${idx === currentDetailImageIndex ? 'border-[#2d8a45] shadow-md scale-[1.01]' : 'border-[#dde8df] hover:border-[#2d8a45]/50'}">
+          <img src="${optimizeImageUrl(img, 'card')}" alt="${p.title} variation ${idx + 1}" width="600" height="750" decoding="async" class="w-full h-auto max-h-[380px] object-contain object-center group-hover:scale-[1.02] transition duration-500" loading="lazy" onerror="this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';" />
           <span class="absolute bottom-2 left-2 z-20 px-2.5 py-0.5 rounded-md bg-black/75 text-white text-[10px] font-bold backdrop-blur-md border border-white/10 flex items-center gap-1">
             <i data-lucide="image" class="w-3 h-3 text-[#f5c518]"></i> Variation ${idx + 1}
           </span>
@@ -5473,9 +5565,23 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
 
   // Configure Tool-Specific Recommended Settings & Tips
   const currentToolLower = (p.tool || '').toLowerCase();
-  if (currentToolLower.includes('midjourney')) {
+  if (currentToolLower.includes('midjourney') && currentToolLower.includes('chatgpt')) {
     set('detail-setting-label-ar', 'Aspect Ratio');
-    set('detail-setting-ar', '16:9 (--ar 16:9)');
+    set('detail-setting-ar', 'Original / Custom (--ar 4:5, 2:3, 1:1, 16:9)');
+    set('detail-setting-label-cfg', 'CFG Scale / Guidance');
+    set('detail-setting-cfg', '7.5 / Balanced');
+    set('detail-setting-label-stylize', 'Stylize Value');
+    set('detail-setting-stylize', '250 (--s 250)');
+    set('detail-setting-label-model', 'Model Version');
+    set('detail-setting-model', 'Midjourney v6.1 + ChatGPT (GPT-4o)');
+    setHTML('detail-tips-list', `
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Tuned for both <strong>Midjourney v6.1</strong> and <strong>ChatGPT (GPT-4o)</strong> — copies directly without adding reference-face text.</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Matches your target proportions cleanly (use <code class="px-1 py-0.5 rounded bg-slate-100">--ar 4:5</code>, <code class="px-1 py-0.5 rounded bg-slate-100">--ar 2:3</code>, <code class="px-1 py-0.5 rounded bg-slate-100">--ar 1:1</code>, or <code class="px-1 py-0.5 rounded bg-slate-100">--ar 16:9</code> as needed).</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Customize colors, textures, lighting, and props directly in the prompt before generating.</li>
+    `);
+  } else if (currentToolLower.includes('midjourney')) {
+    set('detail-setting-label-ar', 'Aspect Ratio');
+    set('detail-setting-ar', 'Original / Custom (--ar 4:5, 2:3, 1:1, 16:9)');
     set('detail-setting-label-cfg', 'CFG Scale / Guidance');
     set('detail-setting-cfg', '7.5');
     set('detail-setting-label-stylize', 'Stylize Value');
@@ -5484,7 +5590,7 @@ async function openPromptDetail(idOrSlug: string, updateHash = true) {
     set('detail-setting-model', 'v6.1 / Latest');
     setHTML('detail-tips-list', `
       <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Best optimized for <strong>Midjourney</strong> engine. High prompt adherence rate.</li>
-      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Use aspect ratio parameter <strong>--ar 16:9</strong> for horizontal poster, or <strong>--ar 4:5</strong> for mobile feeds.</li>
+      <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Use aspect ratio parameter <strong>--ar 4:5</strong> or <strong>--ar 2:3</strong> for vertical posts, or <strong>--ar 16:9</strong> for wide scenes.</li>
       <li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Add descriptive lighting keywords like <em>'cinematic volumetric morning sunlight'</em> or <em>'hyper-detailed raytracing'</em> for maximal depth.</li>
     `);
   } else if (currentToolLower.includes('chatgpt') || currentToolLower.includes('dall')) {
@@ -6992,18 +7098,21 @@ function attachWindowGlobalFunctions() {
     }
   };
 
-  // Copy combined Main + Negative prompt with identity preservation instruction
+  // Copy combined Main + Negative prompt (and identity preservation instruction for portrait tools, skipping Midjourney / Midjourney + ChatGPT)
   w.copyFullCombinedPrompt = () => {
     if (!currentSelectedPrompt) return;
     const main = (currentSelectedPrompt.prompt || '').trim();
     const rawNeg = (currentSelectedPrompt.negative || (currentSelectedPrompt as any).negativePrompt || '').trim();
     const hasNegative = rawNeg && !['none', 'none specified', 'n/a', 'no', 'null', 'undefined'].includes(rawNeg.toLowerCase());
+    const includeFacialIdentity = !isMidjourneyPromptTool(currentSelectedPrompt.tool);
 
-    let combinedText = `Prompt: ${main}\n\n`;
+    let combinedText = `Prompt: ${main}`;
     if (hasNegative) {
-      combinedText += `Negative Prompt: ${rawNeg}\n\n`;
+      combinedText += `\n\nNegative Prompt: ${rawNeg}`;
     }
-    combinedText += `Keep the exact facial features and identity of the person from the uploaded reference image.`;
+    if (includeFacialIdentity) {
+      combinedText += `\n\nKeep the exact facial features and identity of the person from the uploaded reference image.`;
+    }
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(combinedText);
@@ -7114,15 +7223,18 @@ function attachWindowGlobalFunctions() {
     let toolDisplayName = currentSelectedPrompt.tool || 'AI Tool';
 
     if (isChatGPT || isGemini) {
-      // Combined Main Prompt + Negative Prompt (if available) + Facial Identity preservation instruction
+      // Combined Main Prompt + Negative Prompt (if available) + optional Facial Identity preservation (skipped for Midjourney / Midjourney + ChatGPT)
       const rawNeg = (currentSelectedPrompt.negative || (currentSelectedPrompt as any).negativePrompt || '').trim();
       const hasNegative = rawNeg && !['none', 'none specified', 'n/a', 'no', 'null', 'undefined'].includes(rawNeg.toLowerCase());
+      const includeFacialIdentity = !isMidjourneyPromptTool(currentSelectedPrompt.tool);
 
-      let combinedText = `Prompt: ${mainPrompt}\n\n`;
+      let combinedText = `Prompt: ${mainPrompt}`;
       if (hasNegative) {
-        combinedText += `Negative Prompt: ${rawNeg}\n\n`;
+        combinedText += `\n\nNegative Prompt: ${rawNeg}`;
       }
-      combinedText += `Keep the exact facial features and identity of the person from the uploaded reference image.`;
+      if (includeFacialIdentity) {
+        combinedText += `\n\nKeep the exact facial features and identity of the person from the uploaded reference image.`;
+      }
 
       textToCopy = combinedText;
 

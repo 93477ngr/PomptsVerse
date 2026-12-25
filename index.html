@@ -717,11 +717,11 @@
                 
                 <!-- Left: Large High Quality Preview Image (Clean Fit, Multi-Image Slider) -->
                 <div class="md:col-span-5 min-w-0 space-y-3">
-                  <div id="detail-image-frame" class="relative w-full rounded-2xl overflow-hidden bg-[#f4f7f5] group shadow-sm min-h-[320px] sm:h-[460px] md:h-[500px] border border-[#dde8df] flex items-center justify-center">
+                  <div id="detail-image-frame" class="relative w-full rounded-2xl overflow-hidden bg-[#f4f7f5] group shadow-sm min-h-[260px] border border-[#dde8df] flex items-center justify-center">
                     <div id="detail-image-skeleton" aria-hidden="true" class="img-skeleton absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
                       <span class="text-[11px] font-bold text-[#7a967f] tracking-wide">Loading preview...</span>
                     </div>
-                    <img id="detail-image" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'/%3E" alt="Prompt Preview" width="600" height="600" loading="eager" fetchpriority="high" decoding="async" class="relative z-20 w-full h-full object-cover object-center transition-opacity duration-200 opacity-0" onload="this.classList.remove('opacity-0');var sk=document.getElementById('detail-image-skeleton');if(sk)sk.classList.add('hidden');" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80'; this.classList.remove('opacity-0');var sk=document.getElementById('detail-image-skeleton');if(sk)sk.classList.add('hidden');" />
+                    <img id="detail-image" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'/%3E" alt="Prompt Preview" width="600" height="600" loading="eager" fetchpriority="high" decoding="async" class="relative z-20 w-full h-auto max-h-[600px] object-contain mx-auto block transition-opacity duration-200 opacity-0" onload="this.classList.remove('opacity-0');var sk=document.getElementById('detail-image-skeleton');if(sk)sk.classList.add('hidden');var fr=document.getElementById('detail-image-frame');if(fr)fr.classList.remove('min-h-[260px]');" onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=800&q=80'; this.classList.remove('opacity-0');var sk=document.getElementById('detail-image-skeleton');if(sk)sk.classList.add('hidden');var fr=document.getElementById('detail-image-frame');if(fr)fr.classList.remove('min-h-[260px]');" />
                     
                     <!-- Carousel Navigation Arrows (visible when multiple images present) -->
                     <button id="carousel-prev-btn" onclick="prevDetailImage(event)" class="hidden absolute left-3 top-1/2 -translate-y-1/2 z-30 w-9 h-9 rounded-full bg-black/60 hover:bg-black/90 text-white flex items-center justify-center transition backdrop-blur-md shadow-md" title="Previous Image">
@@ -762,7 +762,7 @@
                   </div>
 
                   <!-- 3-Step Guide Box: How to Recreate This Look with Your Photo -->
-                  <div class="rounded-2xl p-4 bg-emerald-50/80 border border-emerald-200 shadow-sm space-y-2.5">
+                  <div id="detail-recreate-box" class="rounded-2xl p-4 bg-emerald-50/80 border border-emerald-200 shadow-sm space-y-2.5">
                     <div class="flex items-center gap-2 text-emerald-900 font-extrabold text-xs">
                       <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i>
                       <span>How to Recreate This Look with Your Photo:</span>
@@ -897,7 +897,7 @@
                   </div>
                   <div>
                     <h2 class="text-base font-bold text-slate-900">Complete AI Prompt</h2>
-                    <p class="text-xs text-slate-500">Ready-to-use prompt with identity preservation instruction</p>
+                    <p id="detail-prompt-subtitle" class="text-xs text-slate-500">Ready-to-use prompt with identity preservation instruction</p>
                   </div>
                 </div>
 

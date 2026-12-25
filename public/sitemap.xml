@@ -116,9 +116,21 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://promptsone.com/food-drinks</loc>
+    <lastmod>2026-11-20</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://promptsone.com/girls-prompts</loc>
     <lastmod>2026-11-20</lastmod>
     <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://promptsone.com/midjourney-chatgpt</loc>
+    <lastmod>2026-11-20</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
@@ -458,6 +470,28 @@
     </image:image>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/little-boss-kids</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/little-boss-kids.jpg</image:loc>
+      <image:title>Little Boss-Kids</image:title>
+      <image:caption>Little Boss-Kids – Free ChatGpt Kids on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/stylish-girl</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/stylish-girl.jpg</image:loc>
+      <image:title>Stylish Girl</image:title>
+      <image:caption>Stylish Girl – Free ChatGpt Girls Prompts on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/golden-romance-anime</loc>
     <lastmod>2026-11-16</lastmod>
     <changefreq>weekly</changefreq>
@@ -557,6 +591,17 @@
     </image:image>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/red-rebel-kids</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/red-rebel-kids.jpg</image:loc>
+      <image:title>Red Rebel-Kids</image:title>
+      <image:caption>Red Rebel-Kids – Free ChatGpt Kids on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/trainjourney-anime</loc>
     <lastmod>2026-11-21</lastmod>
     <changefreq>weekly</changefreq>
@@ -653,6 +698,17 @@
       <image:loc>https://promptsone.com/images/moonlit-romance-anime.jpg</image:loc>
       <image:title>Moonlit Romance-Anime</image:title>
       <image:caption>Moonlit Romance-Anime – Free ChatGpt Anime on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/burgundy-baguette-delight</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/burgundy-baguette-delight.jpg</image:loc>
+      <image:title>Burgundy Baguette Delight</image:title>
+      <image:caption>Burgundy Baguette Delight – Free Midjourney + ChatGPT Food &amp; Drinks on PromptsOne</image:caption>
     </image:image>
   </url>
   <url>
@@ -986,6 +1042,17 @@
     </image:image>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/minimal-burger-doodle</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/minimal-burger-doodle.jpg</image:loc>
+      <image:title>Minimal Burger Doodle</image:title>
+      <image:caption>Minimal Burger Doodle – Free Midjourney + ChatGPT Food &amp; Drinks on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/solo-vector-portrait-2</loc>
     <lastmod>2026-11-16</lastmod>
     <changefreq>weekly</changefreq>
@@ -1118,6 +1185,17 @@
     </image:image>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/golden-morning-feast</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/golden-morning-feast.jpg</image:loc>
+      <image:title>Golden Morning Feast</image:title>
+      <image:caption>Golden Morning Feast – Free Midjourney + ChatGPT Food &amp; Drinks on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/golden-portrait-solo</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>weekly</changefreq>
@@ -1225,6 +1303,28 @@
       <image:loc>https://promptsone.com/images/forever-together-anime.jpg</image:loc>
       <image:title>Forever Together-Anime</image:title>
       <image:caption>Forever Together-Anime – Free ChatGpt Anime on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/magic-girl-kids</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/magic-girl-kids.jpg</image:loc>
+      <image:title>Magic Girl-Kids</image:title>
+      <image:caption>Magic Girl-Kids – Free ChatGpt Kids on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/cute-girl-solo</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/cute-girl-solo.jpg</image:loc>
+      <image:title>Cute Girl-Solo</image:title>
+      <image:caption>Cute Girl-Solo – Free ChatGpt Girls Prompts on PromptsOne</image:caption>
     </image:image>
   </url>
   <url>
@@ -1379,6 +1479,17 @@
       <image:loc>https://promptsone.com/images/monsoon-dreams-anime.jpg</image:loc>
       <image:title>Monsoon Dreams-Anime</image:title>
       <image:caption>Monsoon Dreams-Anime – Free ChatGpt Anime on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/stylish-boy</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/stylish-boy.jpg</image:loc>
+      <image:title>Stylish Boy</image:title>
+      <image:caption>Stylish Boy – Free ChatGpt Boys Prompts on PromptsOne</image:caption>
     </image:image>
   </url>
   <url>
@@ -1547,6 +1658,17 @@
     </image:image>
   </url>
   <url>
+    <loc>https://promptsone.com/prompt/beyond-memories-couple</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/beyond-memories-couple.jpg</image:loc>
+      <image:title>Beyond Memories-Couple</image:title>
+      <image:caption>Beyond Memories-Couple – Free ChatGpt Couple Prompts on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
     <loc>https://promptsone.com/prompt/dreamy-kerala-kasavu-saree</loc>
     <lastmod>2026-11-16</lastmod>
     <changefreq>weekly</changefreq>
@@ -1588,6 +1710,17 @@
       <image:loc>https://promptsone.com/images/solo-watercolor-study.jpg</image:loc>
       <image:title>Solo-Watercolor Study</image:title>
       <image:caption>Solo-Watercolor Study – Free ChatGpt Boys Prompts on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/vanilla-protein-splash</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/vanilla-protein-splash.jpg</image:loc>
+      <image:title>Vanilla Protein Splash</image:title>
+      <image:caption>Vanilla Protein Splash – Free Midjourney + ChatGPT Food &amp; Drinks on PromptsOne</image:caption>
     </image:image>
   </url>
   <url>
@@ -1786,6 +1919,17 @@
       <image:loc>https://promptsone.com/images/festive-vibes-men.jpg</image:loc>
       <image:title>Festive Vibes-Men</image:title>
       <image:caption>Festive Vibes-Men – Free ChatGpt Festivals on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/cozy-cocoa-moments</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/cozy-cocoa-moments.jpg</image:loc>
+      <image:title>Cozy Cocoa Moments</image:title>
+      <image:caption>Cozy Cocoa Moments – Free Midjourney + ChatGPT Food &amp; Drinks on PromptsOne</image:caption>
     </image:image>
   </url>
   <url>
@@ -2413,6 +2557,17 @@
       <image:loc>https://promptsone.com/images/couples-wallpepar.jpg</image:loc>
       <image:title>Couples wallpepar</image:title>
       <image:caption>Couples wallpepar – Free ChatGpt Couple Prompts on PromptsOne</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://promptsone.com/prompt/traditional-girl-kids</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <image:image>
+      <image:loc>https://promptsone.com/images/traditional-girl-kids.jpg</image:loc>
+      <image:title>Traditional Girl-Kids</image:title>
+      <image:caption>Traditional Girl-Kids – Free ChatGpt Kids on PromptsOne</image:caption>
     </image:image>
   </url>
   <url>

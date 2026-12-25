@@ -80,9 +80,9 @@ function createPrerenderPromptCard(p) {
   return `
     <div class="bg-white rounded-2xl border border-[#dde8df] shadow-card hover:shadow-card-hover hover:-translate-y-1 transition duration-300 overflow-hidden group flex flex-col justify-between">
       <div>
-        <div class="relative w-full aspect-[4/3] sm:h-64 overflow-hidden bg-[#eef3f0] border-b border-[#dde8df]">
+        <div class="relative w-full aspect-[4/5] overflow-hidden bg-[#f4f7f5] border-b border-[#dde8df] flex items-center justify-center">
           <img src="${imgUrl}" alt="${escapeHtml(p.title)} – Free ${escapeHtml(p.tool || 'AI')} Prompt Reference Image"
-               width="600" height="450" decoding="async" class="w-full h-full object-cover object-center block group-hover:scale-105 transition-transform duration-500" loading="lazy"
+               width="600" height="750" decoding="async" class="w-full h-full object-contain object-center block group-hover:scale-[1.03] transition-transform duration-500" loading="lazy"
                onerror="if(this.dataset.fbDone!=='1'&&'${escapeHtml(fallbackCloudinary)}'!=='${FALLBACK_PROMPT_IMAGE}'){this.dataset.fbDone='1';this.src='${escapeHtml(fallbackCloudinary)}';}else{this.onerror=null;this.src='${FALLBACK_PROMPT_IMAGE}';}" />
           <div class="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 flex-wrap">
             <span class="px-2 py-0.5 rounded-md bg-black/70 text-white font-bold text-[10px] backdrop-blur-md border border-white/10 shadow-sm flex items-center gap-1">
@@ -333,6 +333,7 @@ export async function prerender() {
       if (image) {
         const optImage = promptItem ? getBrandedPromptImageUrl(promptItem, 'jpg', 'hero') : optimizeImageUrl(image, 'hero');
         const pKey = promptItem ? `${promptItem.id || promptItem.slug}_var_0` : 'detail';
+        html = html.replace(/(id="detail-image-frame"[^>]*class="[^"]*)\bmin-h-\[260px\]\s*/i, '$1');
         html = html.replace(/<div id="detail-image-skeleton"[^>]*>.*?<\/div>/is, `<div id="detail-image-skeleton" aria-hidden="true" class="hidden img-skeleton absolute inset-0 flex items-center justify-center z-10 pointer-events-none"></div>`);
         html = html.replace(/<img id="detail-image" src="[^"]*" alt=".*?"/i, `<img id="detail-image" data-prompt-key="${escapeHtml(pKey)}" src="${optImage}" alt="${escapeHtml(h1Text)} – Free AI Prompt Reference Image"`);
         html = html.replace(/(id="detail-image"[^>]*class="[^"]*)\bopacity-0\b/i, '$1opacity-100');
@@ -377,6 +378,36 @@ export async function prerender() {
           cues.push('Atmospheric directional lighting cues to create contrast, depth, and mood');
         }
         const tagsList = [...(promptItem.tags || []), ...(promptItem.seasonalTags || [])].filter(Boolean).slice(0, 6);
+        const isMjTool = (toolName || '').toLowerCase().includes('midjourney');
+
+        if (isMjTool) {
+          html = html.replace(/<p id="detail-prompt-subtitle"[^>]*>.*?<\/p>/i, `<p id="detail-prompt-subtitle" class="text-xs text-slate-500">Ready-to-use prompt for ${escapeHtml(toolName)} (no forced face-lock added)</p>`);
+          html = html.replace(/<div id="detail-recreate-box"[^>]*>.*?<\/div>/is, `<div id="detail-recreate-box" class="rounded-2xl p-4 bg-emerald-50/80 border border-emerald-200 shadow-sm space-y-2.5"><div class="flex items-center gap-2 text-emerald-900 font-extrabold text-xs"><i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i><span>How to Generate with ${escapeHtml(toolName)}:</span></div><ul class="text-xs text-emerald-950 font-medium space-y-2 leading-relaxed"><li class="flex items-start gap-2"><span class="font-extrabold text-emerald-700 shrink-0">&bull; Step 1:</span><span>Click <strong class="text-emerald-900 font-bold">"Copy Full Prompt + Negative"</strong> above to copy the clean prompt.</span></li><li class="flex items-start gap-2"><span class="font-extrabold text-emerald-700 shrink-0">&bull; Step 2:</span><span>Open <strong class="text-emerald-900 font-bold">Midjourney</strong> or <strong class="text-emerald-900 font-bold">ChatGPT (GPT-4o)</strong> directly.</span></li><li class="flex items-start gap-2"><span class="font-extrabold text-emerald-700 shrink-0">&bull; Step 3:</span><span>Paste the prompt (with <code class="px-1 py-0.5 rounded bg-emerald-100 text-[11px]">--ar</code> ratio if needed) and generate!</span></li></ul><p class="text-[11px] text-emerald-800/90 pt-2 border-t border-emerald-200/60 flex items-center gap-1.5"><i data-lucide="sliders" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i><span>Works standalone without uploading a reference selfie.</span></p></div>`);
+        }
+
+        const howToSsrBlock = isMjTool ? `
+            <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
+              <h4 class="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
+                <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i> How to Use This ${escapeHtml(toolName)} Prompt:
+              </h4>
+              <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-700 font-medium">
+                <li>Click <strong>Copy Full Prompt + Negative</strong> or <strong>Copy Main Prompt Only</strong> above to copy the exact clean prompt text.</li>
+                <li>Paste directly into <strong>Midjourney</strong> or <strong>ChatGPT (GPT-4o)</strong> &mdash; no forced facial reference clause is appended for ${escapeHtml(toolName)}.</li>
+                <li>Adjust colors, props, lighting keywords, or aspect ratio flags (<code class="px-1 py-0.5 rounded bg-emerald-100">--ar 4:5</code>, <code class="px-1 py-0.5 rounded bg-emerald-100">--ar 2:3</code>, <code class="px-1 py-0.5 rounded bg-emerald-100">--ar 1:1</code>) to match your desired output size.</li>
+                <li>Generate and upscale your favorite variation before downloading.</li>
+              </ol>
+            </div>` : `
+            <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
+              <h4 class="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
+                <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i> How to Recreate With Your Own Face / Photo:
+              </h4>
+              <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-700 font-medium">
+                <li>Click <strong>Copy Full Prompt + Negative</strong> or <strong>Try in ChatGPT / Gemini</strong> above to copy the prompt with facial identity preservation rules.</li>
+                <li>Upload a clear, well-lit, front-facing photo of yourself inside <strong>ChatGPT (GPT-4o)</strong> or <strong>Google Gemini</strong>.</li>
+                <li>Paste the prompt — the appended identity clause preserves your natural bone structure, eyes, and features while applying the <strong>${escapeHtml(promptItem.title)}</strong> style.</li>
+                <li>Review the result and tweak outfit colors or aspect ratio if desired before downloading.</li>
+              </ol>
+            </div>`;
 
         const guideHtml = `
           <div class="space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
@@ -391,17 +422,7 @@ export async function prerender() {
                 ${promptItem.negative ? `<li>Includes negative prompt exclusions to prevent distorted anatomy, extra fingers, and artifacts.</li>` : ''}
               </ul>
             </div>` : ''}
-            <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 space-y-2">
-              <h4 class="font-bold text-slate-900 text-xs sm:text-sm flex items-center gap-1.5">
-                <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i> How to Recreate With Your Own Face / Photo:
-              </h4>
-              <ol class="list-decimal list-inside space-y-1.5 text-xs text-slate-700 font-medium">
-                <li>Click <strong>Copy Full Prompt + Negative</strong> or <strong>Try in ChatGPT / Gemini</strong> above to copy the prompt with facial identity preservation rules.</li>
-                <li>Upload a clear, well-lit, front-facing photo of yourself inside <strong>ChatGPT (GPT-4o)</strong> or <strong>Google Gemini</strong>.</li>
-                <li>Paste the prompt — the appended identity clause preserves your natural bone structure, eyes, and features while applying the <strong>${escapeHtml(promptItem.title)}</strong> style.</li>
-                <li>Review the result and tweak outfit colors or aspect ratio if desired before downloading.</li>
-              </ol>
-            </div>
+            ${howToSsrBlock}
             ${tagsList.length > 0 ? `<p class="text-xs text-slate-500"><strong>Key Themes:</strong> ${tagsList.map(t => escapeHtml(t)).join(', ')}</p>` : ''}
             <p class="text-xs text-slate-500">
               Explore more in <a href="${catUrl}" class="text-emerald-700 font-bold hover:underline">${escapeHtml(catName)}</a>, browse <a href="/${toolSlug}" class="text-emerald-700 font-bold hover:underline">${escapeHtml(toolName)} Prompts</a>, read our <a href="/blog/keep-exact-same-face-chatgpt-gemini-ai-images" class="text-emerald-700 font-bold hover:underline">Face Consistency Guide</a>, or view all <a href="/categories" class="text-emerald-700 font-bold hover:underline">Categories</a>.
@@ -412,16 +433,26 @@ export async function prerender() {
 
         // Pre-render tool-specific settings and engineering tips
         const tLower = (toolName || '').toLowerCase();
-        if (tLower.includes('midjourney')) {
+        if (tLower.includes('midjourney') && tLower.includes('chatgpt')) {
           html = html.replace(/<span id="detail-setting-label-ar"[^>]*>.*?<\/span>/i, '<span id="detail-setting-label-ar" class="text-[10px] text-slate-400 font-bold uppercase block">Aspect Ratio</span>');
-          html = html.replace(/<span id="detail-setting-ar"[^>]*>.*?<\/span>/i, '<span id="detail-setting-ar" class="font-bold text-slate-800">16:9 (--ar 16:9)</span>');
+          html = html.replace(/<span id="detail-setting-ar"[^>]*>.*?<\/span>/i, '<span id="detail-setting-ar" class="font-bold text-slate-800">Original / Custom (--ar 4:5, 2:3, 1:1, 16:9)</span>');
+          html = html.replace(/<span id="detail-setting-label-cfg"[^>]*>.*?<\/span>/i, '<span id="detail-setting-label-cfg" class="text-[10px] text-slate-400 font-bold uppercase block">CFG Scale / Guidance</span>');
+          html = html.replace(/<span id="detail-setting-cfg"[^>]*>.*?<\/span>/i, '<span id="detail-setting-cfg" class="font-bold text-slate-800">7.5 / Balanced</span>');
+          html = html.replace(/<span id="detail-setting-label-stylize"[^>]*>.*?<\/span>/i, '<span id="detail-setting-label-stylize" class="text-[10px] text-slate-400 font-bold uppercase block">Stylize Value</span>');
+          html = html.replace(/<span id="detail-setting-stylize"[^>]*>.*?<\/span>/i, '<span id="detail-setting-stylize" class="font-bold text-slate-800">250 (--s 250)</span>');
+          html = html.replace(/<span id="detail-setting-label-model"[^>]*>.*?<\/span>/i, '<span id="detail-setting-label-model" class="text-[10px] text-slate-400 font-bold uppercase block">Model Version</span>');
+          html = html.replace(/<span id="detail-setting-model"[^>]*>.*?<\/span>/i, '<span id="detail-setting-model" class="font-bold text-slate-800">Midjourney v6.1 + ChatGPT (GPT-4o)</span>');
+          html = html.replace(/<ul id="detail-tips-list"[^>]*>.*?<\/ul>/is, `<ul id="detail-tips-list" class="space-y-2.5 text-xs text-slate-600 leading-relaxed font-medium"><li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Tuned for both <strong>Midjourney v6.1</strong> and <strong>ChatGPT (GPT-4o)</strong> &mdash; copies directly without adding reference-face text.</li><li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Matches your target proportions cleanly (use <code class="px-1 py-0.5 rounded bg-slate-100">--ar 4:5</code>, <code class="px-1 py-0.5 rounded bg-slate-100">--ar 2:3</code>, <code class="px-1 py-0.5 rounded bg-slate-100">--ar 1:1</code>, or <code class="px-1 py-0.5 rounded bg-slate-100">--ar 16:9</code> as needed).</li><li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Customize colors, textures, lighting, and props directly in the prompt before generating.</li></ul>`);
+        } else if (tLower.includes('midjourney')) {
+          html = html.replace(/<span id="detail-setting-label-ar"[^>]*>.*?<\/span>/i, '<span id="detail-setting-label-ar" class="text-[10px] text-slate-400 font-bold uppercase block">Aspect Ratio</span>');
+          html = html.replace(/<span id="detail-setting-ar"[^>]*>.*?<\/span>/i, '<span id="detail-setting-ar" class="font-bold text-slate-800">Original / Custom (--ar 4:5, 2:3, 1:1, 16:9)</span>');
           html = html.replace(/<span id="detail-setting-label-cfg"[^>]*>.*?<\/span>/i, '<span id="detail-setting-label-cfg" class="text-[10px] text-slate-400 font-bold uppercase block">CFG Scale / Guidance</span>');
           html = html.replace(/<span id="detail-setting-cfg"[^>]*>.*?<\/span>/i, '<span id="detail-setting-cfg" class="font-bold text-slate-800">7.5</span>');
           html = html.replace(/<span id="detail-setting-label-stylize"[^>]*>.*?<\/span>/i, '<span id="detail-setting-label-stylize" class="text-[10px] text-slate-400 font-bold uppercase block">Stylize Value</span>');
           html = html.replace(/<span id="detail-setting-stylize"[^>]*>.*?<\/span>/i, '<span id="detail-setting-stylize" class="font-bold text-slate-800">250 (--s 250)</span>');
           html = html.replace(/<span id="detail-setting-label-model"[^>]*>.*?<\/span>/i, '<span id="detail-setting-label-model" class="text-[10px] text-slate-400 font-bold uppercase block">Model Version</span>');
           html = html.replace(/<span id="detail-setting-model"[^>]*>.*?<\/span>/i, '<span id="detail-setting-model" class="font-bold text-slate-800">v6.1 / Latest</span>');
-          html = html.replace(/<ul id="detail-tips-list"[^>]*>.*?<\/ul>/is, `<ul id="detail-tips-list" class="space-y-2.5 text-xs text-slate-600 leading-relaxed font-medium"><li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Best optimized for <strong>Midjourney</strong> engine. High prompt adherence rate.</li><li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Use aspect ratio parameter <strong>--ar 16:9</strong> for horizontal poster, or <strong>--ar 4:5</strong> for mobile feeds.</li><li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Add descriptive lighting keywords like <em>'cinematic volumetric morning sunlight'</em> or <em>'hyper-detailed raytracing'</em> for maximal depth.</li></ul>`);
+          html = html.replace(/<ul id="detail-tips-list"[^>]*>.*?<\/ul>/is, `<ul id="detail-tips-list" class="space-y-2.5 text-xs text-slate-600 leading-relaxed font-medium"><li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Best optimized for <strong>Midjourney</strong> engine. High prompt adherence rate.</li><li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Use aspect ratio parameter <strong>--ar 4:5</strong> or <strong>--ar 2:3</strong> for vertical posts, or <strong>--ar 16:9</strong> for wide scenes.</li><li class="flex items-start gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i> Add descriptive lighting keywords like <em>'cinematic volumetric morning sunlight'</em> or <em>'hyper-detailed raytracing'</em> for maximal depth.</li></ul>`);
         } else if (tLower.includes('chatgpt') || tLower.includes('dall')) {
           html = html.replace(/<span id="detail-setting-label-ar"[^>]*>.*?<\/span>/i, '<span id="detail-setting-label-ar" class="text-[10px] text-slate-400 font-bold uppercase block">Aspect Ratio</span>');
           html = html.replace(/<span id="detail-setting-ar"[^>]*>.*?<\/span>/i, '<span id="detail-setting-ar" class="font-bold text-slate-800">Widescreen (16:9) or Square (1:1)</span>');
